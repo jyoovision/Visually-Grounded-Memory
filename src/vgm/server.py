@@ -4,6 +4,8 @@
 - GET  /dev        개발자 페이지: 기억이 단계별로 채워지는 과정과 모델 응답을 본다 (dev.html)
 - POST /api/clips  영상 업로드 -> register_clip, 이어서 build_memories를 백그라운드로 실행
 - POST /api/ask    질문 -> answer_question -> HudResponse
+- POST /api/ask/voice  음성 질문 -> Whisper -> /api/ask와 같음
+- GET  /api/rq2/quiz, POST /api/rq2/sessions  RQ2 참가자 문제와 기록
 - GET  /api/events 진행 상황, 모델 응답, 질문·응답을 실시간으로 흘려보낸다 (Server-Sent Events)
 
 단계의 진입 함수만 부른다. 모델 응답은 LLM을 감싸서(RecordingLLM) 기록하므로 단계 코드는 모른다.
@@ -32,12 +34,13 @@ from pydantic import BaseModel
 from vgm.capture import load_clip, register_clip
 from vgm.config import Settings, get_settings
 from vgm.ffmpeg import run_tool
-from vgm.memory_store import load_memories, load_scene
-from vgm.providers.asr import Transcriber
+from vgm.memory_store import load_condition, load_memory, load_scene
+from vgm.providers.asr import Transcriber, get_transcriber
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
 from vgm.represent import build_memories
-from vgm.schemas import CONDITIONS, Clip, Condition, Transcript
+from vgm.schemas import PRESENTATIONS, Clip, Presentation, Transcript
 from vgm.transfer import answer_question
+from vgm.verify.rq2 import Rq2Session, quiz_for, save_session
 
 PAGES = Path(__file__).parent
 MAX_EVENTS = 5000  # 메모리에 남겨 두는 이벤트 수
@@ -133,7 +136,7 @@ class RecordingLLM:
 
 class AskBody(BaseModel):
     question: str
-    condition: Condition = "grounded"
+    presentation: Presentation = "grounded"
     clip_id: str | None = None
 
 
@@ -193,7 +196,7 @@ def create_app(
             events.publish("step", clip.id, {"step": step, **data})
 
         try:
-            memories, observations = build_memories(
+            memory, observations = build_memories(
                 clip,
                 transcriber=transcriber,
                 llm=recording(llm, settings.llm_model, clip.id),
@@ -211,8 +214,9 @@ def create_app(
                 "saved",
                 clip.id,
                 {
-                    "memories": {c: m.model_dump() for c, m in memories.items()},
+                    "memory": memory.model_dump(),
                     "scene": scene.model_dump() if scene else None,
+                    "conditions": conditions(clip.id),
                     "observations": observations,
                 },
             )
@@ -227,9 +231,14 @@ def create_app(
             job = dict(jobs.get(clip_id) or {})
         if not job.get("state"):
             # 이 서버가 돌리지 않은 클립: 저장된 기억이 있으면 끝난 것으로 본다.
-            saved = load_memories("grounded", settings, clip_id)
+            saved = load_memory(clip_id, settings)
             job = {"state": "done" if saved else "registered", "step": None, "error": None}
         return job
+
+    def conditions(clip_id: str) -> dict[str, Any]:
+        """클립의 RQ1 조건별 화면 내용 (memories/<clip_id>/conditions/)."""
+        found = {p: load_condition(clip_id, p, settings) for p in PRESENTATIONS}
+        return {p: c.model_dump() if c else None for p, c in found.items()}
 
     def page(name: str) -> FileResponse:
         return FileResponse(
@@ -309,10 +318,7 @@ def create_app(
             clip = load_clip(clip_id, settings)
         except FileNotFoundError as error:
             raise HTTPException(404, str(error)) from error
-        memories = {}
-        for condition in CONDITIONS:
-            found = load_memories(condition, settings, clip_id)
-            memories[condition] = found[0].model_dump() if found else None
+        memory = load_memory(clip_id, settings)
         scene = load_scene(clip_id, settings)
         cache = settings.clips_dir / clip_id / "transcript.json"
         transcript = (
@@ -324,8 +330,9 @@ def create_app(
             "clip": clip.model_dump(),
             **clip_state(clip_id),
             "transcript": transcript,
-            "memories": memories,
+            "memory": memory.model_dump() if memory else None,
             "scene": scene.model_dump() if scene else None,
+            "conditions": conditions(clip_id),
         }
 
     @app.get("/api/clips/{clip_id}/trace")
@@ -338,15 +345,14 @@ def create_app(
             return []
         return json.loads(path.read_text(encoding="utf-8"))
 
-    @app.post("/api/ask")
-    def ask(body: AskBody) -> dict[str, Any]:
-        """질문에 답한다. 안경에 보낼 HudResponse에, 근거 프레임을 받을 주소를 붙인다."""
-        asked = events.publish("asked", body.clip_id, body.model_dump())
+    def ask_and_publish(body: AskBody, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        """질문에 답한다. 안경에 보낼 HudResponse에, 근거 이미지를 받을 주소를 붙인다."""
+        asked = events.publish("asked", body.clip_id, {**body.model_dump(), **(extra or {})})
         calls: list[dict[str, Any]] = []
         try:
             response = answer_question(
                 body.question,
-                body.condition,
+                body.presentation,
                 clip_id=body.clip_id,
                 llm=recording(llm, settings.llm_model, None, calls),
                 settings=settings,
@@ -354,18 +360,61 @@ def create_app(
         except RuntimeError as error:
             events.publish("ask_failed", body.clip_id, {"asked": asked, "error": str(error)})
             raise HTTPException(502, str(error)) from error
-        result = {
-            **response.model_dump(),
-            "evidence_url": f"/files/{response.evidence_frame}"
-            if response.evidence_frame
-            else None,
-        }
+        result = response.model_dump()
+        for step in result["steps"]:
+            step["image_url"] = f"/files/{step['image']}" if step["image"] else None
+        result["question"] = body.question
         events.publish(
             "answered",
             body.clip_id,
             {"asked": asked, **body.model_dump(), "response": result, "model": calls},
         )
         return result
+
+    @app.post("/api/ask")
+    def ask(body: AskBody) -> dict[str, Any]:
+        return ask_and_publish(body)
+
+    speech: list[Transcriber] = []  # 음성 질문용 Whisper. 처음 쓸 때 불러온다
+
+    @app.post("/api/ask/voice")
+    def ask_voice(
+        audio: UploadFile = File(...),
+        presentation: Presentation = Form("grounded"),
+        clip_id: str | None = Form(None),
+    ) -> dict[str, Any]:
+        """녹음한 질문을 글로 받아 적은 뒤 /api/ask와 같이 답한다. 받아 적은 질문은 응답의 question에 있다."""
+        with tempfile.TemporaryDirectory() as folder:
+            received = Path(folder) / ("question" + (Path(audio.filename or "").suffix or ".webm"))
+            received.write_bytes(audio.file.read())
+            wav = Path(folder) / "question.wav"
+            try:
+                run_tool(
+                    "ffmpeg",
+                    ["-y", "-loglevel", "error", "-i", str(received), "-ac", "1", "-ar", "16000", str(wav)],
+                )
+            except RuntimeError as error:
+                raise HTTPException(400, f"녹음을 읽을 수 없습니다: {error}") from error
+            if not speech:
+                speech.append(transcriber or get_transcriber(settings))
+            text = " ".join(s.text for s in speech[0].transcribe(wav).segments).strip()
+        if not text:
+            raise HTTPException(400, "질문을 알아듣지 못했습니다. 다시 말해 주세요.")
+        return ask_and_publish(
+            AskBody(question=text, presentation=presentation, clip_id=clip_id or None),
+            {"voice": True},
+        )
+
+    @app.get("/api/rq2/quiz")
+    def rq2_quiz(clip_id: str) -> list[dict[str, Any]]:
+        """RQ2 참가자가 풀 객관식 문제 (data/eval/rq1/<clip_id>.json, 정답 제외)."""
+        return quiz_for(clip_id, settings.data_dir / "eval" / "rq1")
+
+    @app.post("/api/rq2/sessions", status_code=201)
+    def rq2_save(session: Rq2Session) -> dict[str, Any]:
+        path = save_session(session, settings)
+        events.publish("rq2_saved", session.clip_id, {"file": settings.relative(path)})
+        return {"file": settings.relative(path)}
 
     @app.get("/api/events/history")
     def history(after: int = 0) -> list[dict[str, Any]]:

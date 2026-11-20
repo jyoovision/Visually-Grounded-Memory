@@ -20,7 +20,7 @@ class Query(BaseModel):
 
     said: str | None  # 화자가 대상을 가리킨 말. 없으면 None
     utterance: str  # 그 말이 나온 발화
-    action: str  # 그 대상에 하라고 한 것
+    instruction: str  # 그 대상에 하라고 한 것
     frames: list[Frame]  # 그 말을 하던 구간에서 뽑은 프레임
 
 
@@ -40,6 +40,10 @@ class Grounding(BaseModel):
 class _ObjectAnswer(BaseModel):
     id: str = Field(
         description="물체를 구별하는 짧은 이름. 같은 물체에는 같은 id를, 다른 물체에는 다른 id를 씁니다"
+    )
+    name: str = Field(
+        description="작은 화면에 띄울 짧은 이름. 장면에서 이것만으로 구별되게 위치나 색을 넣습니다 "
+        "(예: 가운데 회전 스위치, 파란 버튼)"
     )
     description: str = Field(
         description="이것만 읽어도 장면의 비슷한 다른 것과 헷갈리지 않게, "
@@ -93,7 +97,7 @@ _TARGET = """\
 대상 {number}
 - 화자가 가리킨 말: {said}
 - 그 말이 나온 발화: "{utterance}"
-- 요청 내용: {action}
+- 하라고 한 것: {instruction}
 """
 
 
@@ -139,7 +143,7 @@ def ground_references(
                     number=number,
                     said=f'"{query.said}"' if query.said else "(없음)",
                     utterance=query.utterance,
-                    action=query.action,
+                    instruction=query.instruction,
                 )
                 for number, query in enumerate(queries, 1)
             ),
@@ -159,7 +163,9 @@ def ground_references(
             known = objects.setdefault(
                 item.object.id,
                 SceneObject(
-                    id=f"obj{len(objects) + 1}", description=item.object.description
+                    id=f"obj{len(objects) + 1}",
+                    name=item.object.name,
+                    description=item.object.description,
                 ),
             )
             object_id = known.id

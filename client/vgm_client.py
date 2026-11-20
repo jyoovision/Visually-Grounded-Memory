@@ -2,9 +2,9 @@
 
 안경 앱이 할 일과 똑같이 HTTP로만 서버와 이야기한다. vgm 패키지를 import하지 않는다.
 
-  python client/vgm_client.py send data/samples/test_sample01.MOV --consent
-  python client/vgm_client.py ask "누르면 안 된다고 한 버튼이 어떤 거였지?"
-  python client/vgm_client.py ask "..." --condition audio_only --clip test_sample01-05e15565
+  python client/vgm_client.py send data/samples/test_demo00.MOV --consent
+  python client/vgm_client.py ask "실험 어떻게 시작하라고 했지?"
+  python client/vgm_client.py ask "냉각 팬은 어떤 거였지?" --presentation text_only
 
 서버 주소는 --server 또는 환경변수 VGM_SERVER (기본 http://127.0.0.1:8000).
 """
@@ -24,7 +24,7 @@ OUT = Path(__file__).with_name("out")  # 받은 근거 프레임을 저장하는
 
 STEP_NAMES = {
     "transcribed": "전사",
-    "requests": "요청 정리",
+    "steps": "단계 정리",
     "frames": "프레임 추출",
     "grounded": "대상 찾기",
     "located": "위치 찾기",
@@ -71,34 +71,38 @@ def send(server: str, video: Path, consent: bool, wait: bool) -> int:
     return 1
 
 
-def ask(server: str, question: str, condition: str, clip_id: str | None) -> int:
-    """질문하고, 안경 화면에 띄울 문장과 근거 프레임을 받는다."""
+def ask(server: str, question: str, presentation: str, clip_id: str | None) -> int:
+    """질문하고, 안경 화면에 띄울 문장과 근거 이미지를 받는다."""
     response = httpx.post(
         f"{server}/api/ask",
-        json={"question": question, "condition": condition, "clip_id": clip_id},
+        json={"question": question, "presentation": presentation, "clip_id": clip_id},
         timeout=120,
     )
     if response.status_code != 200:
         print(f"질문 실패 ({response.status_code}): {_detail(response)}", file=sys.stderr)
         return 1
     hud = response.json()
-    print(f"[{condition}] {question}")
+    print(f"[{presentation}] {question}")
+    print(f"응답 종류: {hud['kind']}" + (f" · {hud['title']}" if hud["title"] else ""))
     print("┌" + "─" * 40)
-    for line in hud["lines"]:
-        print(f"│ {line}")
+    if hud["kind"] == "procedure":
+        for step in hud["steps"]:
+            print(f"│ {step['lines'][0]}")
+    else:
+        for line in hud["lines"]:
+            print(f"│ {line}")
     print("└" + "─" * 40)
-    print(f"request_id: {hud['request_id']}")
-    if hud["evidence_url"]:
-        image = httpx.get(f"{server}{hud['evidence_url']}", timeout=30)
+    for step in hud["steps"]:
+        if not step["image_url"]:
+            continue
+        image = httpx.get(f"{server}{step['image_url']}", timeout=30)
         image.raise_for_status()
         OUT.mkdir(exist_ok=True)
-        # 근거 프레임 경로는 memories/grounded/<clip_id>/r1-0.box.jpg 형식이다. 클립 id를 붙여 저장한다.
-        frame = Path(hud["evidence_frame"])
-        saved = OUT / f"{frame.parent.name}-{frame.name}"
+        # 근거 이미지 경로는 memories/<clip_id>/frames/s1-0.box.jpg 형식이다. 클립 id를 붙여 저장한다.
+        frame = Path(step["image"])
+        saved = OUT / f"{frame.parent.parent.name}-{frame.name}"
         saved.write_bytes(image.content)
-        print(f"근거 프레임: {saved} ({len(image.content):,} bytes)")
-    else:
-        print("근거 프레임: 없음")
+        print(f"근거 이미지: {saved}")
     return 0
 
 
@@ -121,9 +125,9 @@ def _step_summary(data: dict) -> str:
     if step == "transcribed":
         texts = [s["text"] for s in data["transcript"]["segments"]]
         return f": {' '.join(texts)}"
-    if step == "requests":
-        actions = [r["action"] for r in data["memory"]["requests"]]
-        return f": 요청 {len(actions)}개 ({', '.join(actions)})"
+    if step == "steps":
+        memory = data["memory"]
+        return f": \"{memory['task']}\" 단계 {len(memory['steps'])}개, 주의 {len(memory['cautions'])}개"
     if step == "frames":
         count = sum(len(q["frames"]) for q in data["queries"])
         return f": 대상 {len(data['queries'])}개, 프레임 {count}장"
@@ -136,17 +140,17 @@ def _step_summary(data: dict) -> str:
 
 
 def _print_memory(data: dict) -> None:
-    objects = {o["id"]: o["description"] for o in (data["scene"] or {}).get("objects", [])}
-    grounded = data["memories"]["grounded"]
-    print(f"저장됨. 맥락: {grounded['context']}")
-    for request in grounded["requests"]:
-        goal = f" (이유: {request['goal']})" if request["goal"] else ""
-        print(f"  {request['id']}: {request['action']}{goal}")
-        for reference in request["references"]:
+    objects = {o["id"]: o["name"] for o in (data["scene"] or {}).get("objects", [])}
+    memory = data["memory"]
+    print(f"저장됨: {memory['task']}" + (f" (목적: {memory['goal']})" if memory["goal"] else ""))
+    for step in memory["steps"] + memory["cautions"]:
+        head = f"{step['order']}." if step["order"] else "주의:"
+        print(f"  {head} {step['instruction']}")
+        for reference in step["references"]:
             said = f"\"{reference['said']}\"" if reference["said"] else "(가리킨 말 없음)"
             target = objects.get(reference["object_id"], "찾지 못함")
             box = "사각형 있음" if reference["box"] else "사각형 없음"
-            print(f"    {said} -> {target} [{reference['time']}초, {box}]")
+            print(f"     {said} -> {target} [{reference['time']}초, {box}]")
 
 
 def _detail(response: httpx.Response) -> str:
@@ -168,7 +172,9 @@ def main() -> int:
 
     ask_cmd = commands.add_parser("ask", help="질문하고 안경 화면용 응답을 받는다")
     ask_cmd.add_argument("question")
-    ask_cmd.add_argument("--condition", choices=["grounded", "audio_only"], default="grounded")
+    ask_cmd.add_argument(
+        "--presentation", choices=["grounded", "text_only", "image_only"], default="grounded"
+    )
     ask_cmd.add_argument("--clip", help="이 클립의 기억 안에서만 찾는다")
 
     args = parser.parse_args()
@@ -176,7 +182,7 @@ def main() -> int:
     try:
         if args.command == "send":
             return send(server, args.video, args.consent, not args.no_wait)
-        return ask(server, args.question, args.condition, args.clip)
+        return ask(server, args.question, args.presentation, args.clip)
     except httpx.ConnectError:
         print(f"서버에 연결할 수 없습니다: {server} (vgm serve로 서버를 켰는지 확인하세요)", file=sys.stderr)
         return 1

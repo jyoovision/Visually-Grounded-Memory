@@ -2,8 +2,9 @@
 
 vgm capture data/samples/test_sample00.MOV --consent
 vgm represent <clip_id>
-vgm ask "질문" [--condition audio_only] [--clip <clip_id>]
-vgm verify [--cases data/eval/cases.json] [--llm-judge]
+vgm ask "질문" [--presentation text_only|image_only|grounded] [--clip <clip_id>]
+vgm verify rq1 [--cases data/eval/rq1] [--repeats 3] [--model ...]
+vgm verify rq2
 vgm serve [--host 0.0.0.0] [--port 8000]
 """
 
@@ -15,9 +16,9 @@ import sys
 from vgm.capture import load_clip, register_clip
 from vgm.config import get_settings
 from vgm.represent import build_memories
-from vgm.schemas import CONDITIONS
+from vgm.schemas import PRESENTATIONS
 from vgm.transfer import answer_question
-from vgm.verify import evaluate, format_report
+from vgm.verify import format_rq1, format_rq2, run_rq1, summarize_rq2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,16 +36,16 @@ def main(argv: list[str] | None = None) -> int:
 
     ask = commands.add_parser("ask", help="저장된 기억에 질문")
     ask.add_argument("question")
-    ask.add_argument("--condition", choices=CONDITIONS, default="grounded")
+    ask.add_argument(
+        "--presentation", choices=PRESENTATIONS, default="grounded", help="화면에 보여 주는 방식"
+    )
     ask.add_argument("--clip", help="이 클립의 기억 안에서만 검색")
 
-    verify = commands.add_parser("verify", help="두 조건의 복원 정확도 비교")
-    verify.add_argument("--cases", help="평가 사례 파일 (기본: data/eval/cases.json)")
-    verify.add_argument(
-        "--llm-judge",
-        action="store_true",
-        help="LLM으로도 채점 (기본은 사람이 report.json에 채점을 적는다)",
-    )
+    verify = commands.add_parser("verify", help="RQ1 (VLM 객관식) 또는 RQ2 (사람 기록) 결과 표")
+    verify.add_argument("rq", choices=("rq1", "rq2"))
+    verify.add_argument("--cases", help="클립별 객관식 문제 폴더 (기본: data/eval/rq1)")
+    verify.add_argument("--repeats", type=int, default=1, help="RQ1: 조건마다 같은 문제를 푸는 횟수")
+    verify.add_argument("--model", help="RQ1: 문제를 풀 모델 (기본: VGM_LLM_MODEL)")
 
     serve = commands.add_parser("serve", help="안경(또는 client/)이 접속하는 HTTP 서버 실행")
     serve.add_argument(
@@ -64,24 +65,27 @@ def main(argv: list[str] | None = None) -> int:
             clip = register_clip(args.video, args.consent)
             print(clip.model_dump_json(indent=2))
         elif args.command == "represent":
-            memories, observations = build_memories(load_clip(args.clip_id))
-            for condition in CONDITIONS:
-                print(memories[condition].model_dump_json(indent=2))
+            memory, observations = build_memories(load_clip(args.clip_id))
+            print(memory.model_dump_json(indent=2))
             # 대상 찾기에서 모델이 본 것은 저장하지 않고, 결과와 섞이지 않게 stderr로만 보여 준다.
             references = [
                 reference
-                for request in memories["grounded"].requests
-                for reference in request.references
+                for step in memory.items()
+                for reference in step.references
             ]
             for reference, observation in zip(references, observations):
                 said = f'"{reference.said}"' if reference.said else "(가리킨 말 없음)"
                 print(f"관찰 {said}: {observation or '(없음)'}", file=sys.stderr)
         elif args.command == "ask":
-            response = answer_question(args.question, args.condition, clip_id=args.clip)
+            response = answer_question(args.question, args.presentation, clip_id=args.clip)
             print(response.model_dump_json(indent=2))
         elif args.command == "verify":
-            cases = args.cases or get_settings().data_dir / "eval" / "cases.json"
-            print(format_report(evaluate(cases, llm_judge=args.llm_judge)))
+            cases = args.cases or get_settings().data_dir / "eval" / "rq1"
+            if args.rq == "rq1":
+                report = run_rq1(cases, repeats=args.repeats, model=args.model)
+                print(format_rq1(report))
+            else:
+                print(format_rq2(summarize_rq2(cases)))
     except (FileNotFoundError, PermissionError, RuntimeError, ValueError) as error:
         print(f"오류: {error}", file=sys.stderr)
         return 1

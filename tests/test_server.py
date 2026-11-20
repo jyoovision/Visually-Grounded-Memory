@@ -8,7 +8,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from test_pipeline import (  # noqa: F401  (settings, video는 fixture)
+from fakes import (
     BOXES,
     EXTRACTED,
     GROUNDED,
@@ -16,8 +16,6 @@ from test_pipeline import (  # noqa: F401  (settings, video는 fixture)
     FakeLLM,
     FakeTranscriber,
     needs_ffmpeg,
-    settings,
-    video,
 )
 from vgm.ffmpeg import run_tool
 from vgm.server import create_app
@@ -42,7 +40,8 @@ def upload(client: TestClient, path, name: str, consent: str = "true"):
 
 
 def references(memory: dict) -> list[dict]:
-    return [ref for request in memory["requests"] for ref in request["references"]]
+    items = memory["steps"] + memory["cautions"]
+    return [ref for step in items for ref in step["references"]]
 
 
 def test_user_and_developer_pages_are_served(settings):
@@ -55,7 +54,7 @@ def test_user_and_developer_pages_are_served(settings):
 
 
 @needs_ffmpeg
-def test_upload_then_ask_over_http(video, settings):
+def test_upload_then_ask_over_http(video, settings, tmp_path):
     llm = FakeLLM([EXTRACTED, GROUNDED])
     app = create_app(
         settings, transcriber=FakeTranscriber(), llm=llm, box_llm=FakeBoxLLM(BOXES)
@@ -69,9 +68,10 @@ def test_upload_then_ask_over_http(video, settings):
 
         state = wait_until_finished(client, clip_id)
         assert state["state"] == "done", state["error"]
-        assert [r["action"] for r in state["memories"]["grounded"]["requests"]] == [
+        memory = state["memory"]
+        assert [s["instruction"] for s in memory["steps"] + memory["cautions"]] == [
             "옮긴다",
-            "닦는다",
+            "닦지 않는다",
         ]
 
         # 업로드 응답의 event_id 뒤로, 등록부터 저장까지가 순서대로 기록된다.
@@ -82,7 +82,7 @@ def test_upload_then_ask_over_http(video, settings):
             "registered",
             "started",
             "transcribed",
-            "requests",
+            "steps",
             "frames",
             "grounded",
             "located",
@@ -92,7 +92,7 @@ def test_upload_then_ask_over_http(video, settings):
         assert steps.index("model") == steps.index("transcribed") + 1
         calls = [e["data"] for e in events if e["type"] == "model"]
         assert [c["schema"] for c in calls] == [
-            "_RequestsAnswer",
+            "_ProcedureAnswer",
             "_GroundingAnswer",
             "_LocateAnswer",
             "_LocateAnswer",
@@ -104,21 +104,23 @@ def test_upload_then_ask_over_http(video, settings):
         assert calls[1]["images"][0]["label"] == "대상 1의 프레임 1 (0.25초)"
         assert calls[1]["images"][0]["path"].startswith(f"clips/{clip_id}/frames/")
 
-        # 단계마다 grounded 기억의 스냅샷이 온다: 뼈대 -> 물체와 근거 프레임 -> 위치.
+        # 단계마다 그 시점의 기억이 온다: 뼈대 -> 물체와 근거 프레임 -> 위치.
         snapshot = {
-            e["data"]["step"]: e["data"]["grounded"]
+            e["data"]["step"]: e["data"]["memory"]
             for e in events
-            if e["type"] == "step" and "grounded" in e["data"]
+            if e["type"] == "step" and "memory" in e["data"]
         }
         first, second, third = (
-            references(snapshot[step]) for step in ("requests", "grounded", "located")
+            references(snapshot[step]) for step in ("steps", "grounded", "located")
         )
         assert [r["object_id"] for r in first] == [None, None, None]
         assert [r["frame"] for r in first] == [None, None, None]
         assert [r["object_id"] for r in second] == ["obj1", "obj2", "obj3"]
         assert [r["box"] for r in second] == [None, None, None]
         assert [r["box"] is not None for r in third] == [True, False, True]
-        assert snapshot["located"] == state["memories"]["grounded"]
+        assert snapshot["located"] == state["memory"]
+        # 클립 조회에 RQ1 조건별 화면 내용도 함께 온다.
+        assert state["conditions"]["image_only"]["steps"][0]["lines"] == ["1단계"]
 
         # 처리 기록은 클립 폴더에 남아, 서버를 다시 켜도 개발자 페이지에서 볼 수 있다.
         trace = client.get(f"/api/clips/{clip_id}/trace").json()
@@ -126,19 +128,67 @@ def test_upload_then_ask_over_http(video, settings):
         saved = json.loads((settings.clips_dir / clip_id / "trace.json").read_text("utf-8"))
         assert saved == trace
 
-        # 질문하면 안경 화면용 응답과, 근거 프레임을 받을 주소, 그때의 모델 응답이 온다.
-        llm.answers.append({"request_id": f"{clip_id}-r0", "lines": ["왼쪽 컵을 선반으로"]})
-        hud = client.post("/api/ask", json={"question": "뭘 옮기라고 했지?"}).json()
-        assert hud["lines"] == ["왼쪽 컵을 선반으로"]
-        assert hud["evidence_url"] == f"/files/memories/grounded/{clip_id}/r0-0.box.jpg"
-        image = client.get(hud["evidence_url"])
+        # 질문하면 보여 주는 방식에 맞는 화면 내용과, 근거 이미지를 받을 주소, 그때의 모델 응답이 온다.
+        llm.answers.append({"kind": "procedure", "clip_id": clip_id, "step_id": None})
+        hud = client.post(
+            "/api/ask", json={"question": "어떻게 하라고 했지?", "presentation": "grounded"}
+        ).json()
+        assert (hud["kind"], hud["title"], hud["question"]) == ("procedure", "책상 정리", "어떻게 하라고 했지?")
+        assert [s["lines"][0] for s in hud["steps"]] == ["1. 왼쪽 컵: 옮긴다", "주의: 파란 접시: 닦지 않는다"]
+        assert hud["steps"][0]["image_url"] == f"/files/memories/{clip_id}/frames/s1-0.box.jpg"
+        image = client.get(hud["steps"][0]["image_url"])
         assert image.status_code == 200 and image.content[:2] == b"\xff\xd8"
 
         last = client.get("/api/events/history", params={"after": events[-1]["id"]}).json()
         assert [e["type"] for e in last] == ["asked", "model", "answered"]
         answered = last[-1]["data"]
-        assert answered["response"]["lines"] == ["왼쪽 컵을 선반으로"]
-        assert answered["model"][0]["schema"] == "_Answer"
+        assert answered["presentation"] == "grounded" and answered["response"]["kind"] == "procedure"
+        assert answered["model"][0]["schema"] == "_Route"
+
+        # 텍스트만 조건에는 이미지 주소가 없다.
+        llm.answers.append({"kind": "step", "clip_id": clip_id, "step_id": f"{clip_id}-s1"})
+        hud = client.post("/api/ask", json={"question": "?", "presentation": "text_only"}).json()
+        assert hud["kind"] == "step" and hud["steps"][0]["image_url"] is None
+        assert hud["lines"][0] == "1. 이거 옮긴다"
+
+        # 음성 질문: 녹음을 받아 적은 글로 같은 질문을 한다.
+        audio = tmp_path / "question.webm"
+        run_tool("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "libopus", str(audio)])
+        llm.answers.append({"kind": "none", "clip_id": None, "step_id": None})
+        with audio.open("rb") as file:
+            hud = client.post(
+                "/api/ask/voice",
+                files={"audio": ("question.webm", file, "audio/webm")},
+                data={"presentation": "image_only"},
+            ).json()
+        assert hud["question"] == "이거 저기로 옮기고 저건 닦아 주세요."  # 가짜 ASR의 전사
+        assert hud["kind"] == "none" and hud["presentation"] == "image_only"
+
+
+def test_rq2_quiz_hides_answers_and_sessions_are_saved(settings):
+    cases = settings.data_dir / "eval" / "rq1" / "c.json"
+    cases.parent.mkdir(parents=True)
+    cases.write_text(
+        json.dumps({"clip_id": "c", "questions": [{"id": "q1", "question": "?", "options": ["a", "b"], "answer": 2}]}),
+        encoding="utf-8",
+    )
+    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
+        assert client.get("/api/rq2/quiz", params={"clip_id": "c"}).json() == [
+            {"id": "q1", "question": "?", "options": ["a", "b"]}
+        ]
+        assert client.get("/api/rq2/quiz", params={"clip_id": "other"}).json() == []
+        saved = client.post(
+            "/api/rq2/sessions",
+            json={
+                "participant": "P 01", "delivery": "progressive", "clip_id": "c", "seconds": 12.5,
+                "log": [{"step_id": "c-s1", "event": "image", "time": 3.0}],
+                "answers": [{"case_id": "q1", "choice": 2}], "preference": 5, "comment": "좋음",
+            },
+        )
+        assert saved.status_code == 201
+        path = settings.data_dir / saved.json()["file"]
+        assert path.parent.name == "rq2" and "P_01-progressive" in path.name
+        assert client.post("/api/rq2/sessions", json={"participant": "x", "delivery": "?", "clip_id": "c", "seconds": 1}).status_code == 422
 
 
 @needs_ffmpeg
