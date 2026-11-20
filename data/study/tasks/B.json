@@ -1,0 +1,120 @@
+{
+  "id": "B",
+  "rq": "RQ1",
+  "theme": "lab",
+  "icon": "🧪",
+  "place": "실험실 · 신입 연구원 둘째 날",
+  "story": "선배가 학회에 갔어요. 어제 배양액 데우는 법을 배웠어요.",
+  "mission": "배운 대로 배양액을 데워 주세요.",
+  "ask": "선배가 배양액 어떻게 데우라고 했지?",
+  "objects": [
+    {
+      "id": "shelf",
+      "kind": "decor",
+      "look": "shelf",
+      "pos": [
+        -3.6,
+        -0.4
+      ]
+    },
+    {
+      "id": "bottle1",
+      "kind": "choice",
+      "look": "bottle",
+      "pos": [
+        -5.4,
+        -0.4
+      ],
+      "h": 0.3,
+      "slot": "plate",
+      "label": "왼쪽 시약병",
+      "initial": "off",
+      "pickState": "on"
+    },
+    {
+      "id": "bottle2",
+      "kind": "choice",
+      "look": "bottle",
+      "pos": [
+        -3.6,
+        -0.4
+      ],
+      "h": 0.3,
+      "slot": "plate",
+      "label": "가운데 시약병",
+      "initial": "off",
+      "pickState": "on"
+    },
+    {
+      "id": "bottle3",
+      "kind": "choice",
+      "look": "bottle",
+      "pos": [
+        -1.8,
+        -0.4
+      ],
+      "h": 0.3,
+      "slot": "plate",
+      "label": "오른쪽 시약병",
+      "initial": "off",
+      "pickState": "on"
+    },
+    {
+      "id": "plate",
+      "kind": "slot",
+      "look": "hotplate",
+      "pos": [
+        3.6,
+        -0.8
+      ],
+      "react": {
+        "source": "dial",
+        "show": "glow"
+      }
+    },
+    {
+      "id": "dial",
+      "kind": "knob",
+      "look": "knob",
+      "pos": [
+        3.6,
+        2.6
+      ],
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "initial": "0",
+      "label": "가열판 다이얼",
+      "shows": {
+        "0": "0",
+        "1": "1단",
+        "2": "2단",
+        "3": "3단"
+      }
+    }
+  ],
+  "clip_id": null,
+  "questions": [
+    {
+      "id": "q1",
+      "type": "pick",
+      "text": "어느 병이 배양액이라고 했지?",
+      "choices": [
+        "bottle1",
+        "bottle2",
+        "bottle3"
+      ],
+      "answer": "bottle3"
+    },
+    {
+      "id": "q2",
+      "type": "set",
+      "text": "가열판은 몇으로 맞추라고 했지?",
+      "object": "dial",
+      "answer": "2"
+    }
+  ]
+}

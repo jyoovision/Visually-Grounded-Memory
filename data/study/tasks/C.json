@@ -1,0 +1,121 @@
+{
+  "id": "C",
+  "rq": "RQ1",
+  "theme": "cafe",
+  "icon": "☕",
+  "place": "카페 · 알바 둘째 날",
+  "story": "매니저님이 휴무예요. 어제 단골손님 커피 만드는 법을 배웠어요.",
+  "mission": "단골손님이 오셨어요. 배운 대로 커피를 만들어 주세요.",
+  "ask": "매니저님이 이 손님 커피 어떻게 하라고 했지?",
+  "objects": [
+    {
+      "id": "cup1",
+      "kind": "choice",
+      "look": "cup",
+      "pos": [
+        -4.8,
+        4.0
+      ],
+      "slot": "machine",
+      "initial": "off",
+      "pickState": "on",
+      "label": "민트 홀더 컵",
+      "design": {
+        "paper": "#ffffff",
+        "sleeve": "#7fd1b9"
+      },
+      "scale": 0.82
+    },
+    {
+      "id": "cup2",
+      "kind": "choice",
+      "look": "cup",
+      "pos": [
+        -2.7,
+        4.0
+      ],
+      "slot": "machine",
+      "initial": "off",
+      "pickState": "on",
+      "label": "검은 컵",
+      "design": {
+        "paper": "#2f2f36",
+        "sleeve": "#c89a6a"
+      },
+      "scale": 0.82
+    },
+    {
+      "id": "cup3",
+      "kind": "choice",
+      "look": "cup",
+      "pos": [
+        -0.6,
+        4.0
+      ],
+      "slot": "machine",
+      "initial": "off",
+      "pickState": "on",
+      "label": "분홍 홀더 컵",
+      "design": {
+        "paper": "#ffffff",
+        "sleeve": "#f4a3c0",
+        "band": "#ffffff"
+      },
+      "scale": 0.82
+    },
+    {
+      "id": "machine",
+      "kind": "decor",
+      "look": "espressomachine",
+      "pos": [
+        2.6,
+        1.0
+      ],
+      "button": "shot"
+    },
+    {
+      "id": "shot",
+      "kind": "cycle",
+      "look": "shotbutton",
+      "pos": [
+        2.6,
+        1.0
+      ],
+      "values": [
+        "1",
+        "2",
+        "3"
+      ],
+      "initial": "0",
+      "label": "샷 버튼",
+      "shows": {
+        "1": "1샷",
+        "2": "2샷",
+        "3": "3샷"
+      },
+      "h": 3.56,
+      "scale": 1.0
+    }
+  ],
+  "clip_id": null,
+  "questions": [
+    {
+      "id": "q1",
+      "type": "pick",
+      "text": "이 손님 컵은 어느 거였지?",
+      "choices": [
+        "cup1",
+        "cup2",
+        "cup3"
+      ],
+      "answer": "cup3"
+    },
+    {
+      "id": "q2",
+      "type": "set",
+      "text": "샷은 몇 번 넣으라고 했지?",
+      "object": "shot",
+      "answer": "2"
+    }
+  ]
+}

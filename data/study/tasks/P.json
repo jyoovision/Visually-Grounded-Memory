@@ -1,0 +1,69 @@
+{
+  "id": "P",
+  "rq": "practice",
+  "theme": "giftshop",
+  "icon": "🎁",
+  "place": "선물 가게 · 알바 첫날",
+  "story": "어제 사장님이 이 손님 선물을 어떻게 포장할지 알려 주셨어요.",
+  "mission": "손님이 선물을 찾으러 오셨어요. 배운 대로 포장해 주세요.",
+  "ask": "사장님이 어떻게 포장하라고 했지?",
+  "objects": [
+    {
+      "id": "box",
+      "kind": "decor",
+      "look": "wrapbox",
+      "pos": [
+        0,
+        0.2
+      ],
+      "tie": "q1"
+    },
+    {
+      "id": "ribbon_r",
+      "kind": "choice",
+      "look": "ribbon",
+      "pos": [
+        -3.6,
+        3.9
+      ],
+      "color": "#e8434f",
+      "label": "빨간색 리본"
+    },
+    {
+      "id": "ribbon_b",
+      "kind": "choice",
+      "look": "ribbon",
+      "pos": [
+        0,
+        3.9
+      ],
+      "color": "#3d7fe0",
+      "label": "파란색 리본"
+    },
+    {
+      "id": "ribbon_y",
+      "kind": "choice",
+      "look": "ribbon",
+      "pos": [
+        3.6,
+        3.9
+      ],
+      "color": "#f2c230",
+      "label": "노란색 리본"
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "type": "pick",
+      "text": "무슨 색 리본으로 하라고 했지?",
+      "choices": [
+        "ribbon_r",
+        "ribbon_b",
+        "ribbon_y"
+      ],
+      "answer": "ribbon_b"
+    }
+  ],
+  "clip_id": null
+}

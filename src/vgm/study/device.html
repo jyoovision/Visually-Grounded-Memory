@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모의 장비</title>
+<style>
+:root { --ink: #1f1b2e; --muted: #6f6a85; --glass: rgba(255,255,255,.62); --line: rgba(255,255,255,.7); --side: 360px; color-scheme: light; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #f4f2f8; color: var(--ink);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+/* 왼쪽은 3D 장면, 오른쪽은 과제 버튼과 질문. 서로 겹치지 않는다 */
+.layout { display: flex; height: 100%; }
+.scene { position: relative; flex: 1; min-width: 0; }
+#stage { position: absolute; inset: 0; }
+#stage canvas { display: block; }
+.mission { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: flex-start; gap: 14px;
+  padding: 12px 22px 12px 14px; border-radius: 22px; width: max-content; max-width: calc(100% - 32px);
+  background: var(--glass); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(20,10,60,.18); }
+.mission .icon { font-size: 34px; width: 58px; height: 58px; flex: none; display: grid; place-items: center; border-radius: 16px; background: rgba(255,255,255,.75); }
+.mission .place { display: inline-block; font-size: 12px; font-weight: 700; color: #fff; background: #1f1b2e; border-radius: 99px; padding: 1px 10px; }
+.mission .text { font-size: 20px; font-weight: 800; letter-spacing: -.01em; margin-top: 4px; }
+.mission .story { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.mission .ask { margin-top: 8px; display: inline-flex; gap: 8px; align-items: center; background: #fff3c4; border: 1px solid #f2d36b; color: #5a4300; border-radius: 12px; padding: 6px 12px; font-size: 14px; font-weight: 600; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); z-index: 1; }
+
+.side { width: var(--side); flex: none; display: flex; flex-direction: column; gap: 18px; padding: 22px 20px; background: #fff; border-left: 1px solid #e7e4ef; }
+.who { font-size: 13px; color: var(--muted); }
+.who b { color: var(--ink); font-size: 15px; }
+.steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.steps li { flex: 1; cursor: pointer; user-select: none; text-align: center; font-size: 12px; font-weight: 700; padding: 6px 0; border-radius: 10px; background: #f1eff6; color: #a29db5; }
+.steps li:hover { background: #e6e3ef; color: var(--ink); }
+.steps li.done { background: #e3f4ea; color: #2b8a5e; }
+.steps li.now { background: #1f1b2e; color: #fff; }
+.buttons { display: flex; gap: 8px; }
+.buttons button { font: inherit; font-weight: 700; border-radius: 14px; padding: 13px 0; cursor: pointer; border: 0; flex: 1; color: #fff; background: linear-gradient(135deg, #ff8a4c, #ff4f6d); box-shadow: 0 8px 24px rgba(255,80,90,.3); }
+.buttons button:disabled { opacity: .45; cursor: default; box-shadow: none; }
+/* 질문마다 장면에서 고르고, 내 답을 확인하고 제출한다 */
+.quiz { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.q { border-radius: 16px; padding: 14px 16px; background: #f6f5fa; border: 2px solid transparent; }
+.q.now { background: #fff; border-color: #1f1b2e; box-shadow: 0 6px 20px rgba(20,10,60,.08); }
+.q.later { opacity: .45; }
+.q .num { font-size: 12px; font-weight: 700; color: var(--muted); }
+.q .text { font-size: 17px; font-weight: 800; margin: 2px 0 10px; }
+.q .answer { display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 10px 12px; background: #f1eff6; font-size: 15px; }
+.q .answer b { font-size: 17px; }
+.q .answer.empty { color: var(--muted); }
+.q .answer .tag { margin-left: auto; font-size: 12px; font-weight: 700; color: #2b8a5e; }
+.q .help { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.q button { margin-top: 10px; width: 100%; font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 0; cursor: pointer; color: #fff; background: linear-gradient(135deg, #ff8a4c, #ff4f6d); }
+.q button:disabled { opacity: .4; cursor: default; }
+.sent { border-radius: 14px; padding: 14px; background: #e3f4ea; color: #1f6b47; font-size: 14px; }
+.sent b { display: block; font-size: 16px; margin-bottom: 2px; }
+.sent.fail { background: #fde8e8; color: #9b2c2c; }
+
+.overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(27,24,48,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.overlay .card { background: #fff; border-radius: 24px; padding: 28px 30px; width: min(420px, 90vw); box-shadow: 0 20px 60px rgba(0,0,0,.25); text-align: center; }
+.overlay h2 { margin: 0 0 6px; font-size: 22px; }
+.overlay p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.overlay input { width: 100%; font: inherit; font-size: 17px; padding: 12px 14px; border-radius: 14px; border: 1px solid #dcd8e8; margin-bottom: 14px; text-align: center; }
+.overlay button { font: inherit; font-weight: 800; font-size: 16px; border: 0; border-radius: 14px; padding: 12px 26px; cursor: pointer; color: #fff; background: linear-gradient(135deg, #ff8a4c, #ff4f6d); }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="layout">
+  <main class="scene">
+    <div id="stage"></div>
+    <div class="loading" id="loading">장비를 준비하는 중…</div>
+    <div class="mission"><div class="icon" id="icon"></div><div>
+      <span class="place" id="place"></span>
+      <div class="text" id="missionText"></div>
+      <div class="story" id="story"></div>
+      <div class="ask">👓 먼저 안경에게 물어보세요 <span id="ask"></span></div>
+    </div></div>
+  </main>
+  <aside class="side">
+    <div class="who">참가자 <b id="who">-</b></div>
+    <ol class="steps" id="steps"></ol>
+    <section class="quiz" id="quiz"></section>
+    <div class="sent" id="sent" hidden></div>
+    <div class="buttons" id="after" hidden><button id="nextTask">다음 과제로</button></div>
+  </aside>
+</div>
+<div class="overlay" id="start">
+  <div class="card">
+    <h2>실험을 시작합니다</h2>
+    <p>참가자 이름(또는 번호)을 적어 주세요.</p>
+    <input id="nameInput" placeholder="예: P01" autocomplete="off">
+    <button id="startButton">시작</button>
+  </div>
+</div>
+<script type="module">
+// 모의 장비 (3D). 과제 정의(data/study/tasks/<id>.json)대로 탁자 위 장면을 만들고, 과제의 질문에 장면에서 골라 답하게 한다.
+// - 질문은 두 종류다. pick: 보기 물건 중 하나를 클릭해 고른다. set: 조작부(손잡이, 버튼)를 눌러 값을 맞춘다.
+// - 고른 것과 맞춘 값은 장면에 바로 보이고(떠오름, 옮겨짐, 불꽃 등) 오른쪽 "내 답"에 글로 보인다. 제출 전에는 몇 번이든 바꿀 수 있다.
+// - 마지막 질문을 제출하면 서버(data/study/records/)에 저장한다. 시간은 기록하지 않고, 정답은 화면에 보내지도 보여 주지도 않는다.
+// 시작할 때 참가자 이름을 받는다. 오른쪽 위 과제 버튼(연습, 과제 1~5)을 누르면 그 과제로 바로 간다 (?task=A 로도 된다).
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+// ---------------- 테마 ----------------
+const THEMES = {
+  giftshop: { sky: 0xf3b8c8, wall: 0xe58fa8, table: 0xe8d6c4, edge: 0xb89c84, light: 0xfff6f0 },
+  kitchen: { sky: 0xf2b98a, wall: 0xe0915c, table: 0xd9c3a5, edge: 0xa98a66, light: 0xfff4e6 },
+  lab:     { sky: 0x8fd0c4, wall: 0x5fb3a3, table: 0xc9d6d3, edge: 0x8fa6a1, light: 0xf2fffb },
+  cafe:    { sky: 0xd9b28b, wall: 0xb07a4c, table: 0xb8865b, edge: 0x8c6240, light: 0xfff0dc },
+  laundry: { sky: 0xa7b4ea, wall: 0x7e8fd9, table: 0xbfc5da, edge: 0x8d93ad, light: 0xf5f7ff },
+  garden:  { sky: 0xa9d98c, wall: 0x7cbd5a, table: 0x8ebf6b, edge: 0x6a9a4b, light: 0xfffbe8 },
+};
+
+// ---------------- 렌더러 ----------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+$("stage").append(renderer.domElement);
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;  // three r163부터 쓰임. 이전 버전에서는 무시된다
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+// 빛나는 것(불꽃, 표시창, 가열판)만 번지게: 밝기 1을 넘는 곳만
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.45, 1.0);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function resize() {
+  const w = $("stage").clientWidth, h = $("stage").clientHeight;
+  renderer.setSize(w, h); composer.setSize(w, h); bloom.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+
+// ---------------- 재질과 도우미 ----------------
+const mat = {
+  metal: (c = 0xc8ccd4) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: 0.28, envMapIntensity: 0.8 }),
+  plastic: (c, r = 0.35) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, clearcoat: 1, clearcoatRoughness: 0.25, envMapIntensity: 0.55 }),
+  matte: (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r, envMapIntensity: 0.5 }),
+  glass: (c = 0xffffff) => new THREE.MeshPhysicalMaterial({ color: c, transmission: 0.92, thickness: 0.6, roughness: 0.06, ior: 1.45, transparent: true, attenuationColor: new THREE.Color(0x9fd8ff), attenuationDistance: 1.5, envMapIntensity: 1.2 }),
+  glow: (c, i = 2) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i }),
+};
+function mesh(geo, material, { cast = true, receive = true } = {}) {
+  const m = new THREE.Mesh(geo, material); m.castShadow = cast; m.receiveShadow = receive; return m;
+}
+function roundBox(w, h, d, r, material) { return mesh(new RoundedBoxGeometry(w, h, d, 4, r), material); }
+// 핫핑크 바탕에 흰 땡땡이 (상자 면마다 한 장)
+function polkaDots() {
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const g = c.getContext("2d");
+  g.fillStyle = "#ff3d9a"; g.fillRect(0, 0, 512, 512); g.fillStyle = "#ffffff";
+  for (let row = 0; row < 4; row++) for (let col = -1; col < 4; col++) {  // 큰 땡땡이 4줄, 줄마다 엇갈리게
+    const x = col * 140 + (row % 2 ? 70 : 0) + 50, y = row * 128 + 64;
+    g.beginPath(); g.arc(x, y, 34, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function textTexture(text, { w = 256, h = 96, bg = null, color = "#2a2438", size = 56, weight = 700 } = {}) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
+  g.fillStyle = color; g.font = `${weight} ${size}px -apple-system, "Apple SD Gothic Neo", sans-serif`;
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, w / 2, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function flatLabel(text, size = 0.5) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, size * 0.75), new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true }));
+  m.rotation.x = -Math.PI / 2; return m;
+}
+const ease = (cur, target, dt, k = 10) => cur + (target - cur) * (1 - Math.exp(-k * dt));
+const source = (o) => TASK.objects.find((x) => x.id === o.react.source);
+const levelOf = (src, state) => (src.values ? src.values.indexOf(state[src.id]) : state[src.id] ? 1 : 0);
+
+// ---------------- 물건 만들기 (모양마다) ----------------
+// 각 빌더는 { group, pick: 클릭할 메시 목록, update(값, dt, t, 전체 상태) }를 돌려준다.
+const BUILD = {
+  knob(o) {
+    const g = new THREE.Group();
+    g.add(mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.1, 48), mat.metal(0xd7dbe3)));
+    const turn = new THREE.Group(); g.add(turn);
+    const cap = mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.5, 40), mat.plastic(0x2c2a36, 0.4)); cap.position.y = 0.3; turn.add(cap);
+    const grip = mesh(new THREE.BoxGeometry(0.16, 0.22, 0.86), mat.plastic(0x3a3746, 0.4)); grip.position.y = 0.62; turn.add(grip);
+    const notch = mesh(new THREE.BoxGeometry(0.08, 0.04, 0.32), mat.glow(0xffffff, 0.6)); notch.position.set(0, 0.74, -0.24); turn.add(notch);
+    const n = o.values.length, span = (240 * Math.PI) / 180;
+    const angleOf = (i) => (n > 1 ? span / 2 - (span * i) / (n - 1) : 0);
+    o.values.forEach((v, i) => {
+      const a = angleOf(i), label = flatLabel(v, 0.42);
+      label.position.set(-Math.sin(a) * 1.08, 0.06, -Math.cos(a) * 1.08); g.add(label);
+    });
+    let angle = angleOf(o.values.indexOf(o.initial ?? o.values[0]));
+    return { group: g, pick: [cap, grip], update(s, dt) { angle = ease(angle, angleOf(o.values.indexOf(s)), dt, 14); turn.rotation.y = angle; } };
+  },
+  roundbtn(o) {
+    const g = new THREE.Group();
+    g.add(roundBox(1.4, 0.36, 1.4, 0.12, mat.plastic(0xf1f2f6, 0.5)));
+    const dome = mesh(new THREE.SphereGeometry(0.46, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), mat.plastic(0x4aa3ff, 0.2)); dome.position.y = 0.18; g.add(dome);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.5), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const frame = roundBox(1.5, 0.66, 0.14, 0.06, mat.plastic(0x23262e, 0.5));
+    const stand = new THREE.Group(); stand.position.set(0, 0.62, -0.95); stand.rotation.x = -0.35; stand.add(frame); screen.position.z = 0.08; stand.add(screen); g.add(stand);
+    let shown = null, press = 0;
+    return { group: g, pick: [dome], poke() { press = 1; }, update(s, dt) {
+      const text = String(s);
+      if (text !== shown) { shown = text; screen.material.map?.dispose(); screen.material = new THREE.MeshBasicMaterial({ map: textTexture(text, { bg: "#0f1d17", color: "#6dffb0", size: 60, w: 320, h: 120 }), toneMapped: false }); }
+      press = ease(press, 0, dt, 12); dome.position.y = 0.18 - press * 0.12;
+    } };
+  },
+  burner(o) {
+    const g = new THREE.Group();
+    g.add(mesh(new THREE.TorusGeometry(0.9, 0.08, 12, 48).rotateX(Math.PI / 2), mat.metal(0x6c6f78)));
+    for (let k = 0; k < 4; k++) { const bar = mesh(new THREE.BoxGeometry(2.0, 0.08, 0.1), mat.metal(0x55575e)); bar.rotation.y = (k * Math.PI) / 4; bar.position.y = 0.12; g.add(bar); }
+    const flames = new THREE.Group(); g.add(flames);
+    for (let k = 0; k < 10; k++) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.5, 10), new THREE.MeshBasicMaterial({ color: 0x5aa8ff, transparent: true, opacity: 0.9, toneMapped: false }));
+      const a = (k / 10) * Math.PI * 2; f.position.set(Math.cos(a) * 0.5, 0.25, Math.sin(a) * 0.5); flames.add(f);
+    }
+    const light = new THREE.PointLight(0x7ab8ff, 0, 4); light.position.y = 0.6; g.add(light);
+    let level = 0;
+    return { group: g, pick: [], update(s, dt, t, state) {
+      level = ease(level, levelOf(source(o), state), dt, 8);
+      flames.visible = level > 0.05;
+      flames.children.forEach((f, k) => { const flick = 0.85 + 0.25 * Math.sin(t * 22 + k * 1.7); f.scale.set(1, level * 0.6 * flick + 0.2, 1); f.position.y = 0.12 + 0.15 * level * flick; });
+      light.intensity = level * 3;
+    } };
+  },
+  cooktop() {
+    const g = new THREE.Group();
+    const slab = roundBox(4.6, 0.5, 4.4, 0.18, new THREE.MeshPhysicalMaterial({ color: 0x15151a, roughness: 0.15, clearcoat: 1 })); slab.position.y = 0.25; g.add(slab);
+    const lip = roundBox(4.6, 0.3, 1.8, 0.12, mat.metal(0xd8dce4)); lip.position.set(0, 0.15, 3.1); g.add(lip);
+    return { group: g, pick: [], update() {} };
+  },
+  cookpot(o) {
+    // 라면 끓이는 노란 양은냄비: 넓고 얕은 몸통, 말린 테두리, 양옆 손잡이. 불이 켜지면 김이 오른다
+    const g = new THREE.Group();
+    const gold = new THREE.MeshPhysicalMaterial({ color: 0xe0a93a, metalness: 0.9, roughness: 0.32, envMapIntensity: 1.0, side: THREE.DoubleSide });
+    const profile = [[0, 0], [0.95, 0], [1.02, 0.05], [1.05, 0.55], [1.12, 0.66], [1.14, 0.7]].map(([x, y]) => new THREE.Vector2(x, y));
+    g.add(mesh(new THREE.LatheGeometry(profile, 64), gold));
+    const lip = mesh(new THREE.TorusGeometry(1.14, 0.035, 10, 64).rotateX(Math.PI / 2), gold); lip.position.y = 0.7; g.add(lip);
+    const water = mesh(new THREE.CircleGeometry(1.02, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f9fc4, roughness: 0.2, metalness: 0, envMapIntensity: 0.35 })); water.position.y = 0.48; g.add(water);
+    for (const side of [-1, 1]) {
+      const handle = mesh(new THREE.TorusGeometry(0.2, 0.045, 10, 24, Math.PI), gold);
+      handle.rotation.set(Math.PI / 2, 0, side > 0 ? -Math.PI / 2 : Math.PI / 2); handle.position.set(side * 1.12, 0.58, 0); g.add(handle);
+    }
+    const steam = new THREE.Group(); steam.position.y = 0.6; g.add(steam);
+    for (let k = 0; k < 12; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false })); p.userData.seed = k / 12; p.userData.a = k * 2.4; steam.add(p); }
+    const burner = TASK.objects.find((x) => x.look === "burner");
+    return { group: g, pick: [], update(s, dt, t, state) {
+      const level = burner ? levelOf(source(burner), state) : 0;
+      steam.visible = level > 0;
+      steam.children.forEach((p) => { const q = (t * (0.25 + level * 0.12) + p.userData.seed) % 1; p.position.set(Math.cos(p.userData.a) * 0.5 * (1 - q * 0.5), q * 2.2, Math.sin(p.userData.a) * 0.5 * (1 - q * 0.5)); p.scale.setScalar(0.6 + q * 1.6); p.material.opacity = 0.35 * (1 - q) * Math.min(level, 2) / 2 + 0.05; });
+    } };
+  },
+  rack() {
+    const g = new THREE.Group();
+    const board = roundBox(5.6, 0.3, 2.2, 0.1, mat.matte(0xb88a5f, 0.6)); board.position.y = 0.15; g.add(board);
+    return { group: g, pick: [], update() {} };
+  },
+  jar(o) {
+    // 양념통: 라벨 없이 똑같다. 고르면 떠오르고 아래에 고리가 생긴다 (공통 처리)
+    const g = new THREE.Group();
+    const body = mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.5, 40), mat.glass(0xfff4e6)); body.position.y = 0.75; g.add(body);
+    const fill = mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.9, 32), mat.matte(0xc9452a, 0.7)); fill.position.y = 0.5; g.add(fill);
+    const cap = mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.3, 40), mat.plastic(0xd94a3a, 0.35)); cap.position.y = 1.62; g.add(cap);
+    return { group: g, pick: [body, cap, fill], update() {} };
+  },
+  bottle(o) {
+    // 라벨 없는 시약병: 갈색 유리, 똑같은 모양
+    const g = new THREE.Group();
+    const profile = [[0, 0], [0.55, 0], [0.6, 0.1], [0.6, 1.1], [0.5, 1.3], [0.25, 1.45], [0.25, 1.75], [0, 1.75]].map(([x, y]) => new THREE.Vector2(x, y));
+    const glass = mesh(new THREE.LatheGeometry(profile, 40), new THREE.MeshPhysicalMaterial({ color: 0x8a4b1c, transmission: 0.55, roughness: 0.08, thickness: 0.5, transparent: true, envMapIntensity: 1.1 })); g.add(glass);
+    const cap = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 24), mat.plastic(0x2e3440, 0.4)); cap.position.y = 1.9; g.add(cap);
+    const tag = mesh(new THREE.PlaneGeometry(0.5, 0.18), mat.matte(0xffffff, 0.9)); tag.position.set(0, 0.7, 0.61); g.add(tag);
+    const bubbles = new THREE.Group(); g.add(bubbles);
+    for (let k = 0; k < 8; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, opacity: 0.8 })); b.userData.seed = Math.random() * 10; bubbles.add(b); }
+    const home = new THREE.Vector3(o.pos[0], o.h || 0, o.pos[1]);
+    const slot = TASK.objects.find((x) => x.id === o.slot);
+    const onSlot = new THREE.Vector3(slot.pos[0], 0.62, slot.pos[1]);
+    const cur = home.clone();
+    return { group: g, pick: [glass, cap, tag], absolute: true, update(s, dt, t, state) {
+      const target = s === "on" ? onSlot : home;
+      const dist = cur.distanceTo(target);
+      cur.x = ease(cur.x, target.x, dt, 7); cur.z = ease(cur.z, target.z, dt, 7);
+      cur.y = ease(cur.y, target.y, dt, 7) + Math.min(dist, 4) * 0.08;
+      g.position.copy(cur);
+      const level = s === "on" ? levelOf(source(slot), state) : 0;
+      bubbles.visible = level > 0;
+      bubbles.children.forEach((b) => { const p = (t * (0.3 + level * 0.25) + b.userData.seed) % 1; b.position.set(Math.sin(b.userData.seed * 7) * 0.3 * (1 - p), 0.2 + p * 0.9, Math.cos(b.userData.seed * 5) * 0.3 * (1 - p)); });
+    } };
+  },
+  shelf() { const g = new THREE.Group(); const t = roundBox(6.2, 0.3, 4.8, 0.14, mat.matte(0xd6c3a5, 0.6)); t.position.y = 0.15; g.add(t); return { group: g, pick: [], update() {} }; },
+  hotplate(o) {
+    const g = new THREE.Group();
+    const base = roundBox(3.2, 0.6, 3.2, 0.2, mat.plastic(0xf2f3f5, 0.4)); base.position.y = 0.3; g.add(base);
+    const coil = mesh(new THREE.TorusGeometry(0.95, 0.12, 16, 64).rotateX(Math.PI / 2), mat.glow(0xff4b1f, 0)); coil.position.y = 0.62; g.add(coil);
+    const inner = mesh(new THREE.TorusGeometry(0.55, 0.1, 16, 48).rotateX(Math.PI / 2), mat.glow(0xff4b1f, 0)); inner.position.y = 0.62; g.add(inner);
+    const light = new THREE.PointLight(0xff6a2a, 0, 5); light.position.y = 1; g.add(light);
+    let level = 0;
+    return { group: g, pick: [], update(s, dt, t, state) {
+      const loaded = TASK.objects.some((x) => x.slot === o.id && state[x.id] === "on");
+      level = ease(level, loaded ? levelOf(source(o), state) : 0, dt, 3);
+      [coil, inner].forEach((m) => { m.material.emissiveIntensity = level * 1.6; m.material.color.setHSL(0.03, 0.9, 0.2 + level * 0.08); });
+      light.intensity = level * 2.5;
+    } };
+  },
+  cup(o) {
+    // 테이크아웃 종이컵 (뚜껑 없음). 고르면 머신 추출구 아래로 옮겨지고, 샷만큼 커피가 차오른다
+    const g = new THREE.Group();
+    const profile = [[0, 0.02], [0.5, 0.02], [0.52, 0], [0.7, 1.7], [0.74, 1.74], [0.72, 1.78], [0.68, 1.72]].map(([x, y]) => new THREE.Vector2(x, y));
+    const d = o.design || {};  // 컵마다 종이색, 홀더색, 띠색이 다르다
+    const paper = mesh(new THREE.LatheGeometry(profile, 48), new THREE.MeshStandardMaterial({ color: new THREE.Color(d.paper || "#ffffff"), roughness: 0.7, side: THREE.DoubleSide, envMapIntensity: 0.4 })); g.add(paper);
+    const sleeve = mesh(new THREE.CylinderGeometry(0.66, 0.58, 0.6, 48, 1, true), mat.matte(new THREE.Color(d.sleeve || "#c89a6a"), 0.85)); sleeve.position.y = 0.85; g.add(sleeve);
+    if (d.band) { const band = mesh(new THREE.CylinderGeometry(0.665, 0.645, 0.12, 48, 1, true), mat.matte(new THREE.Color(d.band), 0.7)); band.position.y = 0.85; g.add(band); }
+    const coffee = mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a2716, roughness: 0.3 })); g.add(coffee);
+    const crema = mesh(new THREE.RingGeometry(0.0, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc58a4f, roughness: 0.5, transparent: true, opacity: 0.5 })); g.add(crema);
+    const home = new THREE.Vector3(o.pos[0], o.h || 0, o.pos[1]);
+    const machine = TASK.objects.find((x) => x.id === o.slot);
+    const under = new THREE.Vector3(machine.pos[0], 0.35, machine.pos[1] + 2.6);  // 추출구 바로 앞: 커피 줄기가 컵 가운데쯤 떨어지고, 위에서 컵 안이 보이게
+    const cur = home.clone(); let level = 0;
+    return { group: g, pick: [paper, sleeve], absolute: true, update(s, dt, t, state) {
+      const target = s === "on" ? under : home, dist = cur.distanceTo(target);
+      cur.x = ease(cur.x, target.x, dt, 7); cur.z = ease(cur.z, target.z, dt, 7); cur.y = ease(cur.y, target.y, dt, 7) + Math.min(dist, 4) * 0.12;
+      g.position.copy(cur);
+      const shots = s === "on" ? Number(state[machine.button]) || 0 : 0;
+      level = ease(level, shots / 3, dt, 1.6);  // 샷 하나에 컵의 1/3
+      const y = 0.06 + level * 1.5, r = 0.52 + (y / 1.7) * 0.18 - 0.03;
+      coffee.visible = crema.visible = level > 0.01;
+      coffee.position.y = y; coffee.scale.setScalar(r); crema.position.y = y + 0.005; crema.scale.setScalar(r * 0.8);
+    } };
+  },
+  espressomachine(o) {
+    // 깔끔한 에스프레소 머신: 몸통, 추출구, 받침. 샷 버튼을 누르면 커피 줄기가 흘러내린다
+    const g = new THREE.Group();
+    const body = roundBox(3.6, 3.4, 2.4, 0.35, new THREE.MeshStandardMaterial({ color: 0xece8e1, roughness: 0.6, envMapIntensity: 0.35 })); body.position.y = 1.7; g.add(body);
+    const brushed = new THREE.MeshStandardMaterial({ color: 0xc9ccd2, metalness: 0.7, roughness: 0.45, envMapIntensity: 0.6 });  // 번들거리지 않는 스테인리스
+    const top = roundBox(3.7, 0.22, 2.5, 0.1, brushed); top.position.y = 3.45; g.add(top);  // 위판: 샷 버튼이 올라간다
+    const arm = roundBox(1.0, 0.36, 1.3, 0.12, mat.metal(0x9aa0aa)); arm.position.set(0, 3.15, 1.75); g.add(arm);
+    // 추출구: 팔 아래 그룹헤드, 그 아래 포터필터, 바닥의 두 갈래 주둥이. 아래 끝 2.45, 컵 위(1.8)와 떨어진다
+    const steel = new THREE.MeshStandardMaterial({ color: 0xb9bdc4, metalness: 0.8, roughness: 0.35, envMapIntensity: 0.7 });
+    const head = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 40), steel); head.position.set(0, 2.88, 2.2); g.add(head);
+    const basket = mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.22, 40), steel); basket.position.set(0, 2.68, 2.2); g.add(basket);
+    for (const x of [-0.12, 0.12]) { const spout = mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.18, 12), steel); spout.position.set(x, 2.5, 2.2); g.add(spout); }
+    const tray = roundBox(2.2, 0.22, 1.9, 0.08, mat.metal(0xb7bbc3)); tray.position.set(0, 0.12, 2.6); g.add(tray);
+    const stream = mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 10), new THREE.MeshStandardMaterial({ color: 0x5a2f18, roughness: 0.3 }));
+    stream.position.set(0, 1.4, 2.2); stream.visible = false; g.add(stream);
+    let last = null, pouring = 0;
+    return { group: g, pick: [], update(s, dt, t, state) {
+      const shots = state[o.button];
+      if (last !== null && shots !== last) pouring = 1.4;
+      last = shots;
+      const cupOn = TASK.objects.some((x) => x.slot === o.id && state[x.id] === "on");
+      pouring = Math.max(0, pouring - dt);
+      stream.visible = pouring > 0 && cupOn;
+      stream.scale.set(1 + Math.sin(t * 30) * 0.15, 1.9, 1); stream.position.y = 1.45;  // 주둥이(2.4)에서 컵 안까지
+    } };
+  },
+  shotbutton(o) {
+    // 머신 위의 샷 버튼 하나. 누르면 눌렸다 올라온다 (몇 샷인지는 오른쪽 내 답과 컵에 찬 커피로 보인다)
+    const g = new THREE.Group();
+    const ring = mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 48), new THREE.MeshStandardMaterial({ color: 0x9aa0aa, metalness: 0.7, roughness: 0.4, envMapIntensity: 0.6 })); ring.position.y = 0.04; g.add(ring);
+    const cap = mesh(new THREE.CylinderGeometry(0.5, 0.52, 0.22, 48), new THREE.MeshStandardMaterial({ color: 0x6b4a33, roughness: 0.5, envMapIntensity: 0.4 })); cap.position.y = 0.19; g.add(cap);
+    let press = 0;
+    return { group: g, pick: [cap, ring], poke() { press = 1; }, update(s, dt) { press = ease(press, 0, dt, 10); cap.position.y = 0.19 - press * 0.09; } };
+  },
+  washer(o) {
+    const g = new THREE.Group();
+    const body = roundBox(7.4, 3.2, 4.2, 0.45, mat.plastic(0xf4f5fa, 0.35)); body.position.y = 1.6; g.add(body);
+    const panel = roundBox(7.0, 0.08, 1.6, 0.04, mat.plastic(0xd5dae8, 0.4)); panel.position.set(0, 3.2, -1.0); g.add(panel);
+    const ring = mesh(new THREE.TorusGeometry(1.15, 0.18, 24, 64), mat.metal(0xc4c9d3)); ring.position.set(0, 1.4, 2.13); g.add(ring);
+    const door = mesh(new THREE.CircleGeometry(1.05, 64), new THREE.MeshPhysicalMaterial({ color: 0x7fb2ff, transmission: 0.5, roughness: 0.05, thickness: 0.3, transparent: true })); door.position.set(0, 1.4, 2.14); g.add(door);
+    const drum = mesh(new THREE.CircleGeometry(1.0, 48), mat.metal(0x8e97a8)); drum.position.set(0, 1.4, 2.0); g.add(drum);
+    return { group: g, pick: [], update() {} };
+  },
+  drawer(o) {
+    const g = new THREE.Group();
+    const frame = roundBox(1.25, 0.16, 1.2, 0.05, mat.plastic(0xd9dde8, 0.4)); frame.position.y = 0.06; g.add(frame);
+    const tray = new THREE.Group(); g.add(tray);
+    const front = roundBox(1.15, 0.36, 0.16, 0.06, mat.plastic(0xffffff, 0.3)); front.position.set(0, 0.2, 0.6); tray.add(front);
+    const handle = roundBox(0.6, 0.08, 0.08, 0.03, mat.metal(0x9aa3b8)); handle.position.set(0, 0.22, 0.7); tray.add(handle);
+    const powder = mesh(new THREE.BoxGeometry(0.9, 0.2, 0.8), mat.matte(0x7fc8ff, 0.6)); powder.position.set(0, 0.12, 0.1); tray.add(powder);
+    let open = 0, filled = 0;
+    return { group: g, pick: [front, handle, frame], update(s, dt) {
+      open = ease(open, s === "open" ? 1 : 0, dt, 9); tray.position.z = open * 0.9;
+      filled = ease(filled, s === "open" && open > 0.8 ? 1 : 0, dt, 3);  // 다 열리면 세제가 차오른다
+      powder.visible = filled > 0.02; powder.scale.y = Math.max(filled, 0.01);
+    } };
+  },
+  bench() {
+    const g = new THREE.Group();
+    const top = roundBox(13.6, 0.35, 2.6, 0.12, mat.matte(0x9b6b43, 0.6)); top.position.y = 0.82; g.add(top);
+    for (const x of [-6.2, 6.2]) for (const z of [-1, 1]) { const leg = mesh(new THREE.BoxGeometry(0.3, 0.8, 0.3), mat.matte(0x7a5233)); leg.position.set(x, 0.4, z); g.add(leg); }
+    return { group: g, pick: [], update() {} };
+  },
+  pot(o) {
+    // 꽃이 핀 건강한 화분. 꽃 색만 다르다. 물을 주면 흙이 젖어 어두워지고, 준 횟수만큼 물방울이 위에 뜬다
+    const g = new THREE.Group();
+    const potMesh = mesh(new THREE.CylinderGeometry(0.8, 0.6, 1.2, 40), mat.matte(0xd9784e, 0.7)); potMesh.position.y = 0.6; g.add(potMesh);
+    const rim = mesh(new THREE.TorusGeometry(0.8, 0.09, 12, 40).rotateX(Math.PI / 2), mat.matte(0xc96a42, 0.7)); rim.position.y = 1.2; g.add(rim);
+    const soilMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4c, roughness: 0.95, envMapIntensity: 0.2 });
+    const soil = mesh(new THREE.CircleGeometry(0.75, 32).rotateX(-Math.PI / 2), soilMat); soil.position.y = 1.15; g.add(soil);
+    const plant = new THREE.Group(); plant.position.y = 1.15; g.add(plant);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x4f9a3c, roughness: 0.7, envMapIntensity: 0.4 });
+    const petalMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.flower || "#ff5d73"), roughness: 0.55, envMapIntensity: 0.5 });
+    const heartMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.6 });
+    const parts = [];
+    for (let k = 0; k < 5; k++) {
+      const leaf = mesh(new THREE.SphereGeometry(0.34, 16, 12), leafMat); leaf.scale.set(0.5, 0.15, 1);
+      const a = (k / 5) * Math.PI * 2; leaf.position.set(Math.cos(a) * 0.38, 0.22, Math.sin(a) * 0.38); leaf.rotation.y = -a + Math.PI / 2; leaf.rotation.x = 0.35; plant.add(leaf); parts.push(leaf);
+    }
+    const heads = [[0, 1.25, 0, 1], [-0.42, 0.95, 0.15, 0.8], [0.4, 1.0, -0.12, 0.85]];
+    const flowers = [];
+    for (const [x, y, z, size] of heads) {
+      const stem = mesh(new THREE.CylinderGeometry(0.035, 0.045, y, 8), leafMat); stem.position.set(x / 2, y / 2, z / 2); stem.rotation.set(z * 0.6, 0, -x * 0.6); plant.add(stem);
+      // 꽃이 카메라(앞) 쪽을 바라보게 앞으로 기울인다
+      const flower = new THREE.Group(); flower.position.set(x, y, z); flower.scale.setScalar(size); flower.rotation.x = 0.65; plant.add(flower);
+      for (let p = 0; p < 6; p++) { const petal = mesh(new THREE.SphereGeometry(0.2, 14, 10), petalMat); petal.scale.set(0.55, 0.22, 1); const a = (p / 6) * Math.PI * 2; petal.position.set(Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2); petal.rotation.y = -a + Math.PI / 2; flower.add(petal); parts.push(petal); }
+      const heart = mesh(new THREE.SphereGeometry(0.11, 12, 12), heartMat); heart.position.y = 0.04; flower.add(heart); parts.push(heart);
+      flowers.push(flower); parts.push(stem);
+    }
+    const drops = new THREE.Group(); g.add(drops);
+    let wet = 0, shown = -1, splash = 0;
+    return { group: g, pick: [potMesh, rim, soil, ...parts], update(st, dt, t, state) {
+      // 고른 화분에만 물뿌리개로 맞춘 횟수만큼 물이 들어간다 (waterFrom: 어느 질문에서 골랐는지, 어느 조작부의 값인지)
+      const w = o.waterFrom && state[o.waterFrom.pick] === o.id ? Number(state[o.waterFrom.from]) || 0 : 0;
+      const s = { water: w };
+      wet = ease(wet, Math.min(s.water, 3) / 3, dt, 3);
+      soilMat.color.setHSL(0.08, 0.32 - wet * 0.1, 0.42 - wet * 0.26);
+      if (s.water !== shown) { if (shown >= 0) splash = 1; shown = s.water; drops.clear(); for (let k = 0; k < Math.min(s.water, 6); k++) { const d = mesh(new THREE.SphereGeometry(0.12, 12, 12), mat.glow(0x59b8ff, 0.6)); d.scale.y = 1.4; d.position.set((k - (Math.min(s.water, 6) - 1) / 2) * 0.32, 2.9, 0); drops.add(d); } }
+      splash = ease(splash, 0, dt, 4);
+      flowers.forEach((f, k) => { f.rotation.z = Math.sin(t * 1.6 + k * 2) * 0.05 + splash * Math.sin(t * 20 + k) * 0.12; });
+      drops.children.forEach((d, k) => { d.position.y = 2.85 + Math.sin(t * 3 + k) * 0.05; });
+    } };
+  },
+  ribbon(o) {
+    // 리본 한 롤: 색만 다르다. 고르면 위로 떠오르고 아래에 빛나는 고리가 생긴다 (공통 처리)
+    const g = new THREE.Group(); const color = new THREE.Color(o.color);
+    const roll = mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.6, 40), mat.plastic(color, 0.35)); roll.position.y = 0.3; g.add(roll);
+    const core = mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.62, 24), mat.matte(0xf3ece0, 0.8)); core.position.y = 0.3; g.add(core);
+    const tail = roundBox(0.5, 0.04, 1.2, 0.02, mat.plastic(color, 0.35)); tail.position.set(0.3, 0.03, 0.95); tail.rotation.y = -0.3; g.add(tail);
+    return { group: g, pick: [roll, core, tail], update() {} };
+  },
+  wrapbox(o) {
+    // 포장할 상자: 질문에서 고른 리본 색으로 띠와 매듭이 묶인다
+    const g = new THREE.Group();
+    const body = roundBox(3.4, 2.4, 3.4, 0.14, new THREE.MeshStandardMaterial({ map: polkaDots(), roughness: 0.9, envMapIntensity: 0.25 }));
+    body.position.y = 1.2; g.add(body);  // 핫핑크 땡땡이 상자
+    const tied = new THREE.Group(); g.add(tied);
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, envMapIntensity: 0.35 });  // 은은한 새틴 리본
+    const b1 = roundBox(0.5, 2.44, 3.44, 0.06, ribbonMat); b1.position.y = 1.2; tied.add(b1);
+    const b2 = roundBox(3.44, 2.44, 0.5, 0.06, ribbonMat); b2.position.y = 1.2; tied.add(b2);
+    for (const side of [-1, 1]) { const loop = mesh(new THREE.TorusGeometry(0.42, 0.13, 12, 28), ribbonMat); loop.position.set(side * 0.45, 2.75, 0); loop.rotation.set(0, Math.PI / 2, side * 0.55); tied.add(loop); }
+    const knot = mesh(new THREE.SphereGeometry(0.22, 16, 12), ribbonMat); knot.position.y = 2.6; tied.add(knot);
+    // 리본을 고르면 그 색 리본이 바로 묶이고, 상자가 한 번 통 튄다
+    let last = null, hop = 0;
+    return { group: g, pick: [], update(s, dt, t, state) {
+      const chosen = TASK.objects.find((x) => x.id === state[o.tie]);
+      if (chosen && chosen.id !== last) { ribbonMat.color.set(chosen.color); hop = 1; }
+      last = chosen ? chosen.id : null; tied.visible = !!chosen;
+      hop = ease(hop, 0, dt, 6);
+      g.position.y = Math.sin(hop * Math.PI) * 0.35;
+    } };
+  },
+  wateringcan(o) {
+    const g = new THREE.Group(); const can = new THREE.Group(); g.add(can);
+    const body = mesh(new THREE.CylinderGeometry(0.75, 0.85, 1.3, 40), mat.plastic(0x45c2b1, 0.3)); body.position.y = 0.65; can.add(body);
+    const spout = mesh(new THREE.CylinderGeometry(0.08, 0.14, 1.6, 16), mat.plastic(0x45c2b1, 0.3)); spout.rotation.z = -0.9; spout.position.set(1.15, 1.05, 0); can.add(spout);
+    const rose = mesh(new THREE.CylinderGeometry(0.2, 0.12, 0.18, 16), mat.metal(0xbfc4cc)); rose.rotation.z = -0.9; rose.position.set(1.78, 1.5, 0); can.add(rose);
+    const handle = mesh(new THREE.TorusGeometry(0.5, 0.08, 12, 32, Math.PI), mat.plastic(0x36a394, 0.3)); handle.position.set(-0.1, 1.3, 0); can.add(handle);
+    let lift = 0, pour = 0;
+    return { group: g, pick: [body, spout, handle, rose], poke() { pour = 1; }, update(s, dt, t) { pour = ease(pour, 0, dt, 2.5); lift = ease(lift, pour > 0.3 ? 1 : 0, dt, 8); can.position.y = lift * 0.9 + Math.sin(t * 3) * 0.05 * lift; can.rotation.z = lift * 0.25; } };
+  },
+};
+
+// ---------------- 장면 ----------------
+let TASK = null, tasks = [], state = {}, log = [], submitted = false, participant = "";
+let qi = 0, answers = [], touched = new Set();  // 지금 질문 번호, 제출한 답, 이번 질문에서 만진 조작부
+let items = [], pickables = [], hovered = null;
+const done = new Set();  // 이번 참가자가 제출한 과제
+const Q = () => TASK.questions[qi];
+const world = new THREE.Group(); scene.add(world);
+
+// 처음 상태: 조작부는 initial(없으면 첫 값), 보기 물건은 initial(병은 "off", 통은 "closed"; 없으면 null)
+function initialState(t) {
+  const s = {};
+  for (const o of t.objects) {
+    if (["knob", "cycle"].includes(o.kind)) s[o.id] = o.initial ?? o.values[0];
+    else if (o.kind === "choice") s[o.id] = o.initial ?? null;
+  }
+  return s;
+}
+
+function buildScene() {
+  world.clear(); items = []; pickables = [];
+  const th = THEMES[TASK.theme] || THEMES.giftshop;
+  scene.background = new THREE.Color(th.sky);
+  scene.fog = new THREE.Fog(th.sky, 30, 60);
+  // 바닥, 벽, 탁자
+  const floor = mesh(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), mat.matte(th.sky, 1)); floor.position.y = -2.4; world.add(floor);
+  const wall = mesh(new THREE.PlaneGeometry(80, 30), mat.matte(th.wall, 0.95)); wall.position.set(0, 8, -9); world.add(wall);
+  const table = roundBox(20, 1.2, 12.5, 0.5, mat.plastic(th.table, 0.55)); table.position.set(0, -0.6, 0.2); world.add(table);
+  const edge = roundBox(20.4, 0.3, 12.9, 0.15, mat.matte(th.edge, 0.7)); edge.position.set(0, -1.25, 0.2); world.add(edge);
+  // 조명
+  world.add(new THREE.HemisphereLight(0xffffff, th.wall, 0.55));
+  const sun = new THREE.DirectionalLight(th.light, 1.9); sun.position.set(-6, 14, 9); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 12, bottom: -12, near: 1, far: 40 }); sun.shadow.bias = -0.0005; sun.shadow.radius = 4;
+  world.add(sun);
+  const rim = new THREE.DirectionalLight(0xb9c8ff, 0.45); rim.position.set(8, 6, -8); world.add(rim);
+  // 물건
+  for (const o of TASK.objects) {
+    const builder = BUILD[o.look]; if (!builder) continue;
+    const item = builder(o); item.o = o;
+    if (!item.absolute) item.group.position.set(o.pos[0], o.h || 0, o.pos[1]);
+    item.group.scale.setScalar(o.scale || 1);
+    world.add(item.group); items.push(item);
+    item.baseY = item.group.position.y; item.lift = 0;
+    if (o.kind === "choice" && !item.absolute) {
+      const box = new THREE.Box3().setFromObject(item.group), size = box.getSize(new THREE.Vector3());
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(Math.max(size.x, size.z) / 2 + 0.35, 0.07, 10, 64).rotateX(Math.PI / 2), mat.glow(0xffb020, 2.2));
+      ring.position.set(o.pos[0], item.baseY + 0.05, o.pos[1]); ring.visible = false; world.add(ring); item.ring = ring;
+    }
+    for (const m of item.pick) { m.userData.item = item; pickables.push(m); }
+  }
+}
+
+// ---------------- 조작 ----------------
+// 클릭 순서는 참고로 남긴다 (채점은 질문마다 제출한 답으로 한다)
+function record(object, action, value) {
+  const o = TASK.objects.find((x) => x.id === object), name = o.label || o.id;
+  const text = action === "select" ? `${name} 고르기` : action === "set" ? `${name} → ${value}` : `${name} 제출`;
+  log.push({ object, action, value, text });
+}
+// 지금 질문의 보기나 조작부만 누를 수 있다
+function usable(item) {
+  if (submitted || !Q()) return false;
+  const q = Q();
+  return q.type === "pick" ? q.choices.includes(item.o.id) : item.o.id === q.object;
+}
+function act(item) {
+  if (!usable(item)) return;
+  const o = item.o, q = Q();
+  if (q.type === "pick") {
+    state[q.id] = o.id;
+    // 고른 보기는 pickState가 된다 (병은 가열판 위 "on", 세제 칸은 "open"). 나머지는 처음 상태로
+    for (const id of q.choices) { const c = TASK.objects.find((x) => x.id === id); state[id] = id === o.id ? (c.pickState ?? "chosen") : (c.initial ?? null); }
+    record(o.id, "select", o.id);
+  } else {
+    state[o.id] = o.values[(o.values.indexOf(state[o.id]) + 1) % o.values.length];  // 한 칸씩 돌고, 끝에서 처음으로
+    item.poke?.(); touched.add(o.id); record(o.id, "set", state[o.id]);
+  }
+  drawSide();
+}
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function pointed(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pickables, false)[0];
+  return hit ? hit.object.userData.item : null;
+}
+renderer.domElement.addEventListener("pointermove", (e) => {
+  const item = pointed(e); hovered = item && usable(item) ? item : null;
+  renderer.domElement.style.cursor = hovered ? "pointer" : "default";
+});
+renderer.domElement.addEventListener("click", (e) => { const item = pointed(e); if (item) act(item); });
+
+// ---------------- 그리기 ----------------
+const clock = new THREE.Clock();
+const camBase = new THREE.Vector3(0, 13.0, 14.2), camTarget = new THREE.Vector3(0, 0.6, -0.2);
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  for (const item of items) {
+    item.update(state[item.o.id], dt, t, state);
+    if (item.ring) {
+      const chosen = TASK.questions.some((q) => q.type === "pick" && state[q.id] === item.o.id);
+      item.lift = ease(item.lift, chosen ? 0.7 : 0, dt, 9);
+      item.group.position.y = item.baseY + item.lift + (chosen ? Math.sin(t * 3) * 0.06 : 0);
+      item.ring.visible = chosen; item.ring.material.emissiveIntensity = 1.6 + Math.sin(t * 4) * 0.6;
+    }
+    const base = item.o.scale || 1; const s = (item === hovered ? 1.05 : 1) * base; const g = item.group.scale;
+    g.setScalar(ease(g.x, s, dt, 14));
+  }
+  // 카메라는 고정한다. 장면 칸이 좁으면 탁자 양옆이 잘리지 않게 그만큼 뒤로 물러난다
+  camera.position.copy(camTarget).addScaledVector(camBase.clone().sub(camTarget), Math.max(1, 1.5 / camera.aspect));
+  camera.lookAt(camTarget);
+  composer.render();
+  requestAnimationFrame(frame);
+}
+
+// ---------------- 오른쪽: 과제 버튼과 질문 ----------------
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function drawSide() {
+  $("who").textContent = participant || "-";
+  let n = 0;
+  $("steps").replaceChildren(...tasks.map((t) => {
+    const li = el("li", t.id === TASK.id ? "now" : done.has(t.id) ? "done" : "", t.rq === "practice" ? "연습" : `과제 ${++n}`);
+    li.title = t.place;
+    li.addEventListener("click", () => { if (t.id !== TASK.id) go(t.id); });  // 순서와 상관없이 바로 그 과제로
+    return li;
+  }));
+  $("quiz").replaceChildren(...TASK.questions.map((q, i) => {
+    const current = i === qi && !submitted;
+    const card = el("div", "q " + (current ? "now" : i > qi ? "later" : ""));
+    card.append(el("div", "num", TASK.questions.length > 1 ? `질문 ${i + 1} / ${TASK.questions.length}` : "질문"), el("div", "text", q.text));
+    const given = answers.find((a) => a.question === q.id), now = current ? answerOf(q) : null;
+    const box = el("div", "answer" + (given || now ? "" : " empty"));
+    if (given) box.append("내 답: ", el("b", null, given.answer_text), el("span", "tag", "제출함"));
+    else if (now) box.append("내 답: ", el("b", null, now.text));
+    else box.textContent = i > qi ? "앞 질문을 먼저 제출해 주세요" : "아직 고르지 않았어요";
+    card.append(box);
+    if (current) {
+      card.append(el("div", "help", q.type === "pick" ? "장면에서 골라 주세요. 제출 전에는 바꿀 수 있어요." : "장면에서 눌러 맞춰 주세요. 제출 전에는 바꿀 수 있어요."));
+      const b = el("button", null, "이걸로 제출"); b.disabled = !now; b.addEventListener("click", () => submitAnswer(q)); card.append(b);
+    }
+    return card;
+  }));
+  $("after").hidden = !submitted;
+}
+
+// 지금 고른 답을 글로: 고르기는 물건 이름("가운데 양념통"), 맞추기는 그 조작부의 표시("중불"). 아직 안 만졌으면 null
+function answerOf(q) {
+  if (q.type === "pick") { const o = TASK.objects.find((x) => x.id === state[q.id]); return o ? { value: o.id, text: o.label } : null; }
+  if (!touched.has(q.object)) return null;
+  const o = TASK.objects.find((x) => x.id === q.object), v = state[q.object];
+  return { value: v, text: (o.shows && o.shows[v]) || v };
+}
+function submitAnswer(q) {
+  const a = answerOf(q); if (!a) return;
+  answers.push({ question: q.id, type: q.type, text: q.text, value: a.value, answer_text: a.text });
+  record(q.type === "pick" ? a.value : q.object, "submit", a.value);
+  qi += 1; touched = new Set();
+  if (qi >= TASK.questions.length) sendRecord(); else drawSide();
+}
+
+function load(id) {
+  TASK = tasks.find((t) => t.id === id) || tasks[0];
+  state = initialState(TASK); log = []; submitted = false; qi = 0; answers = []; touched = new Set();
+  $("sent").hidden = true;
+  $("icon").textContent = TASK.icon; $("place").textContent = TASK.place; $("missionText").textContent = TASK.mission;
+  $("story").textContent = TASK.story; $("ask").textContent = `“${TASK.ask}”`;
+  buildScene(); drawSide();
+}
+
+function show(ok, title, text) {
+  $("sent").hidden = false; $("sent").className = ok ? "sent" : "sent fail";
+  $("sent").replaceChildren(el("b", null, title), document.createTextNode(text));
+}
+// 마지막 질문까지 제출하면 저장한다. 저장에 실패하면 마지막 질문으로 돌아가 다시 제출할 수 있다
+async function sendRecord() {
+  submitted = true; hovered = null; renderer.domElement.style.cursor = "default";
+  const body = { participant, task: TASK.id, answers, actions: log, final_state: state };
+  window.__result = body;
+  try {
+    const r = await fetch("/api/study/records", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const saved = await r.json();
+    if (!r.ok) throw new Error(JSON.stringify(saved.detail));
+    done.add(TASK.id);
+    const last = tasks.findIndex((t) => t.id === TASK.id) === tasks.length - 1;
+    show(true, "제출했어요", last ? "모든 과제를 마쳤어요. 고맙습니다!" : "실험자의 안내에 따라 다음 과제로 넘어가세요.");
+    $("nextTask").textContent = last ? "끝" : "다음 과제로";
+    $("nextTask").disabled = last;
+  } catch (error) {
+    submitted = false; answers.pop(); qi -= 1;
+    show(false, "저장하지 못했어요", "실험자에게 알려 주세요. " + error.message);
+  }
+  drawSide();
+}
+$("nextTask").addEventListener("click", () => { const i = tasks.findIndex((t) => t.id === TASK.id); if (i < tasks.length - 1) go(tasks[i + 1].id); });
+function go(id) { history.replaceState(null, "", `?task=${id}`); load(id); }
+function begin() {
+  const name = $("nameInput").value.trim();
+  if (!name) { $("nameInput").focus(); return; }
+  participant = name; $("start").hidden = true; drawSide();
+}
+$("startButton").addEventListener("click", begin);
+$("nameInput").addEventListener("keydown", (e) => { if (e.key === "Enter") begin(); });
+window.__act = (id) => { const item = items.find((i) => i.o.id === id); if (item) act(item); };  // 자동 확인용
+window.__begin = (name) => { $("nameInput").value = name; begin(); };  // 자동 확인용
+
+resize();
+tasks = await (await fetch("/api/study/tasks")).json();
+load(params.get("task") || tasks[0].id);
+$("loading").hidden = true;
+frame();
+</script>
+</body>
+</html>

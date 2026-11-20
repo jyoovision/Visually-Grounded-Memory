@@ -22,7 +22,7 @@ dependencies = [
 dev = ["pytest"]
 
 [tool.setuptools.package-data]
-vgm = ["app.html", "dev.html"]
+vgm = ["app.html", "dev.html", "study/device.html"]
 
 [project.scripts]
 vgm = "vgm.cli:main"

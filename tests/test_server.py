@@ -239,3 +239,32 @@ def test_files_serves_only_images_inside_data(settings, tmp_path):
         assert client.get("/files/a.jpg").status_code == 200
         assert client.get("/files/memo.json").status_code == 404
         assert client.get("/files/..%2Fsecret.jpg").status_code == 404
+
+
+def test_device_page_and_tasks_are_served(settings):
+    folder = settings.data_dir / "study" / "tasks"
+    folder.mkdir(parents=True)
+    for task in (
+        {"id": "A", "rq": "RQ1", "theme": "kitchen", "place": "?", "story": "?", "mission": "?", "ask": "?", "objects": [], "questions": [{"id": "q1", "type": "pick", "choices": [], "answer": "x"}]},
+        {"id": "P", "rq": "practice", "theme": "office", "place": "?", "story": "?", "mission": "?", "ask": "?", "objects": [], "questions": []},
+    ):
+        (folder / f"{task['id']}.json").write_text(json.dumps(task), encoding="utf-8")
+    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
+        assert "모의 장비" in client.get("/device").text
+        # 연습 과제가 맨 앞에 온다.
+        listed = client.get("/api/study/tasks").json()
+        assert [t["id"] for t in listed] == ["P", "A"]
+        assert "answer" not in listed[1]["questions"][0]  # 정답은 장비 화면에 보내지 않는다
+
+        # 제출한 기록은 참가자 폴더에 하나씩 저장되고, 다시 하면 새 파일로 남는다.
+        record = {"participant": "P01", "task": "A",
+                  "answers": [{"question": "q1", "type": "pick", "value": "jar2", "answer_text": "가운데 양념통"}],
+                  "actions": [{"object": "jar2", "action": "select", "value": "jar2"}], "final_state": {"q1": "jar2"}}
+        first = client.post("/api/study/records", json=record).json()["file"]
+        second = client.post("/api/study/records", json=record).json()["file"]
+        assert first != second and first.startswith("study/records/P01/A-")
+        saved = json.loads((settings.data_dir / first).read_text(encoding="utf-8"))
+        assert saved["answers"][0]["value"] == "jar2" and "saved_at" in saved
+        assert client.post("/api/study/records", json={**record, "participant": "../"}).status_code == 400
+        (folder / "B.json").write_text(json.dumps({"id": "B"}), encoding="utf-8")
+        assert client.get("/api/study/tasks").status_code == 500

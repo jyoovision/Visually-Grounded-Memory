@@ -1,6 +1,7 @@
 """HTTP 서버: 안경(지금은 사용자 페이지와 client/)이 영상과 질문을 보내는 입구.
 
 - GET  /           사용자 페이지: 웹캠으로 녹화해 보내고, 질문하면 HUD 모양으로 응답을 본다 (app.html)
+- GET  /device     모의 장비 (사람 실험용 초안, ?task=A&debug=1)
 - GET  /dev        개발자 페이지: 기억이 단계별로 채워지는 과정과 모델 응답을 본다 (dev.html)
 - POST /api/clips  영상 업로드 -> register_clip, 이어서 build_memories를 백그라운드로 실행
 - POST /api/ask    질문 -> 실험: answer_question (AI는 고르기만), 데모(presentation="demo"): demo_answer
@@ -39,6 +40,7 @@ from vgm.providers.asr import Transcriber, get_transcriber
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
 from vgm.represent import build_memories
 from vgm.schemas import PRESENTATIONS, Clip, Presentation, Transcript
+from vgm.study.tasks import for_device, load_tasks, save_record
 from vgm.transfer import answer_question, demo_answer
 
 PAGES = Path(__file__).parent
@@ -138,6 +140,16 @@ class AskBody(BaseModel):
     presentation: Presentation | Literal["demo"] = "grounded"  # demo면 데모 응답
     clip_id: str | None = None
     fresh: bool = False  # 데모: 저장해 둔 안내 문장 대신 새로 만든다
+
+
+class StudyRecord(BaseModel):
+    """장비 화면에서 제출한 기록. 질문마다 고른 답과 클릭 순서가 있고, 시간은 없다."""
+
+    participant: str
+    task: str
+    answers: list[dict[str, Any]]  # 질문마다 제출한 답
+    actions: list[dict[str, Any]] = []  # 클릭 순서 (참고용)
+    final_state: dict[str, Any] = {}
 
 
 def create_app(
@@ -252,6 +264,30 @@ def create_app(
     @app.get("/demo")
     def demo_page() -> FileResponse:
         return page("app.html")  # 같은 페이지를 데모 모드로 띄운다 (주소로 구분)
+
+    @app.get("/device")
+    def device_page() -> FileResponse:
+        return FileResponse(
+            PAGES / "study" / "device.html", media_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/study/tasks")
+    def study_tasks() -> list[dict[str, Any]]:
+        """과제 정의 목록. 정답 절차(procedure)는 장비 화면에 보내지 않는다."""
+        try:
+            return [for_device(t) for t in load_tasks(settings)]
+        except ValueError as error:
+            raise HTTPException(500, str(error)) from error
+
+    @app.post("/api/study/records")
+    def study_record(record: StudyRecord) -> dict[str, str]:
+        """장비 화면에서 제출한 기록을 저장한다."""
+        try:
+            path = save_record(record.model_dump(), settings)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return {"file": str(path.relative_to(settings.data_dir))}
 
     @app.get("/dev")
     def developer_page() -> FileResponse:
