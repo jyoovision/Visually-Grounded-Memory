@@ -6,8 +6,6 @@ data/clips/
 data/memories/
 data/eval/report.json
 data/eval/rq1_report.json
-# 실험 참가자 기록 (사람의 응답이라 저장소에 올리지 않는다)
-data/eval/sessions/
 data/samples/
 *.MOV
 *.mov

@@ -6,7 +6,6 @@
 - POST /api/ask    질문 -> 실험: answer_question (AI는 고르기만), 데모(presentation="demo"): demo_answer
 - POST /api/ask/voice  음성 질문 -> Whisper -> /api/ask와 같음
 - GET  /demo       데모 페이지: 실험과 따로, AI가 자연스럽게 안내하고 답한다 (app.html의 데모 모드)
-- GET  /api/quiz, POST /api/sessions  실험 참가자(버전 1~5)의 문제와 기록
 - GET  /api/events 진행 상황, 모델 응답, 질문·응답을 실시간으로 흘려보낸다 (Server-Sent Events)
 
 단계의 진입 함수만 부른다. 모델 응답은 LLM을 감싸서(RecordingLLM) 기록하므로 단계 코드는 모른다.
@@ -41,7 +40,6 @@ from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
 from vgm.represent import build_memories
 from vgm.schemas import PRESENTATIONS, Clip, Presentation, Transcript
 from vgm.transfer import answer_question, demo_answer
-from vgm.verify.human import Session, quiz_for, save_session
 
 PAGES = Path(__file__).parent
 MAX_EVENTS = 5000  # 메모리에 남겨 두는 이벤트 수
@@ -417,17 +415,6 @@ def create_app(
             AskBody(question=text, presentation=presentation, clip_id=clip_id or None),  # type: ignore[arg-type]
             {"voice": True},
         )
-
-    @app.get("/api/quiz")
-    def quiz(clip_id: str) -> list[dict[str, Any]]:
-        """실험 참가자가 풀 객관식 문제 (data/eval/rq1/<clip_id>.json, 정답 제외)."""
-        return quiz_for(clip_id, settings.data_dir / "eval" / "rq1")
-
-    @app.post("/api/sessions", status_code=201)
-    def save(session: Session) -> dict[str, Any]:
-        path = save_session(session, settings)
-        events.publish("session_saved", session.clip_id, {"file": settings.relative(path)})
-        return {"file": settings.relative(path)}
 
     @app.get("/api/events/history")
     def history(after: int = 0) -> list[dict[str, Any]]:

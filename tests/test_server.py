@@ -181,34 +181,6 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         assert hud["kind"] == "none" and hud["presentation"] == "image_only"
 
 
-def test_quiz_hides_answers_and_sessions_are_saved(settings):
-    cases = settings.data_dir / "eval" / "rq1" / "c.json"
-    cases.parent.mkdir(parents=True)
-    cases.write_text(
-        json.dumps({"clip_id": "c", "questions": [{"id": "q1", "question": "?", "options": ["a", "b"], "answer": 2}]}),
-        encoding="utf-8",
-    )
-    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        assert client.get("/api/quiz", params={"clip_id": "c"}).json() == [
-            {"id": "q1", "question": "?", "options": ["a", "b"]}
-        ]
-        assert client.get("/api/quiz", params={"clip_id": "other"}).json() == []
-        # RQ1(버전 1~3)과 RQ2(버전 4, 5)의 기록이 같은 곳에 버전과 함께 저장된다.
-        for version in (2, 5):
-            saved = client.post(
-                "/api/sessions",
-                json={
-                    "participant": "P 01", "version": version, "clip_id": "c", "seconds": 12.5,
-                    "log": [{"step_id": "c-s1", "event": "image", "time": 3.0}],
-                    "answers": [{"case_id": "q1", "choice": 2}], "preference": 5, "comment": "좋음",
-                },
-            )
-            assert saved.status_code == 201
-            path = settings.data_dir / saved.json()["file"]
-            assert path.parent.name == "sessions" and path.name.endswith(f"P_01-v{version}.json")
-        assert client.post("/api/sessions", json={"participant": "x", "version": 9, "clip_id": "c", "seconds": 1}).status_code == 422
-
-
 @needs_ffmpeg
 def test_browser_recording_is_converted_to_mp4(tmp_path, settings):
     # 브라우저(MediaRecorder)처럼 스트리밍 방식으로 쓴 webm은 영상 길이가 비어 있다.

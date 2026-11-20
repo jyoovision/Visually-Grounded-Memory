@@ -4,8 +4,7 @@ vgm capture data/samples/test_sample00.MOV --consent
 vgm represent <clip_id>
 vgm conditions [<clip_id>]
 vgm ask "질문" [--presentation text_only|image_only|grounded] [--clip <clip_id>]
-vgm verify rq1 [--cases data/eval/rq1] [--repeats 3] [--model ...] [--human]
-vgm verify rq2
+vgm verify rq1 [--cases data/eval/rq1] [--repeats 3] [--model ...]
 vgm ask "질문" --demo
 vgm serve [--host 0.0.0.0] [--port 8000]
 """
@@ -22,7 +21,7 @@ from vgm.presentation import present_all
 from vgm.represent import build_memories
 from vgm.schemas import PRESENTATIONS
 from vgm.transfer import answer_question, demo_answer
-from vgm.verify import format_human, format_rq1, run_rq1, summarize
+from vgm.verify import format_rq1, run_rq1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,12 +50,13 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("--clip", help="이 클립의 기억 안에서만 검색")
     ask.add_argument("--demo", action="store_true", help="데모: AI가 그라운딩 기억으로 자연스럽게 답함")
 
-    verify = commands.add_parser("verify", help="RQ1 (VLM과 사람) 또는 RQ2 (사람) 결과 표")
-    verify.add_argument("rq", choices=("rq1", "rq2"))
+    verify = commands.add_parser(
+        "verify", help="RQ1 VLM 평가: 조건별 화면 내용만 주고 VLM에 객관식 문제를 풀게 한다"
+    )
+    verify.add_argument("rq", choices=("rq1",))
     verify.add_argument("--cases", help="클립별 객관식 문제 폴더 (기본: data/eval/rq1)")
     verify.add_argument("--repeats", type=int, default=1, help="RQ1: 조건마다 같은 문제를 푸는 횟수")
     verify.add_argument("--model", help="RQ1: 문제를 풀 모델 (기본: VGM_LLM_MODEL)")
-    verify.add_argument("--human", action="store_true", help="RQ1: VLM은 돌리지 않고 사람 기록 표만")
 
     serve = commands.add_parser("serve", help="안경(또는 client/)이 접속하는 HTTP 서버 실행")
     serve.add_argument(
@@ -105,13 +105,7 @@ def main(argv: list[str] | None = None) -> int:
             print(response.model_dump_json(indent=2))
         elif args.command == "verify":
             cases = args.cases or get_settings().data_dir / "eval" / "rq1"
-            if args.rq == "rq1":
-                if not args.human:
-                    print(format_rq1(run_rq1(cases, repeats=args.repeats, model=args.model)))
-                    print()
-                print(format_human(summarize(cases), "RQ1"))
-            else:
-                print(format_human(summarize(cases), "RQ2"))
+            print(format_rq1(run_rq1(cases, repeats=args.repeats, model=args.model)))
     except (FileNotFoundError, PermissionError, RuntimeError, ValueError) as error:
         print(f"오류: {error}", file=sys.stderr)
         return 1

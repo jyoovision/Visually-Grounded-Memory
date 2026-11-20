@@ -34,8 +34,7 @@ from vgm.represent.steps import extract_steps
 from vgm.schemas import Box, Frame, Reference, Transcript
 from vgm.transfer import answer_question, demo_answer
 from vgm.transfer.answer import NOT_FOUND
-from vgm.verify import format_human, format_rq1, run_rq1, summarize
-from vgm.verify.human import QuizAnswer, Session, quiz_for, save_session
+from vgm.verify import format_rq1, run_rq1
 
 
 def test_pointing_times_divide_the_span_evenly():
@@ -677,36 +676,3 @@ def test_rq1_gives_only_what_each_presentation_shows(rq1_cases, settings, clip_i
     assert report.table["grounded"].accuracy == 1.0
     assert (rq1_cases.parent / "rq1_report.json").is_file()
     assert "표 1" in format_rq1(report)
-
-
-@needs_ffmpeg
-def test_human_sessions_are_scored_per_version(rq1_cases, settings, clip_id):
-    # 참가자에게는 정답 없이 문제만 보낸다.
-    quiz = quiz_for(clip_id, rq1_cases)
-    assert [q["id"] for q in quiz] == ["q-move", "q-caution"] and "answer" not in quiz[0]
-
-    def session(version, choices, preference, seconds):
-        return Session(
-            participant="P 01", version=version, clip_id=clip_id, seconds=seconds,
-            answers=[QuizAnswer(case_id=q, choice=c) for q, c in zip(("q-move", "q-caution"), choices)],
-            preference=preference,
-        )
-
-    # RQ1 (버전 1~3)과 RQ2 (버전 4, 5) 모두 같은 방식으로 저장된다. 같은 초에 저장해도 덮어쓰지 않는다.
-    paths = [
-        save_session(session(1, [2, 2], 2, 20.0), settings),
-        save_session(session(3, [1, 2], 5, 25.0), settings),
-        save_session(session(4, [1, 2], 4, 30.0), settings),
-        save_session(session(5, [1, 1], 2, 50.0), settings),
-        save_session(session(5, [1, None], None, 40.0), settings),
-    ]
-    assert len(set(paths)) == 5 and paths[0].name.endswith("P_01-v1.json")
-
-    table = summarize(rq1_cases, settings)
-    assert (table[1].correct, table[1].answered) == (1, 2)
-    assert (table[3].correct, table[3].answered) == (2, 2) and table[3].preference == 5
-    assert table[2].sessions == 0 and table[2].accuracy is None
-    assert (table[5].correct, table[5].answered, table[5].seconds) == (2, 3, 45.0)
-    rq1, rq2 = format_human(table, "RQ1"), format_human(table, "RQ2")
-    assert "텍스트만" in rq1 and "동시 제공" not in rq1
-    assert "점진 제공" in rq2 and "텍스트만" not in rq2

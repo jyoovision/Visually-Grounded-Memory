@@ -34,8 +34,6 @@ python client/vgm_client.py ask "냉각 팬은 어떤 거였지?" --presentation
 | `POST /api/ask` (JSON: `question`, `presentation`, `clip_id`, `fresh`) | 실험: `presentation`이 조건 이름이면 단계별 안내, 또는 질문이 가리킨 단계의 카드와 대상 이미지. 데모: `presentation: "demo"`면 AI의 안내와 답 (`fresh: true`면 안내 문장을 새로 만듦) | `HudResponse` (아래) |
 | `POST /api/ask/voice` (multipart: `audio`, `presentation`, `clip_id`) | 녹음한 질문을 Whisper로 받아 적은 뒤 같은 응답 | `HudResponse`, `question`에 받아 적은 글 |
 | `GET /files/<image>` | 근거 이미지 (jpg만) | 이미지 |
-| `GET /api/quiz?clip_id=` | 실험 참가자가 풀 객관식 문제 (정답 제외) | JSON |
-| `POST /api/sessions` | 참가자 기록 저장(`version` 1~5) → `data/eval/sessions/` | 201 `{file}` |
 
 `HudResponse`:
 
@@ -46,6 +44,6 @@ python client/vgm_client.py ask "냉각 팬은 어떤 거였지?" --presentation
 - `image`, `image_url`, `step_id`: 질문 응답의 이미지와 단계
 - `steps`: 단계 카드. 카드마다 `id`, `order`(주의사항은 `null`), `lines`(지시, 이유, 결과), `images`와 `image_urls`(가리킨 대상마다), 대표 이미지 `image_url`, 데모의 안내 문장 `say`가 있습니다
 
-`/api/events`의 이벤트 종류: `registered`, `started`, `model`(LLM 호출 하나의 프롬프트와 응답), `step`(`transcribed`, `steps`, `frames`, `grounded`, `located`. `steps`, `grounded`, `located`에는 그 시점의 기억 전체가 `memory` 키로 함께 옴), `saved`(`memory`, `scene`, `conditions`), `failed`, `asked`, `answered`, `ask_failed`, `session_saved`.
+`/api/events`의 이벤트 종류: `registered`, `started`, `model`(LLM 호출 하나의 프롬프트와 응답), `step`(`transcribed`, `steps`, `frames`, `grounded`, `located`. `steps`, `grounded`, `located`에는 그 시점의 기억 전체가 `memory` 키로 함께 옴), `saved`(`memory`, `scene`, `conditions`), `failed`, `asked`, `answered`, `ask_failed`.
 
 `GET /api/clips/{clip_id}/trace`는 그 클립을 마지막으로 처리할 때의 이벤트 기록입니다.

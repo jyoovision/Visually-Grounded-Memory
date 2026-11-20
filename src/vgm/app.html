@@ -104,14 +104,6 @@ label.consent input { margin-top: 3px; }
 .nav button.on { border-color: var(--accent); color: var(--accent); }
 .ask .mic { padding: 9px 13px; }
 .ask .mic.on { background: var(--rec); border-color: var(--rec); color: #fff; }
-.rq2 { margin-top: 18px; }
-.rq2 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
-.rq2 input[type=text], .rq2 textarea { font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0f1216; color: var(--ink); }
-.rq2 textarea { width: 100%; min-height: 60px; }
-.rq2 .q { margin-top: 14px; font-size: 14px; }
-.rq2 .q label { display: block; margin: 4px 0 0 12px; color: var(--muted); }
-.rq2 .q label:has(input:checked) { color: var(--ink); }
-.rq2 .stars label { margin-right: 10px; }
 .history button { font-size: 12px; padding: 4px 10px; border-radius: 99px; color: var(--muted); }
 </style>
 </head>
@@ -169,17 +161,6 @@ label.consent input { margin-top: 3px; }
       <div class="history" id="history"></div>
     </section>
 
-    <!-- 3. 실험 참가자 기록 (버전 1~5. 데모에는 없음) -->
-    <section class="card rq2" id="rq2" hidden>
-      <h2 id="rq2Title">실험 기록</h2>
-      <p class="hint">참가자 번호를 적고 시작을 누른 뒤, 절차를 묻고 단계별로 따라가세요. 끝나면 문제를 풀고 저장합니다.</p>
-      <div class="row">
-        참가자 <input type="text" id="participant" size="10" placeholder="P01">
-        <button id="rq2Start">시작</button>
-        <span id="rq2Clock" class="hint" style="margin:0"></span>
-      </div>
-      <div id="rq2Quiz"></div>
-    </section>
     </div>
   </div>
 </div>
@@ -402,13 +383,10 @@ function renderVersions() {
   if (DEMO) {
     $("versionHint").textContent = `데모 · ${v.hint} 저장된 모든 기억에서 찾습니다.`;
     $("hudLeft").textContent = "DEMO";
-    $("rq2").hidden = true;  // 실험 기록은 실험 버전에만
     return;
   }
   $("versionHint").textContent = `버전 ${version} (${v.rq} · ${v.name}) · ${v.hint} 저장된 모든 기억에서 찾습니다.`;
   $("hudLeft").textContent = `V${version} ${v.name}`;
-  $("rq2").hidden = false;
-  $("rq2Title").textContent = `실험 기록 (${v.rq})`;
 }
 function setVersion(v) {
   version = v;
@@ -522,7 +500,7 @@ function drawAnswer() {
     $("hudBody").replaceChildren(lines);
   }
   const buttons = [];
-  if (progressive && hud.image_url && !peeked.has("answer")) buttons.push(["이미지 보기", () => { peeked.add("answer"); log(hud.step_id, "image"); drawAnswer(); }, true]);
+  if (progressive && hud.image_url && !peeked.has("answer")) buttons.push(["이미지 보기", () => { peeked.add("answer"); drawAnswer(); }, true]);
   const at = hud.steps.findIndex((s) => s.id === hud.step_id);
   if (at >= 0) buttons.push(["이 단계 안내 보기", () => openStep(at), true]);
   if (hud.steps.length) buttons.push(["단계 목록", () => { view = "list"; drawList(); }, true]);
@@ -552,7 +530,6 @@ function drawList() {
       onclick: () => openStep(i),
     }, (done.has(step.id) ? "✓ " : "") + head(step)))));
   nav([["단계별 안내 시작", () => openStep(0), true]]);
-  log(null, "list");
 }
 
 function openStep(i) { view = "step"; index = i; drawStep(); }
@@ -583,22 +560,20 @@ function drawStep() {
   }
   const buttons = [];
   if (hasGuide()) buttons.push(["◀ 이전", () => openStep(index - 1), index > 0]);
-  if (progressive && step.image_url && !peeked.has(step.id)) buttons.push(["이미지 보기", () => { peeked.add(step.id); log(step.id, "image"); drawStep(); }, true]);
+  if (progressive && step.image_url && !peeked.has(step.id)) buttons.push(["이미지 보기", () => { peeked.add(step.id); drawStep(); }, true]);
   buttons.push([done.has(step.id) ? "✓ 완료됨" : "완료", () => toggleDone(step), true, done.has(step.id)]);
   if (hasGuide()) {
     buttons.push(["다음 ▶", () => openStep(index + 1), index < total - 1]);
     buttons.push(["목록", () => { view = "list"; drawList(); }, true]);
   }
   nav(buttons);
-  log(step.id, "shown");
 }
 
 function toggleDone(step) {
-  if (done.has(step.id)) done.delete(step.id); else { done.add(step.id); log(step.id, "done"); }
+  if (done.has(step.id)) done.delete(step.id); else done.add(step.id);
   // 완료하면 다음 단계로 넘어간다
   if (done.has(step.id) && hasGuide() && index < hud.steps.length - 1) openStep(index + 1);
   else drawStep();
-  finishIfAllDone();
 }
 
 function nav(buttons) {
@@ -613,63 +588,6 @@ function remember(question) {
   $("history").replaceChildren(...asked.slice(0, 6).map((q) => el("button", { type: "button", onclick: () => { $("question").value = q; ask(q); } }, q)));
 }
 
-// ================= 실험 참가자 기록 (RQ1: 버전 1~3, RQ2: 버전 4~5) =================
-let session = null; // { participant, version, started, clip_id, log, finished }
-function now() { return session ? (Date.now() - session.started) / 1000 : 0; }
-function log(stepId, event) {
-  if (!session || !stepId || session.finished) return;
-  if (event === "shown" && session.log.length && session.log.at(-1).step_id === stepId && session.log.at(-1).event === "shown") return;
-  session.log.push({ step_id: stepId, event, time: Math.round(now() * 10) / 10 });
-  if (hud && hud.clip_id) session.clip_id = hud.clip_id;
-}
-setInterval(() => { if (session && !session.finished) $("rq2Clock").textContent = `${now().toFixed(0)}초`; }, 500);
-
-$("rq2Start").addEventListener("click", () => {
-  const participant = $("participant").value.trim();
-  if (!participant) { $("participant").focus(); return; }
-  done.clear();
-  session = { participant, version, started: Date.now(), clip_id: null, log: [], finished: null };
-  $("rq2Start").textContent = "다시 시작";
-  $("rq2Quiz").replaceChildren(el("div", { class: "row" },
-    `버전 ${version} (${VERSIONS[version].rq} · ${VERSIONS[version].name}) 기록 중. 모든 단계를 완료하면 문제가 나옵니다.`,
-    el("button", { type: "button", onclick: () => finish() }, "지금 끝내기")));
-  if (hud && view !== "idle") (view === "list" ? drawList() : view === "answer" ? drawAnswer() : drawStep());
-});
-
-function finishIfAllDone() {
-  if (!session || session.finished || !hud || !hasGuide()) return;
-  if (hud.steps.filter((s) => s.order).every((s) => done.has(s.id))) finish();
-}
-
-async function finish() {
-  if (!session || session.finished) return;
-  session.finished = now();
-  $("rq2Clock").textContent = `${session.finished.toFixed(1)}초`;
-  if (!session.clip_id) { $("rq2Quiz").replaceChildren(el("div", { class: "status error" }, "어느 절차인지 모릅니다. 절차를 물은 뒤 다시 시작하세요.")); return; }
-  const quiz = await (await fetch(`/api/quiz?clip_id=${encodeURIComponent(session.clip_id)}`)).json();
-  // replaceChildren은 배열을 풀어 주지 않으므로 el()로 감싼다 (el은 배열을 펼친다).
-  $("rq2Quiz").replaceChildren(el("div", {},
-    quiz.length ? quiz.map((q, n) => el("div", { class: "q" }, el("b", {}, `${n + 1}. ${q.question}`),
-      q.options.map((option, i) => el("label", {}, el("input", { type: "radio", name: q.id, value: i + 1 }), ` ${i + 1}. ${option}`))))
-      : el("div", { class: "hint" }, "이 클립의 문제 파일(data/eval/rq1/<clip_id>.json)이 없습니다."),
-    el("div", { class: "q" }, el("b", {}, "이 방식은 얼마나 도움이 되었나요? (1 별로 ~ 5 아주 좋음)"),
-      el("div", { class: "stars" }, [1, 2, 3, 4, 5].map((n) => el("label", {}, el("input", { type: "radio", name: "preference", value: n }), ` ${n}`)))),
-    el("div", { class: "q" }, el("b", {}, "의견"), el("textarea", { id: "rq2Comment" })),
-    el("div", { class: "row" }, el("button", { type: "button", class: "primary", onclick: () => save(quiz) }, "기록 저장"), el("span", { id: "rq2Saved", class: "hint", style: "margin:0" }))));
-}
-
-async function save(quiz) {
-  const picked = (name) => { const input = document.querySelector(`input[name="${name}"]:checked`); return input ? Number(input.value) : null; };
-  const body = {
-    participant: session.participant, version: session.version, clip_id: session.clip_id, seconds: session.finished,
-    log: session.log, answers: quiz.map((q) => ({ case_id: q.id, choice: picked(q.id) })),
-    preference: picked("preference"), comment: $("rq2Comment").value,
-  };
-  const response = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const result = await response.json();
-  $("rq2Saved").textContent = response.ok ? `저장했습니다: ${result.file}` : `저장하지 못했습니다: ${JSON.stringify(result.detail)}`;
-  if (response.ok) session = null;
-}
 </script>
 </body>
 </html>
