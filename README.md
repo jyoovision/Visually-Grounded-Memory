@@ -6,6 +6,7 @@
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 작동 원리와 파이프라인 (다이어그램, 단계별 설명) |
 | [docs/SCENARIO.md](docs/SCENARIO.md) | 시연 영상 하나가 Capture → Represent → Transfer → Verify를 거치는 실제 예시 |
+| [docs/FILMING.md](docs/FILMING.md) | 사람 실험용 숙련자 촬영 대본 (모의 장비 과제 6개) |
 | [client/README.md](client/README.md) | 서버 API와 명령줄 클라이언트 |
 
 ## 설치
@@ -121,7 +122,8 @@ Visually-Grounded-Memory/
 │
 ├── docs/
 │   ├── ARCHITECTURE.md       작동 원리와 파이프라인
-│   └── SCENARIO.md           시연 영상 하나의 Capture → Verify 예시
+│   ├── SCENARIO.md           시연 영상 하나의 Capture → Verify 예시
+│   └── FILMING.md            사람 실험용 숙련자 촬영 대본
 │
 ├── src/vgm/
 │   ├── cli.py                `vgm` 명령 (capture / represent / ask / verify / serve)
