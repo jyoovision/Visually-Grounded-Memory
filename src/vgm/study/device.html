@@ -64,8 +64,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #f4f2f8; col
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three": "/vendor/three/build/three.module.js",
+  "three/addons/": "/vendor/three/examples/jsm/"
 } }
 </script>
 </head>
@@ -621,13 +621,15 @@ function drawSide() {
     card.append(el("div", "num", TASK.questions.length > 1 ? `질문 ${i + 1} / ${TASK.questions.length}` : "질문"), el("div", "text", q.text));
     const given = answers.find((a) => a.question === q.id), now = current ? answerOf(q) : null;
     const box = el("div", "answer" + (given || now ? "" : " empty"));
-    if (given) box.append("내 답: ", el("b", null, given.answer_text), el("span", "tag", "제출함"));
+    if (given) box.append("내 답: ", el("b", null, given.answer_text), el("span", "tag", submitted ? "제출함" : "확인함"));
     else if (now) box.append("내 답: ", el("b", null, now.text));
     else box.textContent = i > qi ? "앞 질문을 먼저 제출해 주세요" : "아직 고르지 않았어요";
     card.append(box);
     if (current) {
       card.append(el("div", "help", q.type === "pick" ? "장면에서 골라 주세요. 제출 전에는 바꿀 수 있어요." : "장면에서 눌러 맞춰 주세요. 제출 전에는 바꿀 수 있어요."));
-      const b = el("button", null, "이걸로 제출"); b.disabled = !now; b.addEventListener("click", () => submitAnswer(q)); card.append(b);
+      // 마지막 질문만 "제출하기"(저장). 그 전 질문은 확인하고 다음 질문으로 넘어간다
+      const last = i === TASK.questions.length - 1;
+      const b = el("button", null, last ? "제출하기" : "이걸로 확인"); b.disabled = !now; b.addEventListener("click", () => submitAnswer(q)); card.append(b);
     }
     return card;
   }));
@@ -662,8 +664,9 @@ function show(ok, title, text) {
   $("sent").hidden = false; $("sent").className = ok ? "sent" : "sent fail";
   $("sent").replaceChildren(el("b", null, title), document.createTextNode(text));
 }
-// 마지막 질문까지 제출하면 저장한다. 저장에 실패하면 마지막 질문으로 돌아가 다시 제출할 수 있다
+// 모든 질문에 답했을 때만 저장한다 (서버도 한 번 더 확인한다). 저장에 실패하면 마지막 질문으로 돌아가 다시 제출할 수 있다
 async function sendRecord() {
+  if (answers.length !== TASK.questions.length) return;
   submitted = true; hovered = null; renderer.domElement.style.cursor = "default";
   const body = { participant, task: TASK.id, answers, actions: log, final_state: state };
   window.__result = body;
@@ -693,6 +696,16 @@ $("startButton").addEventListener("click", begin);
 $("nameInput").addEventListener("keydown", (e) => { if (e.key === "Enter") begin(); });
 window.__act = (id) => { const item = items.find((i) => i.o.id === id); if (item) act(item); };  // 자동 확인용
 window.__begin = (name) => { $("nameInput").value = name; begin(); };  // 자동 확인용
+// 촬영용 안내 이미지를 만들 때 쓴다: 물건의 화면 위치(가운데)와 반지름(px)
+window.__screenPos = (id) => {
+  const item = items.find((i) => i.o.id === id); if (!item) return null;
+  const box = new THREE.Box3().setFromObject(item.group), r = renderer.domElement.getBoundingClientRect();
+  const toScreen = (v) => { const p = v.clone().project(camera); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; };
+  const corners = [];
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(toScreen(new THREE.Vector3(x, y, z)));
+  const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, r: Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 };
+};
 
 resize();
 tasks = await (await fetch("/api/study/tasks")).json();

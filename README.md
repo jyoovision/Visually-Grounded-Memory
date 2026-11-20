@@ -68,6 +68,8 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 vgm capture data/samples/test_demo01.MOV --consent        # 클립 등록 → clip id 출력
 vgm represent <clip_id>                                   # 절차 기억과 조건별 화면 카드 4개 생성
 vgm conditions                                            # 규칙을 바꾼 뒤 카드만 다시 만들기 (LLM 없음)
+vgm study assign P01                                      # 사람 실험: 참가자의 과제별 안경 조건 배정
+vgm study report                                          # 사람 실험: 채점하고 결과 표(RQ1, RQ2) 만들기
 vgm ask "실험 어떻게 하면 돼?"                              # 단계별 안내 (JSON, 기본 조건 grounded)
 vgm ask "불은 어디 있는 불이야?" --presentation image_only  # 실험: 고른 단계와 대상을 그 조건으로
 vgm ask "불은 어디 있는 불이야?" --demo                      # 데모: AI가 자연스럽게 답함
@@ -85,7 +87,7 @@ vgm serve --host 0.0.0.0     # 같은 네트워크의 다른 기기(안경, 휴�
 | --- | --- |
 | `/?v=1` ~ `/?v=5` | 조건별 안경 화면. 실험 때 Rokid에 띄울 화면과 데모의 시제품입니다. 웹캠으로 녹화해 보내고, 글이나 음성으로 물으면 안경 HUD 모양으로 보여 줍니다. 버전은 아래 표 |
 | `/demo` | 데모 페이지. 실험과 따로, AI가 기억을 보고 자연스럽게 안내하고 답합니다 |
-| `/device` | 모의 장비 (사람 실험용). 참가자 이름을 받고, 과제마다 3D 장면(Three.js)과 질문을 보여 주며, 제출한 답을 저장합니다. 오른쪽 위 버튼이나 `?task=A`로 과제를 고릅니다. Three.js를 CDN에서 받으므로 인터넷이 필요합니다 |
+| `/device` | 모의 장비 (사람 실험용). 참가자 이름을 받고, 과제마다 3D 장면(Three.js)과 질문을 보여 주며, 제출한 답을 저장합니다. 오른쪽 위 버튼이나 `?task=A`로 과제를 고릅니다. Three.js는 저장소에 들어 있어 인터넷 없이도 돌아갑니다 |
 | `/dev` | 개발자 페이지. 영상이 들어오면 기억이 단계별로 채워지는 과정과 모델 응답, JSON 변화를 보여 줍니다 |
 
 **조건별 버전.** 화면 내용은 조건별 카드(`conditions/`) 그대로입니다. AI는 질문이 어느 단계의 어느 대상을 묻는지 고르기만 하고, 글은 쓰지 않습니다.
@@ -148,8 +150,10 @@ Visually-Grounded-Memory/
 │   ├── verify/
 │   │   └── rq1.py            ④ RQ1 VLM 평가: 조건별 화면 내용만 주고 객관식 문제 풀게 하기
 │   ├── study/                ④ 사람 실험 (준비 중)
-│   │   ├── tasks.py          과제 정의 읽기
-│   │   └── device.html       모의 장비 UI (/device)
+│   │   ├── tasks.py          과제 정의 읽기, 제출한 답 저장
+│   │   ├── score.py          조건 배정(라틴 방격), 채점, 결과 표
+│   │   ├── device.html       모의 장비 UI (/device)
+│   │   └── vendor/three/     Three.js 0.160.0 (MIT, 페이지가 쓰는 파일만. 인터넷 없이 돌리려고 넣어 둠)
 │   ├── providers/
 │   │   ├── llm.py            OpenAI 호환 멀티모달 LLM (다른 제공자는 여기서 교체)
 │   │   └── asr.py            faster-whisper 음성 인식 (다른 엔진은 여기서 교체)
@@ -174,6 +178,7 @@ Visually-Grounded-Memory/
     ├── eval/rq1/<clip_id>.json  클립별 RQ1 객관식 문제와 정답 (사람이 정함) ← 저장소에 있음
     ├── study/tasks/<id>.json 사람 실험 과제 정의: 장면, 상황 카드, 질문과 정답 ← 저장소에 있음
     ├── study/records/        참가자가 제출한 답 (저장소에 올리지 않음)
+    ├── study/assignments.json, report.md  조건 배정과 결과 표 (올리지 않음)
     ├── eval/rq1_report.json  vgm verify rq1 결과                     ← 생성물, 올리지 않음
     ├── samples/              시연 영상                               ← 올리지 않음
     ├── clips/<clip_id>/      등록된 영상, 전사, 후보 프레임 ← 생성물, 올리지 않음

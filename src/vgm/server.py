@@ -30,6 +30,7 @@ from typing import Any, Callable, Literal, Sequence
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from vgm.capture import load_clip, register_clip
@@ -40,7 +41,7 @@ from vgm.providers.asr import Transcriber, get_transcriber
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
 from vgm.represent import build_memories
 from vgm.schemas import PRESENTATIONS, Clip, Presentation, Transcript
-from vgm.study.tasks import for_device, load_tasks, save_record
+from vgm.study.tasks import for_device, load_tasks, missing_answers, save_record
 from vgm.transfer import answer_question, demo_answer
 
 PAGES = Path(__file__).parent
@@ -265,6 +266,9 @@ def create_app(
     def demo_page() -> FileResponse:
         return page("app.html")  # 같은 페이지를 데모 모드로 띄운다 (주소로 구분)
 
+    # 모의 장비가 쓰는 Three.js (0.160.0). 저장소에 넣어 두어 인터넷이 없어도 돌아간다
+    app.mount("/vendor/three", StaticFiles(directory=PAGES / "study" / "vendor" / "three"), name="three")
+
     @app.get("/device")
     def device_page() -> FileResponse:
         return FileResponse(
@@ -282,8 +286,14 @@ def create_app(
 
     @app.post("/api/study/records")
     def study_record(record: StudyRecord) -> dict[str, str]:
-        """장비 화면에서 제출한 기록을 저장한다."""
+        """장비 화면에서 제출한 기록을 저장한다. 과제의 질문에 모두 답했을 때만 받는다."""
         try:
+            task = next((t for t in load_tasks(settings) if t["id"] == record.task), None)
+            if task is None:
+                raise ValueError(f"없는 과제입니다: {record.task}")
+            missing = missing_answers(task, record.answers)
+            if missing:
+                raise ValueError(f"답하지 않은 질문이 있습니다: {', '.join(missing)}")
             path = save_record(record.model_dump(), settings)
         except ValueError as error:
             raise HTTPException(400, str(error)) from error

@@ -40,6 +40,12 @@ def load_tasks(settings: Settings) -> list[dict[str, Any]]:
     return sorted(tasks, key=lambda t: (t["rq"] != "practice", t["id"]))
 
 
+def missing_answers(task: dict[str, Any], answers: list[dict[str, Any]]) -> list[str]:
+    """답하지 않은(또는 값이 빈) 질문의 id 목록. 비어 있으면 모두 답한 것이다."""
+    given = {a.get("question"): a.get("value") for a in answers}
+    return [q["id"] for q in task["questions"] if given.get(q["id"]) in (None, "")]
+
+
 def records_folder(settings: Settings) -> Path:
     return settings.data_dir / "study" / "records"
 

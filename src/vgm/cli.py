@@ -7,6 +7,8 @@ vgm ask "질문" [--presentation text_only|image_only|grounded] [--clip <clip_id
 vgm verify rq1 [--cases data/eval/rq1] [--repeats 3] [--model ...]
 vgm ask "질문" --demo
 vgm serve [--host 0.0.0.0] [--port 8000]
+vgm study assign P01 [P02 ...]     사람 실험: 참가자마다 과제별 안경 조건 배정
+vgm study report                   사람 실험: 채점하고 결과 표 (RQ1, RQ2) 만들기
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from vgm.memory_store import load_memories, load_scene, save_condition
 from vgm.presentation import present_all
 from vgm.represent import build_memories
 from vgm.schemas import PRESENTATIONS
+from vgm.study.score import assign, build_report, format_assignment, format_report
 from vgm.transfer import answer_question, demo_answer
 from vgm.verify import format_rq1, run_rq1
 
@@ -57,6 +60,12 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("--cases", help="클립별 객관식 문제 폴더 (기본: data/eval/rq1)")
     verify.add_argument("--repeats", type=int, default=1, help="RQ1: 조건마다 같은 문제를 푸는 횟수")
     verify.add_argument("--model", help="RQ1: 문제를 풀 모델 (기본: VGM_LLM_MODEL)")
+
+    study = commands.add_parser("study", help="사람 실험: 조건 배정과 채점")
+    study_commands = study.add_subparsers(dest="study_command", required=True)
+    study_assign = study_commands.add_parser("assign", help="참가자마다 과제별 안경 조건을 돌려 정한다")
+    study_assign.add_argument("participants", nargs="+", help="참가자 이름 (모의 장비에 적은 것과 같게)")
+    study_commands.add_parser("report", help="제출한 답을 채점하고 결과 표를 만든다 (data/study/report.md)")
 
     serve = commands.add_parser("serve", help="안경(또는 client/)이 접속하는 HTTP 서버 실행")
     serve.add_argument(
@@ -103,6 +112,17 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 response = answer_question(args.question, args.presentation, clip_id=args.clip)
             print(response.model_dump_json(indent=2))
+        elif args.command == "study":
+            settings = get_settings()
+            if args.study_command == "assign":
+                for participant in args.participants:
+                    print(format_assignment(participant, assign(participant, settings), settings))
+            else:
+                text = format_report(build_report(settings))
+                path = settings.data_dir / "study" / "report.md"
+                path.write_text("# 사람 실험 결과\n\n" + text, encoding="utf-8")
+                print(text)
+                print(f"저장했습니다: {path}", file=sys.stderr)
         elif args.command == "verify":
             cases = args.cases or get_settings().data_dir / "eval" / "rq1"
             print(format_rq1(run_rq1(cases, repeats=args.repeats, model=args.model)))

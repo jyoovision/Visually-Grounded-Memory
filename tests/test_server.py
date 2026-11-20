@@ -266,5 +266,13 @@ def test_device_page_and_tasks_are_served(settings):
         saved = json.loads((settings.data_dir / first).read_text(encoding="utf-8"))
         assert saved["answers"][0]["value"] == "jar2" and "saved_at" in saved
         assert client.post("/api/study/records", json={**record, "participant": "../"}).status_code == 400
+        # 질문에 모두 답해야 저장된다
+        partial = {**record, "task": "P"}  # P의 질문은 비어 있어 통과, A는 q1이 있어야 한다
+        assert client.post("/api/study/records", json={**record, "answers": []}).status_code == 400
+        assert client.post("/api/study/records", json={**record, "task": "Z"}).status_code == 400
+        assert client.post("/api/study/records", json=partial).status_code == 200
+        # Three.js는 저장소에서 준다 (인터넷 없이)
+        assert client.get("/vendor/three/build/three.module.js").status_code == 200
+        assert client.get("/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js").status_code == 200
         (folder / "B.json").write_text(json.dumps({"id": "B"}), encoding="utf-8")
         assert client.get("/api/study/tasks").status_code == 500
