@@ -1,0 +1,22 @@
+# 비밀 값
+.env
+
+# 생성물과 영상 (영상에는 사람이 찍혀 있으므로 저장소에 올리지 않는다)
+data/clips/
+data/memories/
+data/eval/report.json
+data/samples/
+*.MOV
+*.mov
+*.mp4
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+.DS_Store
+client/out/
+
+# 예전 문서 (최신 코드와 다를 수 있어 저장소에 올리지 않는다)
+docs/backup_*/
