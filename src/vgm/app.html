@@ -88,6 +88,8 @@ label.consent input { margin-top: 3px; }
 .versions .group { align-self: center; font-size: 11px; letter-spacing: .06em; color: var(--muted); padding: 0 4px 0 8px; }
 .versions .group + button { margin-left: 0; }
 .versions .sep { width: 1px; background: var(--line); margin: 4px 6px; }
+.versions .demo-link { align-self: center; color: var(--muted); font-size: 13px; padding: 0 8px; text-decoration: none; }
+.hud .lines .line.say { color: var(--ink); text-shadow: none; }
 .hud .list { display: flex; flex-direction: column; gap: .35em; font-size: clamp(12px, 1.7vw, 18px); line-height: 1.3; }
 .hud .list .title { color: var(--hud); font-size: 1.1em; margin-bottom: .2em; }
 .hud .list .item { cursor: pointer; opacity: 0; animation: in .3s forwards; }
@@ -168,9 +170,9 @@ label.consent input { margin-top: 3px; }
       <div class="history" id="history"></div>
     </section>
 
-    <!-- 3. RQ2 참가자 기록 (버전 4, 5) -->
+    <!-- 3. 실험 참가자 기록 (버전 1~5. 데모에는 없음) -->
     <section class="card rq2" id="rq2" hidden>
-      <h2>실험 기록 (RQ2)</h2>
+      <h2 id="rq2Title">실험 기록</h2>
       <p class="hint">참가자 번호를 적고 시작을 누른 뒤, 절차를 묻고 단계별로 따라가세요. 끝나면 문제를 풀고 저장합니다.</p>
       <div class="row">
         참가자 <input type="text" id="participant" size="10" placeholder="P01">
@@ -357,17 +359,20 @@ function follow(clipId, after) {
 }
 
 // ================= 질문하고 HUD로 받기 =================
-// 화면 버전. 1~3은 RQ1(정보 형태), 4~5는 RQ2(제공 방식)의 조건이다.
-// 3과 4는 보여 주는 내용(grounded 조건 파일)이 같다. 3은 RQ1의 한 조건으로, 4는 RQ2의 "동시" 조건으로
-// 따로 보이게 하고, RQ2 참가자 기록 칸은 4, 5에만 둔다.
+// 화면 버전. 1~3은 RQ1(정보 제공 형태), 4~5는 RQ2(제공 방식)의 조건이다.
+// 실험 버전에서 AI는 무엇을 보여 줄지 고르기만 하고, 화면 내용은 그 조건의 파일 그대로다.
+// 3은 "단계별 텍스트(1과 같은 글) + 박스 이미지", 4·5는 "물체 이름을 밝힌 글 + 박스 이미지"다.
+// /demo 주소는 실험과 따로인 데모 모드: AI가 그라운딩 기억으로 자연스럽게 안내하고 답한다.
+const DEMO = location.pathname.startsWith("/demo");
 const VERSIONS = {
-  1: { rq: "RQ1", name: "텍스트만", presentation: "text_only", hint: "숙련자가 한 말에서 온 문장만 보입니다." },
-  2: { rq: "RQ1", name: "이미지만", presentation: "image_only", hint: "근거 이미지(박스 없음)와 단계 번호만 보입니다." },
-  3: { rq: "RQ1", name: "그라운딩", presentation: "grounded", hint: "물체를 밝힌 문장과 박스를 그린 근거 이미지를 보여 줍니다." },
-  4: { rq: "RQ2", name: "동시", presentation: "grounded", hint: "문장과 박스 이미지를 처음부터 함께 보여 줍니다." },
-  5: { rq: "RQ2", name: "점진", presentation: "grounded", progressive: true, hint: "문장을 먼저 보여 주고, 이미지는 ‘이미지 보기’를 누를 때 보여 줍니다." },
+  1: { rq: "RQ1", name: "텍스트만", presentation: "text_only", hint: "숙련자가 한 말에서 온 단계별 텍스트만 보입니다." },
+  2: { rq: "RQ1", name: "이미지만", presentation: "image_only", hint: "단계별 근거 이미지(박스 없음)만 보입니다. 글은 없습니다." },
+  3: { rq: "RQ1", name: "그라운딩", presentation: "grounded", hint: "1과 같은 단계별 텍스트에, 박스를 그린 근거 이미지를 함께 보여 줍니다." },
+  4: { rq: "RQ2", name: "동시", presentation: "grounded_text", hint: "물체 이름을 밝힌 글과 박스 이미지를 처음부터 함께 보여 줍니다." },
+  5: { rq: "RQ2", name: "점진", presentation: "grounded_text", progressive: true, hint: "물체 이름을 밝힌 글을 먼저 보여 주고, 이미지는 ‘이미지 보기’를 누를 때 보여 줍니다." },
+  demo: { rq: "데모", name: "데모", presentation: "demo", hint: "AI가 그라운딩 기억을 보고 자연스럽게 안내하고 답합니다. 실험과는 따로입니다. ‘다음’, ‘했어’라고 말하면 다음 단계로 넘어갑니다." },
 };
-let version = Number(new URLSearchParams(location.search).get("v")) || 3;
+let version = DEMO ? "demo" : Number(new URLSearchParams(location.search).get("v")) || 3;
 if (!VERSIONS[version]) version = 3;
 
 const asked = [];
@@ -378,9 +383,18 @@ let peeked = new Set();  // 점진 방식에서 이미지를 열어 본 단계
 const done = new Set();  // 완료 체크한 단계 id
 
 function renderVersions() {
+  const v = VERSIONS[version];
+  if (DEMO) {
+    $("versions").hidden = true;
+    $("versionHint").textContent = `${v.hint} 저장된 모든 기억에서 찾습니다.`;
+    $("hudLeft").textContent = "DEMO";
+    $("rq2").hidden = true;
+    return;
+  }
   const items = [];
   let group = null;
   for (const [key, v] of Object.entries(VERSIONS)) {
+    if (key === "demo") continue;
     if (v.rq !== group) {
       if (group) items.push(el("span", { class: "sep" }));
       items.push(el("span", { class: "group" }, v.rq));
@@ -388,11 +402,12 @@ function renderVersions() {
     }
     items.push(el("button", { class: Number(key) === version ? "on" : "", onclick: () => setVersion(Number(key)) }, `${key} ${v.name}`));
   }
+  items.push(el("span", { class: "sep" }), el("a", { href: "/demo", class: "demo-link" }, "데모"));
   $("versions").replaceChildren(...items);
-  const v = VERSIONS[version];
   $("versionHint").textContent = `버전 ${version} (${v.rq} · ${v.name}) · ${v.hint} 저장된 모든 기억에서 찾습니다.`;
   $("hudLeft").textContent = `V${version} ${v.name}`;
-  $("rq2").hidden = v.rq !== "RQ2";
+  $("rq2").hidden = false;
+  $("rq2Title").textContent = `실험 기록 (${v.rq})`;
 }
 function setVersion(v) {
   version = v;
@@ -474,11 +489,47 @@ $("micButton").addEventListener("click", async () => {
 
 // ---- HUD 그리기 ----
 function showHud(body) {
+  if (body.kind === "next") {
+    // "다음", "했어": 보고 있던 절차의 다음 단계로. 보고 있던 단계가 없으면 첫 단계부터
+    const at = view === "step" && hud && hud.clip_id === body.clip_id ? index + 1 : 0;
+    hud = body; openStep(Math.min(at, hud.steps.length - 1));
+    return;
+  }
   hud = body; peeked = new Set();
   if (hud.kind === "procedure") { view = "list"; drawList(); }
-  else if (hud.kind === "step") { view = "step"; index = 0; drawStep(); }
+  else if (hud.kind === "answer") { view = "answer"; drawAnswer(); }
   else { view = "idle"; hudMeta("NO MATCH"); drawLines(hud.lines); }
 }
+
+// 질문 답변: 그 버전의 기억만 보고 쓴 답과 근거 이미지. 점진 버전은 이미지를 요청할 때 보여 준다.
+function drawAnswer() {
+  const progressive = VERSIONS[version].progressive;
+  hudMeta("ANSWER");
+  const lines = el("div", { class: "lines" }, hud.lines.map((line, i) => el("div", { class: "line", style: `animation-delay:${i * 0.12}s` }, line)));
+  const showImage = hud.image_url && (!progressive || peeked.has("answer"));
+  if (showImage) {
+    $("hudBody").className = hud.lines.length ? "body" : "body imageonly";
+    $("hudBody").replaceChildren(lines, el("div", { class: "evidence" },
+      el("img", { src: hud.image_url, alt: "근거 장면" }),
+      el("span", { class: "corner tl" }), el("span", { class: "corner tr" }), el("span", { class: "corner bl" }), el("span", { class: "corner br" }),
+      el("div", { class: "cap" }, "근거 장면")));
+  } else if (hud.image_url && progressive) {
+    $("hudBody").className = "body";
+    $("hudBody").replaceChildren(lines, el("div", { class: "peek" }, "이미지가 필요하면", el("br"), "‘이미지 보기’"));
+  } else {
+    $("hudBody").className = "body textonly";
+    $("hudBody").replaceChildren(lines);
+  }
+  const buttons = [];
+  if (progressive && hud.image_url && !peeked.has("answer")) buttons.push(["이미지 보기", () => { peeked.add("answer"); log(hud.step_id, "image"); drawAnswer(); }, true]);
+  const at = hud.steps.findIndex((s) => s.id === hud.step_id);
+  if (at >= 0) buttons.push(["이 단계 안내 보기", () => openStep(at), true]);
+  if (hud.steps.length) buttons.push(["단계 목록", () => { view = "list"; drawList(); }, true]);
+  nav(buttons);
+}
+
+// 단계별 안내 카드가 있는 응답 (단계별 안내, 그리고 단계 카드를 함께 받는 질문 답변)
+function hasGuide() { return !!hud && hud.steps.length > 0; }
 
 function drawLines(lines) {
   $("hudBody").className = "body textonly";
@@ -493,6 +544,7 @@ function drawList() {
   $("hudBody").className = "body textonly";
   $("hudBody").replaceChildren(el("div", { class: "list" },
     el("div", { class: "title" }, hud.title || "절차"),
+    DEMO && hud.lines[0] ? el("div", { class: "line say" }, hud.lines[0]) : null,
     hud.steps.map((step, i) => el("div", {
       class: `item ${step.order ? "" : "caution"} ${done.has(step.id) ? "done" : ""}`,
       style: `animation-delay:${i * 0.08}s`,
@@ -508,14 +560,15 @@ function drawStep() {
   const step = hud.steps[index];
   const progressive = VERSIONS[version].progressive;
   const total = hud.steps.length;
-  hudMeta(hud.kind === "procedure" ? `${index + 1}/${total}` : new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  hudMeta(hasGuide() ? `${index + 1}/${total}` : new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   const lines = el("div", { class: "lines" },
-    step.lines.map((line, i) => el("div", { class: `line ${i ? "sub" : ""} ${!i && !step.order ? "caution" : ""}`, style: `animation-delay:${i * 0.12}s` }, line)),
+    step.say ? el("div", { class: "line say" }, step.say) : null,
+    step.lines.map((line, i) => el("div", { class: `line ${i || step.say ? "sub" : ""} ${!i && !step.order ? "caution" : ""}`, style: `animation-delay:${i * 0.12}s` }, line)),
     done.has(step.id) ? el("div", { class: "check" }, "✓ 완료") : null);
   const showImage = step.image_url && (!progressive || peeked.has(step.id));
   if (showImage) {
-    // 이미지만 버전은 문장이 단계 번호뿐이라 이미지를 크게 보여 준다
-    $("hudBody").className = VERSIONS[version].presentation === "image_only" ? "body imageonly" : "body";
+    // 이미지만 버전은 글이 없으니 이미지를 크게 보여 준다
+    $("hudBody").className = step.lines.length || step.say ? "body" : "body imageonly";
     $("hudBody").replaceChildren(lines, el("div", { class: "evidence" },
       el("img", { src: step.image_url, alt: "근거 장면" }),
       el("span", { class: "corner tl" }), el("span", { class: "corner tr" }), el("span", { class: "corner bl" }), el("span", { class: "corner br" }),
@@ -528,10 +581,10 @@ function drawStep() {
     $("hudBody").replaceChildren(lines);
   }
   const buttons = [];
-  if (hud.kind === "procedure") buttons.push(["◀ 이전", () => openStep(index - 1), index > 0]);
+  if (hasGuide()) buttons.push(["◀ 이전", () => openStep(index - 1), index > 0]);
   if (progressive && step.image_url && !peeked.has(step.id)) buttons.push(["이미지 보기", () => { peeked.add(step.id); log(step.id, "image"); drawStep(); }, true]);
   buttons.push([done.has(step.id) ? "✓ 완료됨" : "완료", () => toggleDone(step), true, done.has(step.id)]);
-  if (hud.kind === "procedure") {
+  if (hasGuide()) {
     buttons.push(["다음 ▶", () => openStep(index + 1), index < total - 1]);
     buttons.push(["목록", () => { view = "list"; drawList(); }, true]);
   }
@@ -542,7 +595,7 @@ function drawStep() {
 function toggleDone(step) {
   if (done.has(step.id)) done.delete(step.id); else { done.add(step.id); log(step.id, "done"); }
   // 완료하면 다음 단계로 넘어간다
-  if (done.has(step.id) && hud.kind === "procedure" && index < hud.steps.length - 1) openStep(index + 1);
+  if (done.has(step.id) && hasGuide() && index < hud.steps.length - 1) openStep(index + 1);
   else drawStep();
   finishIfAllDone();
 }
@@ -559,8 +612,8 @@ function remember(question) {
   $("history").replaceChildren(...asked.slice(0, 6).map((q) => el("button", { type: "button", onclick: () => { $("question").value = q; ask(q); } }, q)));
 }
 
-// ================= RQ2 참가자 기록 =================
-let session = null; // { participant, delivery, started, clip_id, log, finished }
+// ================= 실험 참가자 기록 (RQ1: 버전 1~3, RQ2: 버전 4~5) =================
+let session = null; // { participant, version, started, clip_id, log, finished }
 function now() { return session ? (Date.now() - session.started) / 1000 : 0; }
 function log(stepId, event) {
   if (!session || !stepId || session.finished) return;
@@ -574,16 +627,16 @@ $("rq2Start").addEventListener("click", () => {
   const participant = $("participant").value.trim();
   if (!participant) { $("participant").focus(); return; }
   done.clear();
-  session = { participant, delivery: VERSIONS[version].progressive ? "progressive" : "simultaneous", started: Date.now(), clip_id: null, log: [], finished: null };
+  session = { participant, version, started: Date.now(), clip_id: null, log: [], finished: null };
   $("rq2Start").textContent = "다시 시작";
   $("rq2Quiz").replaceChildren(el("div", { class: "row" },
-    `${session.delivery === "progressive" ? "점진" : "동시"} 방식 기록 중. 모든 단계를 완료하면 문제가 나옵니다.`,
+    `버전 ${version} (${VERSIONS[version].rq} · ${VERSIONS[version].name}) 기록 중. 모든 단계를 완료하면 문제가 나옵니다.`,
     el("button", { type: "button", onclick: () => finish() }, "지금 끝내기")));
-  if (hud && view !== "idle") (view === "list" ? drawList() : drawStep());
+  if (hud && view !== "idle") (view === "list" ? drawList() : view === "answer" ? drawAnswer() : drawStep());
 });
 
 function finishIfAllDone() {
-  if (!session || session.finished || !hud || hud.kind !== "procedure") return;
+  if (!session || session.finished || !hud || !hasGuide()) return;
   if (hud.steps.filter((s) => s.order).every((s) => done.has(s.id))) finish();
 }
 
@@ -592,7 +645,7 @@ async function finish() {
   session.finished = now();
   $("rq2Clock").textContent = `${session.finished.toFixed(1)}초`;
   if (!session.clip_id) { $("rq2Quiz").replaceChildren(el("div", { class: "status error" }, "어느 절차인지 모릅니다. 절차를 물은 뒤 다시 시작하세요.")); return; }
-  const quiz = await (await fetch(`/api/rq2/quiz?clip_id=${encodeURIComponent(session.clip_id)}`)).json();
+  const quiz = await (await fetch(`/api/quiz?clip_id=${encodeURIComponent(session.clip_id)}`)).json();
   // replaceChildren은 배열을 풀어 주지 않으므로 el()로 감싼다 (el은 배열을 펼친다).
   $("rq2Quiz").replaceChildren(el("div", {},
     quiz.length ? quiz.map((q, n) => el("div", { class: "q" }, el("b", {}, `${n + 1}. ${q.question}`),
@@ -607,11 +660,11 @@ async function finish() {
 async function save(quiz) {
   const picked = (name) => { const input = document.querySelector(`input[name="${name}"]:checked`); return input ? Number(input.value) : null; };
   const body = {
-    participant: session.participant, delivery: session.delivery, clip_id: session.clip_id, seconds: session.finished,
+    participant: session.participant, version: session.version, clip_id: session.clip_id, seconds: session.finished,
     log: session.log, answers: quiz.map((q) => ({ case_id: q.id, choice: picked(q.id) })),
     preference: picked("preference"), comment: $("rq2Comment").value,
   };
-  const response = await fetch("/api/rq2/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const response = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const result = await response.json();
   $("rq2Saved").textContent = response.ok ? `저장했습니다: ${result.file}` : `저장하지 못했습니다: ${JSON.stringify(result.detail)}`;
   if (response.ok) session = null;

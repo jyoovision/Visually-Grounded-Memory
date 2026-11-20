@@ -1,8 +1,9 @@
 """Verify RQ1: 어떤 형태로 정보를 주어야 작업 수행에 더 도움이 되는가.
 
 클립마다 사람이 만든 객관식 문제(data/eval/rq1/<clip_id>.json)를, 기억을 모르는 VLM에게 풀게 한다.
-VLM은 문제 앞에 "다음 정보가 주어졌습니다"로, 그 조건의 파일(memories/<clip_id>/conditions/)에 담긴
-내용, 곧 안경 화면이 그 조건에서 보여 주는 것만 받는다.
+VLM은 사람 대신 문제를 푸는 가상의 참가자다. 문제 앞에 "다음 정보가 주어졌습니다"로, 그 조건에서
+사람이 보는 내용(memories/<clip_id>/conditions/<조건>.json의 단계 카드와 이미지)만 받는다.
+같은 문제를 사람도 실험 페이지(버전 1~3)에서 풀 수 있다 (human.py).
 조건(text_only / image_only / grounded)마다 정답률을 내면 표 1이 된다.
 
 문제와 정답은 영상을 보고 사람이 정한다. 시스템이 만든 기억에서 문제를 만들면,
@@ -18,8 +19,9 @@ from pydantic import BaseModel, Field
 from vgm.config import Settings, get_settings
 from vgm.memory_store import load_condition, load_memory, load_scene
 from vgm.presentation import present as present_memory
+from vgm.presentation import viewer_input
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
-from vgm.schemas import PRESENTATIONS, Presentation
+from vgm.schemas import RQ1_CONDITIONS, Presentation
 
 
 class Rq1Question(BaseModel):
@@ -101,27 +103,21 @@ _USER = """\
 def present(
     case: Rq1Case, presentation: Presentation, settings: Settings
 ) -> tuple[str, list[LabeledImage]]:
-    """문제 앞에 줄 정보: 그 조건의 파일에 담긴, 안경 화면이 보여 주는 문장과 이미지."""
+    """문제 앞에 줄 정보: 그 조건에서 사람이 보는 단계 카드와 이미지 그대로."""
     shown = load_condition(case.clip_id, presentation, settings)
     if shown is None:
         memory = load_memory(case.clip_id, settings)
         if memory is None:
             raise FileNotFoundError(f"{case.clip_id}의 기억이 없습니다. 먼저 vgm represent를 실행하세요.")
         shown = present_memory(memory, load_scene(case.clip_id, settings), presentation, settings)
-    views = [
-        view for view in shown.steps
-        if case.show is None or view.id.rsplit("-", 1)[-1] in case.show
-    ]
-
-    lines = [f"작업: {shown.title}"] if shown.title else []
-    images: list[LabeledImage] = []
-    for view in views:
-        lines.extend(view.lines)
-        if view.image:
-            label = f"[{view.lines[0]} 이미지]"
-            images.append((label, settings.resolve(view.image)))
-            lines.append(f"{label} (아래에 첨부)")
-    return "\n".join(lines), images
+    text, images = viewer_input(shown, settings, case.show)
+    if presentation == "image_only":
+        given = "단계별 사진들이 이 글 뒤에 순서대로 붙어 있습니다."
+    elif images:
+        given = (text + "\n" if text else "") + "단계별 안내가 이 글 뒤에 사진과 함께 순서대로 이어집니다."
+    else:
+        given = text
+    return given, images
 
 
 def run_rq1(
@@ -145,7 +141,7 @@ def run_rq1(
     for case in cases:
         options = "\n".join(f"{i}. {text}" for i, text in enumerate(case.options, 1))
         trials = []
-        for presentation in PRESENTATIONS:
+        for presentation in RQ1_CONDITIONS:
             given, images = present(case, presentation, settings)
             for repeat in range(1, repeats + 1):
                 answer = llm.generate(
@@ -171,7 +167,7 @@ def run_rq1(
         )
 
     table = {}
-    for presentation in PRESENTATIONS:
+    for presentation in RQ1_CONDITIONS:
         done = [t for r in results for t in r.trials if t.presentation == presentation]
         correct = sum(t.correct for t in done)
         table[presentation] = Rq1Score(

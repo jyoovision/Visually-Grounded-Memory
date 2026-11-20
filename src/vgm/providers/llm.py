@@ -17,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 from vgm.config import Settings
 
 # (라벨, 이미지 경로). 라벨은 이미지 바로 앞에 텍스트로 들어가 모델이 이미지를 지칭할 수 있게 한다.
+# 라벨이 빈 문자열이면 이미지만 보낸다.
 LabeledImage = tuple[str, Path]
 
 Answer = TypeVar("Answer", bound=BaseModel)
@@ -51,7 +52,8 @@ class OpenAICompatibleLLM:
         content: list[dict] = [{"type": "text", "text": guide}]
         for label, path in images:
             encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-            content.append({"type": "text", "text": label})
+            if label:  # 라벨이 빈 이미지는 글 없이 이미지만 보낸다 (image_only 조건)
+                content.append({"type": "text", "text": label})
             content.append(
                 {
                     "type": "image_url",

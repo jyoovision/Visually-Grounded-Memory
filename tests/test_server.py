@@ -119,8 +119,9 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         assert [r["box"] for r in second] == [None, None, None]
         assert [r["box"] is not None for r in third] == [True, False, True]
         assert snapshot["located"] == state["memory"]
-        # 클립 조회에 RQ1 조건별 화면 내용도 함께 온다.
-        assert state["conditions"]["image_only"]["steps"][0]["lines"] == ["1단계"]
+        # 클립 조회에 조건별로 보여 줄 내용도 함께 온다.
+        assert sorted(state["conditions"]) == ["grounded", "grounded_text", "image_only", "text_only"]
+        assert state["conditions"]["image_only"]["steps"][0]["lines"] == []
 
         # 처리 기록은 클립 폴더에 남아, 서버를 다시 켜도 개발자 페이지에서 볼 수 있다.
         trace = client.get(f"/api/clips/{clip_id}/trace").json()
@@ -129,32 +130,47 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         assert saved == trace
 
         # 질문하면 보여 주는 방식에 맞는 화면 내용과, 근거 이미지를 받을 주소, 그때의 모델 응답이 온다.
-        llm.answers.append({"kind": "procedure", "clip_id": clip_id, "step_id": None})
+        llm.answers.append({"kind": "procedure", "clip_id": clip_id, "step_id": None, "target": None})
         hud = client.post(
-            "/api/ask", json={"question": "어떻게 하라고 했지?", "presentation": "grounded"}
+            "/api/ask", json={"question": "어떻게 하라고 했지?", "presentation": "grounded_text"}
         ).json()
         assert (hud["kind"], hud["title"], hud["question"]) == ("procedure", "책상 정리", "어떻게 하라고 했지?")
         assert [s["lines"][0] for s in hud["steps"]] == ["1. 왼쪽 컵: 옮긴다", "주의: 파란 접시: 닦지 않는다"]
         assert hud["steps"][0]["image_url"] == f"/files/memories/{clip_id}/frames/s1-0.box.jpg"
+        assert hud["steps"][0]["image_urls"] == [hud["steps"][0]["image_url"], f"/files/memories/{clip_id}/frames/s1-1.jpg"]
         image = client.get(hud["steps"][0]["image_url"])
         assert image.status_code == 200 and image.content[:2] == b"\xff\xd8"
 
         last = client.get("/api/events/history", params={"after": events[-1]["id"]}).json()
         assert [e["type"] for e in last] == ["asked", "model", "answered"]
         answered = last[-1]["data"]
-        assert answered["presentation"] == "grounded" and answered["response"]["kind"] == "procedure"
-        assert answered["model"][0]["schema"] == "_Route"
+        assert answered["presentation"] == "grounded_text" and answered["response"]["kind"] == "procedure"
+        assert [c["schema"] for c in answered["model"]] == ["Route"]
 
-        # 텍스트만 조건에는 이미지 주소가 없다.
-        llm.answers.append({"kind": "step", "clip_id": clip_id, "step_id": f"{clip_id}-s1"})
-        hud = client.post("/api/ask", json={"question": "?", "presentation": "text_only"}).json()
-        assert hud["kind"] == "step" and hud["steps"][0]["image_url"] is None
-        assert hud["lines"][0] == "1. 이거 옮긴다"
+        # 실험의 질문: AI는 단계와 대상을 고르기만 하고, 그 조건의 카드와 그 대상의 이미지가 온다.
+        llm.answers.append({"kind": "question", "clip_id": clip_id, "step_id": f"{clip_id}-s1", "target": 2})
+        hud = client.post("/api/ask", json={"question": "어디로 옮겨?", "presentation": "image_only"}).json()
+        assert (hud["kind"], hud["lines"], hud["step_id"]) == ("answer", [], f"{clip_id}-s1")
+        assert hud["image_url"] == f"/files/memories/{clip_id}/frames/s1-1.jpg"
+        assert client.get(hud["image_url"]).status_code == 200
+        answered = client.get("/api/events/history", params={"after": last[-1]["id"]}).json()[-1]["data"]
+        assert [c["schema"] for c in answered["model"]] == ["Route"]
+
+        # 데모: AI가 안내 문장을 만들고(처음 한 번), 질문에는 그라운딩 기억으로 답을 쓴다.
+        llm.answers.append({"kind": "procedure", "clip_id": clip_id, "step_id": None, "target": None})
+        llm.answers.append({"intro": "한 단계예요.", "steps": [{"id": f"{clip_id}-s1", "say": "컵을 옮겨요."}]})
+        hud = client.post("/api/ask", json={"question": "어떻게 해?", "presentation": "demo"}).json()
+        assert (hud["presentation"], hud["lines"], hud["steps"][0]["say"]) == ("demo", ["한 단계예요."], "컵을 옮겨요.")
+        llm.answers.append({"kind": "question", "clip_id": clip_id, "step_id": None, "target": None})
+        llm.answers.append({"answer": ["선반이에요."], "image": 2})
+        hud = client.post("/api/ask", json={"question": "어디로 옮겨?", "presentation": "demo"}).json()
+        assert (hud["kind"], hud["lines"], hud["image_url"]) == ("answer", ["선반이에요."], f"/files/memories/{clip_id}/frames/s1-1.jpg")
+        assert client.get("/demo").status_code == 200
 
         # 음성 질문: 녹음을 받아 적은 글로 같은 질문을 한다.
         audio = tmp_path / "question.webm"
         run_tool("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "libopus", str(audio)])
-        llm.answers.append({"kind": "none", "clip_id": None, "step_id": None})
+        llm.answers.append({"kind": "none", "clip_id": None, "step_id": None, "target": None})
         with audio.open("rb") as file:
             hud = client.post(
                 "/api/ask/voice",
@@ -165,7 +181,7 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         assert hud["kind"] == "none" and hud["presentation"] == "image_only"
 
 
-def test_rq2_quiz_hides_answers_and_sessions_are_saved(settings):
+def test_quiz_hides_answers_and_sessions_are_saved(settings):
     cases = settings.data_dir / "eval" / "rq1" / "c.json"
     cases.parent.mkdir(parents=True)
     cases.write_text(
@@ -173,22 +189,24 @@ def test_rq2_quiz_hides_answers_and_sessions_are_saved(settings):
         encoding="utf-8",
     )
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        assert client.get("/api/rq2/quiz", params={"clip_id": "c"}).json() == [
+        assert client.get("/api/quiz", params={"clip_id": "c"}).json() == [
             {"id": "q1", "question": "?", "options": ["a", "b"]}
         ]
-        assert client.get("/api/rq2/quiz", params={"clip_id": "other"}).json() == []
-        saved = client.post(
-            "/api/rq2/sessions",
-            json={
-                "participant": "P 01", "delivery": "progressive", "clip_id": "c", "seconds": 12.5,
-                "log": [{"step_id": "c-s1", "event": "image", "time": 3.0}],
-                "answers": [{"case_id": "q1", "choice": 2}], "preference": 5, "comment": "좋음",
-            },
-        )
-        assert saved.status_code == 201
-        path = settings.data_dir / saved.json()["file"]
-        assert path.parent.name == "rq2" and "P_01-progressive" in path.name
-        assert client.post("/api/rq2/sessions", json={"participant": "x", "delivery": "?", "clip_id": "c", "seconds": 1}).status_code == 422
+        assert client.get("/api/quiz", params={"clip_id": "other"}).json() == []
+        # RQ1(버전 1~3)과 RQ2(버전 4, 5)의 기록이 같은 곳에 버전과 함께 저장된다.
+        for version in (2, 5):
+            saved = client.post(
+                "/api/sessions",
+                json={
+                    "participant": "P 01", "version": version, "clip_id": "c", "seconds": 12.5,
+                    "log": [{"step_id": "c-s1", "event": "image", "time": 3.0}],
+                    "answers": [{"case_id": "q1", "choice": 2}], "preference": 5, "comment": "좋음",
+                },
+            )
+            assert saved.status_code == 201
+            path = settings.data_dir / saved.json()["file"]
+            assert path.parent.name == "sessions" and path.name.endswith(f"P_01-v{version}.json")
+        assert client.post("/api/sessions", json={"participant": "x", "version": 9, "clip_id": "c", "seconds": 1}).status_code == 422
 
 
 @needs_ffmpeg

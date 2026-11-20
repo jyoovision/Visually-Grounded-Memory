@@ -381,15 +381,17 @@ function addAsk(event) {
   const d = event.data;
   if (!askCount++) $("asks").replaceChildren();
   if (event.type === "ask_failed") { $("asks").prepend(el("div", { class: "error" }, "질문 실패: " + d.error)); return; }
-  const call = (d.model || [])[0];
+  const calls = d.model || [];
   $("asks").prepend(el("div", { class: "ask" },
     el("div", {}, el("b", {}, d.question), d.voice ? el("span", { class: "small muted" }, " (음성)") : null),
     el("div", { class: "small muted" }, `${d.presentation} · ${d.response.kind} · ${new Date(event.time * 1000).toLocaleTimeString()}`),
     el("div", { style: "margin-top:4px" }, d.response.kind === "procedure" ? [el("div", {}, d.response.title), d.response.steps.map((st) => el("div", { class: "small" }, st.lines[0]))]
       : d.response.lines.map((l) => el("div", {}, l))),
-    d.response.kind === "step" && d.response.steps[0]?.image_url ? el("img", { src: d.response.steps[0].image_url, alt: "근거 프레임" }) : null,
-    call ? el("details", {}, el("summary", {}, "모델 응답"), el("pre", {}, JSON.stringify(call.answer ?? call.error, null, 2)),
-      el("details", {}, el("summary", {}, "프롬프트"), el("pre", { class: "wrap" }, call.user))) : null));
+    d.response.kind === "answer" && d.response.image_url ? el("img", { src: d.response.image_url, alt: "답의 근거 이미지" }) : null,
+    // 고르기(Route). 데모는 여기에 답 쓰기(_Answer), 안내 문장 만들기(_Narration)가 더해진다
+    calls.map((call) => el("details", {}, el("summary", {}, `모델 응답 · ${{ Route: "고르기", _Answer: "답 쓰기 (데모)", _Narration: "안내 문장 만들기 (데모)" }[call.schema] || call.schema}${call.images?.length ? ` (이미지 ${call.images.length}장)` : ""}`),
+      el("pre", {}, JSON.stringify(call.answer ?? call.error, null, 2)),
+      el("details", {}, el("summary", {}, "프롬프트"), el("pre", { class: "wrap" }, call.user))))));
 }
 
 // ---------------- 불러오기와 실시간 ----------------
@@ -406,9 +408,15 @@ async function select(clipId) {
 }
 
 function onEvent(event, live) {
-  if (event.type === "answered" || event.type === "ask_failed") { addAsk(event); return; }
+  // 지난 기록을 다시 그릴 때(live가 아닐 때)는 지금 서버에 있는 클립만 다룬다.
+  // 서버는 켜진 뒤의 이벤트를 메모리에 모두 갖고 있어서, 그 사이 백업하거나 지운 클립의 기록도 남아 있다.
+  const gone = (clipId) => !live && clipId && !clips[clipId];
+  if (event.type === "answered" || event.type === "ask_failed") {
+    if (!gone(event.data.response?.clip_id)) addAsk(event);
+    return;
+  }
   const id = event.clip_id;
-  if (!id || event.type === "asked") return;
+  if (!id || event.type === "asked" || gone(id)) return;
   if (event.type === "registered") {
     runs[id] = newRun();
     clips[id] = { clip: event.data.clip, state: "queued" };

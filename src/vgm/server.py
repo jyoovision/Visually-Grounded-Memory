@@ -3,9 +3,10 @@
 - GET  /           사용자 페이지: 웹캠으로 녹화해 보내고, 질문하면 HUD 모양으로 응답을 본다 (app.html)
 - GET  /dev        개발자 페이지: 기억이 단계별로 채워지는 과정과 모델 응답을 본다 (dev.html)
 - POST /api/clips  영상 업로드 -> register_clip, 이어서 build_memories를 백그라운드로 실행
-- POST /api/ask    질문 -> answer_question -> HudResponse
+- POST /api/ask    질문 -> 실험: answer_question (AI는 고르기만), 데모(presentation="demo"): demo_answer
 - POST /api/ask/voice  음성 질문 -> Whisper -> /api/ask와 같음
-- GET  /api/rq2/quiz, POST /api/rq2/sessions  RQ2 참가자 문제와 기록
+- GET  /demo       데모 페이지: 실험과 따로, AI가 자연스럽게 안내하고 답한다 (app.html의 데모 모드)
+- GET  /api/quiz, POST /api/sessions  실험 참가자(버전 1~5)의 문제와 기록
 - GET  /api/events 진행 상황, 모델 응답, 질문·응답을 실시간으로 흘려보낸다 (Server-Sent Events)
 
 단계의 진입 함수만 부른다. 모델 응답은 LLM을 감싸서(RecordingLLM) 기록하므로 단계 코드는 모른다.
@@ -25,7 +26,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Literal, Sequence
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
@@ -39,8 +40,8 @@ from vgm.providers.asr import Transcriber, get_transcriber
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
 from vgm.represent import build_memories
 from vgm.schemas import PRESENTATIONS, Clip, Presentation, Transcript
-from vgm.transfer import answer_question
-from vgm.verify.rq2 import Rq2Session, quiz_for, save_session
+from vgm.transfer import answer_question, demo_answer
+from vgm.verify.human import Session, quiz_for, save_session
 
 PAGES = Path(__file__).parent
 MAX_EVENTS = 5000  # 메모리에 남겨 두는 이벤트 수
@@ -136,8 +137,9 @@ class RecordingLLM:
 
 class AskBody(BaseModel):
     question: str
-    presentation: Presentation = "grounded"
+    presentation: Presentation | Literal["demo"] = "grounded"  # demo면 데모 응답
     clip_id: str | None = None
+    fresh: bool = False  # 데모: 저장해 둔 안내 문장 대신 새로 만든다
 
 
 def create_app(
@@ -249,6 +251,10 @@ def create_app(
     def user_page() -> FileResponse:
         return page("app.html")
 
+    @app.get("/demo")
+    def demo_page() -> FileResponse:
+        return page("app.html")  # 같은 페이지를 데모 모드로 띄운다 (주소로 구분)
+
     @app.get("/dev")
     def developer_page() -> FileResponse:
         return page("dev.html")
@@ -349,20 +355,27 @@ def create_app(
         """질문에 답한다. 안경에 보낼 HudResponse에, 근거 이미지를 받을 주소를 붙인다."""
         asked = events.publish("asked", body.clip_id, {**body.model_dump(), **(extra or {})})
         calls: list[dict[str, Any]] = []
+        recorded = recording(llm, settings.llm_model, None, calls)
         try:
-            response = answer_question(
-                body.question,
-                body.presentation,
-                clip_id=body.clip_id,
-                llm=recording(llm, settings.llm_model, None, calls),
-                settings=settings,
-            )
+            if body.presentation == "demo":
+                response = demo_answer(
+                    body.question, clip_id=body.clip_id, fresh=body.fresh,
+                    llm=recorded, settings=settings,
+                )
+            else:
+                response = answer_question(
+                    body.question, body.presentation, clip_id=body.clip_id,
+                    llm=recorded, settings=settings,
+                )
         except RuntimeError as error:
             events.publish("ask_failed", body.clip_id, {"asked": asked, "error": str(error)})
             raise HTTPException(502, str(error)) from error
         result = response.model_dump()
-        for step in result["steps"]:
-            step["image_url"] = f"/files/{step['image']}" if step["image"] else None
+        url = lambda path: f"/files/{path}" if path else None  # noqa: E731
+        for view, step in zip(response.steps, result["steps"]):
+            step["image_urls"] = [url(i) for i in view.images]
+            step["image_url"] = url(view.image)
+        result["image_url"] = url(result["image"])
         result["question"] = body.question
         events.publish(
             "answered",
@@ -380,7 +393,7 @@ def create_app(
     @app.post("/api/ask/voice")
     def ask_voice(
         audio: UploadFile = File(...),
-        presentation: Presentation = Form("grounded"),
+        presentation: str = Form("grounded"),
         clip_id: str | None = Form(None),
     ) -> dict[str, Any]:
         """녹음한 질문을 글로 받아 적은 뒤 /api/ask와 같이 답한다. 받아 적은 질문은 응답의 question에 있다."""
@@ -401,19 +414,19 @@ def create_app(
         if not text:
             raise HTTPException(400, "질문을 알아듣지 못했습니다. 다시 말해 주세요.")
         return ask_and_publish(
-            AskBody(question=text, presentation=presentation, clip_id=clip_id or None),
+            AskBody(question=text, presentation=presentation, clip_id=clip_id or None),  # type: ignore[arg-type]
             {"voice": True},
         )
 
-    @app.get("/api/rq2/quiz")
-    def rq2_quiz(clip_id: str) -> list[dict[str, Any]]:
-        """RQ2 참가자가 풀 객관식 문제 (data/eval/rq1/<clip_id>.json, 정답 제외)."""
+    @app.get("/api/quiz")
+    def quiz(clip_id: str) -> list[dict[str, Any]]:
+        """실험 참가자가 풀 객관식 문제 (data/eval/rq1/<clip_id>.json, 정답 제외)."""
         return quiz_for(clip_id, settings.data_dir / "eval" / "rq1")
 
-    @app.post("/api/rq2/sessions", status_code=201)
-    def rq2_save(session: Rq2Session) -> dict[str, Any]:
+    @app.post("/api/sessions", status_code=201)
+    def save(session: Session) -> dict[str, Any]:
         path = save_session(session, settings)
-        events.publish("rq2_saved", session.clip_id, {"file": settings.relative(path)})
+        events.publish("session_saved", session.clip_id, {"file": settings.relative(path)})
         return {"file": settings.relative(path)}
 
     @app.get("/api/events/history")

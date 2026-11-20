@@ -32,10 +32,10 @@ from vgm.represent.frames import frames_per_reference, pointing_times
 from vgm.represent.grounding import Found, Query, ground_references
 from vgm.represent.steps import extract_steps
 from vgm.schemas import Box, Frame, Reference, Transcript
-from vgm.transfer import answer_question
+from vgm.transfer import answer_question, demo_answer
 from vgm.transfer.answer import NOT_FOUND
-from vgm.verify import format_rq1, format_rq2, run_rq1, summarize_rq2
-from vgm.verify.rq2 import QuizAnswer, Rq2Session, quiz_for, save_session
+from vgm.verify import format_human, format_rq1, run_rq1, summarize
+from vgm.verify.human import QuizAnswer, Session, quiz_for, save_session
 
 
 def test_pointing_times_divide_the_span_evenly():
@@ -397,12 +397,28 @@ def test_capture_represent(video, settings):
         for path in memory_folder(clip.id, settings).rglob("*.json")
     )
     assert contents == [
-        "conditions/grounded.json", "conditions/image_only.json", "conditions/text_only.json",
-        "memory.json", "scene.json",
+        "conditions/grounded.json", "conditions/grounded_text.json", "conditions/image_only.json",
+        "conditions/text_only.json", "memory.json", "scene.json",
     ]
-    text = load_condition(clip.id, "text_only", settings)
-    assert [v.lines[0] for v in text.steps] == ["1. 이거 옮긴다", "주의: 저건 닦지 않는다"]
-    assert load_condition(clip.id, "image_only", settings).title is None
+    # 조건 파일은 그 조건에서 사람에게 보여 줄 단계 카드다. 이미지는 가리킨 대상마다 있다 (references와 같은 순서).
+    cards = {p: load_condition(clip.id, p, settings) for p in ("text_only", "image_only", "grounded", "grounded_text")}
+    names = lambda images: [i.rsplit("/", 1)[-1] if i else None for i in images]  # noqa: E731
+    # 텍스트만: 숙련자가 한 말과 지시. 이미지 없음
+    assert [(v.lines, v.images) for v in cards["text_only"].steps] == [
+        (["1. 이거 옮긴다", "결과: 자리가 빈다"], [None, None]),
+        (["주의: 저건 닦지 않는다", "이유: 코팅이 벗겨져서"], [None]),
+    ]
+    # 이미지만: 글 없이 박스 없는 이미지. 작업 이름도 없다
+    assert cards["image_only"].title is None
+    assert [(v.lines, names(v.images)) for v in cards["image_only"].steps] == [
+        ([], ["s1-0.jpg", "s1-1.jpg"]), ([], ["c1-0.jpg"]),
+    ]
+    # 그라운딩 (RQ1 C): 텍스트만과 같은 글 + 박스 이미지 (박스가 없는 선반은 원래 프레임)
+    assert [v.lines for v in cards["grounded"].steps] == [v.lines for v in cards["text_only"].steps]
+    assert [names(v.images) for v in cards["grounded"].steps] == [["s1-0.box.jpg", "s1-1.jpg"], ["c1-0.box.jpg"]]
+    # 그라운딩 텍스트 (RQ2): 물체 이름을 밝힌 글 + 박스 이미지
+    assert [v.lines[0] for v in cards["grounded_text"].steps] == ["1. 왼쪽 컵: 옮긴다", "주의: 파란 접시: 닦지 않는다"]
+    assert [v.images for v in cards["grounded_text"].steps] == [v.images for v in cards["grounded"].steps]
 
     # 다시 만들면 이전 실행의 근거 프레임과, 이번에 쓰지 않는 후보 프레임이 남지 않는다.
     stale = settings.clips_dir / clip.id / "frames" / "t9999999.jpg"
@@ -422,43 +438,27 @@ def clip_id(video, settings) -> str:
     return clip.id
 
 
-def route(kind, clip_id=None, step=None):
-    return {"kind": kind, "clip_id": clip_id, "step_id": f"{clip_id}-{step}" if step else None}
+def route(kind, clip_id=None, step=None, target=None):
+    return {
+        "kind": kind, "clip_id": clip_id,
+        "step_id": f"{clip_id}-{step}" if step else None, "target": target,
+    }
 
 
 @needs_ffmpeg
-def test_transfer_procedure_in_each_presentation(clip_id, settings):
-    folder = f"memories/{clip_id}/frames"
-    answers = {}
-    for presentation in ("text_only", "image_only", "grounded"):
+def test_transfer_procedure_shows_the_condition_cards(clip_id, settings):
+    for presentation in ("text_only", "image_only", "grounded", "grounded_text"):
         llm = FakeLLM([route("procedure", clip_id)])
-        answers[presentation] = answer_question("어떻게 하라고 했지?", presentation, llm=llm, settings=settings)
-        # 고르는 데는 언제나 물체를 아는 기억을 쓴다.
-        assert "왼쪽 컵 (책상 왼쪽 끝의 흰 컵)" in llm.calls[0][1]
-
-    text, image, grounded = answers["text_only"], answers["image_only"], answers["grounded"]
-    for presentation, response in answers.items():
-        # 이미지만 조건은 글을 보여 주지 않으므로 작업 이름도 없다.
-        title = None if presentation == "image_only" else "책상 정리"
-        assert (response.kind, response.title, response.clip_id) == ("procedure", title, clip_id)
-        assert [s.id for s in response.steps] == [f"{clip_id}-s1", f"{clip_id}-c1"]
-    # 텍스트만: 화자가 가리킨 말과 지시만. 물체 이름과 이미지는 없다.
-    assert [s.lines for s in text.steps] == [
-        ["1. 이거 옮긴다", "결과: 자리가 빈다"],
-        ["주의: 저건 닦지 않는다", "이유: 코팅이 벗겨져서"],
-    ]
-    assert [s.image for s in text.steps] == [None, None]
-    # 이미지만: 단계 번호와 박스 없는 근거 프레임
-    assert [(s.lines, s.image) for s in image.steps] == [
-        (["1단계"], f"{folder}/s1-0.jpg"), (["주의"], f"{folder}/c1-0.jpg"),
-    ]
-    # 그라운딩: 물체의 짧은 이름과 박스를 그린 이미지
-    assert [(s.lines[0], s.image) for s in grounded.steps] == [
-        ("1. 왼쪽 컵: 옮긴다", f"{folder}/s1-0.box.jpg"),
-        ("주의: 파란 접시: 닦지 않는다", f"{folder}/c1-0.box.jpg"),
-    ]
+        response = answer_question("어떻게 하라고 했지?", presentation, llm=llm, settings=settings)
+        # 고르는 데는 언제나 물체를 아는 기억을 쓰고, 대상마다 번호를 붙여 보여 준다.
+        assert '"number": 2' in llm.calls[0][1] and "왼쪽 컵 (책상 왼쪽 끝의 흰 컵)" in llm.calls[0][1]
+        # 화면 내용은 그 조건의 파일 그대로다. AI 호출은 고르기 한 번뿐이다.
+        assert len(llm.calls) == 1
+        assert response.kind == "procedure"
+        assert response.steps == load_condition(clip_id, presentation, settings).steps
 
     # 조건 파일이 없는 기억이면 같은 규칙으로 그 자리에서 만든다. 박스 이미지가 없으면 원래의 근거 프레임을 보여 준다.
+    folder = f"memories/{clip_id}/frames"
     (memory_folder(clip_id, settings) / "conditions" / "grounded.json").unlink()
     settings.resolve(f"{folder}/s1-0.box.jpg").unlink()
     again = answer_question("?", llm=FakeLLM([route("procedure", clip_id)]), settings=settings)
@@ -466,15 +466,79 @@ def test_transfer_procedure_in_each_presentation(clip_id, settings):
 
 
 @needs_ffmpeg
-def test_transfer_single_step_and_not_found(clip_id, settings):
-    response = answer_question("뭘 닦지 말라고 했지?", llm=FakeLLM([route("step", clip_id, "c1")]), settings=settings)
-    assert response.kind == "step" and len(response.steps) == 1
-    assert response.lines == ["주의: 파란 접시: 닦지 않는다", "이유: 코팅이 벗겨져서"]
+def test_transfer_question_shows_the_picked_target_only(clip_id, settings):
+    """실험의 질문 응답: AI는 단계와 대상을 고르기만 하고, 그 조건의 카드와 그 대상의 이미지를 보여 준다."""
+    folder = f"memories/{clip_id}/frames"
 
-    # 관련된 기억이 없다고 하거나, 없는 단계나 클립을 고르면 '찾지 못함'으로 답한다.
-    for answer in (route("none"), route("step", clip_id, "s9"), route("procedure", "x")):
+    def ask(presentation, step="s1", target=2):
+        llm = FakeLLM([route("question", clip_id, step, target)])
+        response = answer_question("어디로 옮기라고 했지?", presentation, llm=llm, settings=settings)
+        assert len(llm.calls) == 1  # 답을 쓰는 호출은 없다
+        return response
+
+    # "저기로"(대상 2)를 물으면, 단계 카드는 같고 이미지는 대상 2의 것이다.
+    text = ask("text_only")
+    assert (text.kind, text.lines, text.image, text.step_id) == (
+        "answer", ["1. 이거 옮긴다", "결과: 자리가 빈다"], None, f"{clip_id}-s1",
+    )
+    image = ask("image_only")
+    assert (image.lines, image.image) == ([], f"{folder}/s1-1.jpg")
+    grounded = ask("grounded")
+    assert (grounded.lines, grounded.image) == (text.lines, f"{folder}/s1-1.jpg")  # 선반은 박스가 없다
+    named = ask("grounded_text", "c1", 1)
+    assert (named.lines[0], named.image) == ("주의: 파란 접시: 닦지 않는다", f"{folder}/c1-0.box.jpg")
+    # 대상을 모르면 단계의 대표 이미지를 보여 준다.
+    assert ask("grounded", "s1", None).image == f"{folder}/s1-0.box.jpg"
+    assert ask("grounded", "s1", 9).image == f"{folder}/s1-0.box.jpg"
+
+
+@needs_ffmpeg
+def test_transfer_not_found(clip_id, settings):
+    # 관련된 기억이 없다고 하거나, 없는 클립이나 단계를 고르면 '찾지 못함'으로 답한다.
+    for answer in (route("none"), route("question", "x"), route("procedure", "x"), route("question", clip_id, "s9")):
         response = answer_question("?", llm=FakeLLM([answer]), settings=settings)
         assert response.kind == "none" and response.lines == [NOT_FOUND] and response.steps == []
+
+
+NARRATION = {
+    "intro": "책상 정리는 한 단계예요.",
+    "steps": [{"id": "s1", "say": "왼쪽 컵을 선반으로 옮겨 주세요."}, {"id": "c1", "say": "파란 접시는 닦지 마세요."}],
+}
+
+
+def narration(clip_id):
+    return {**NARRATION, "steps": [{"id": f"{clip_id}-{x['id']}", "say": x["say"]} for x in NARRATION["steps"]]}
+
+
+@needs_ffmpeg
+def test_demo_narrates_steps_once_and_answers_from_grounded_memory(clip_id, settings):
+    # 단계별 안내: 그라운딩 텍스트 카드에 AI의 안내 문장을 붙인다. 문장은 처음 한 번만 만든다.
+    llm = FakeLLM([route("procedure", clip_id), narration(clip_id)])
+    response = demo_answer("어떻게 해?", llm=llm, settings=settings)
+    assert (response.kind, response.presentation, response.lines) == ("procedure", "demo", ["책상 정리는 한 단계예요."])
+    assert [(s.say, s.lines[0]) for s in response.steps] == [
+        ("왼쪽 컵을 선반으로 옮겨 주세요.", "1. 왼쪽 컵: 옮긴다"),
+        ("파란 접시는 닦지 마세요.", "주의: 파란 접시: 닦지 않는다"),
+    ]
+    assert (memory_folder(clip_id, settings) / "demo.json").is_file()
+    again = demo_answer("어떻게 해?", llm=FakeLLM([route("procedure", clip_id)]), settings=settings)
+    assert again.steps[0].say == "왼쪽 컵을 선반으로 옮겨 주세요."
+    # fresh면 새로 만든다.
+    fresh = {**narration(clip_id), "intro": "새 첫마디"}
+    assert demo_answer("어떻게 해?", fresh=True, llm=FakeLLM([route("procedure", clip_id), fresh]), settings=settings).lines == ["새 첫마디"]
+
+    # 질문: AI가 그라운딩 기억(물체 이름, 박스 이미지)을 보고 답을 쓰고 근거 사진을 고른다.
+    llm = FakeLLM([route("question", clip_id, "c1"), {"answer": ["파란 접시예요."], "image": 3}])
+    response = demo_answer("뭘 닦지 말라고 했지?", llm=llm, settings=settings)
+    _, user, images = llm.calls[1]
+    assert '"object": "파란 접시"' in user
+    assert [(label, path.name) for label, path in images] == [("", "s1-0.box.jpg"), ("", "s1-1.jpg"), ("", "c1-0.box.jpg")]
+    assert (response.kind, response.lines, response.image, response.step_id) == (
+        "answer", ["파란 접시예요."], f"memories/{clip_id}/frames/c1-0.box.jpg", f"{clip_id}-c1",
+    )
+
+    # "다음", "했어"는 넘어가자는 말이다 (화면이 다음 단계를 띄운다).
+    assert demo_answer("했어", llm=FakeLLM([route("next", clip_id)]), settings=settings).kind == "next"
 
 
 def test_transfer_without_memories_does_not_call_llm(settings):
@@ -592,16 +656,22 @@ def test_rq1_gives_only_what_each_presentation_shows(rq1_cases, settings, clip_i
     llm = FakeLLM([{"reason": "…", "choice": c} for c in choices])
     report = run_rq1(rq1_cases, llm=llm, model="fake", settings=settings)
 
-    # 문제 앞의 정보는 그 조건의 화면 내용뿐이다.
+    # 문제 앞의 정보는 그 조건에서 사람이 보는 단계 카드와 이미지뿐이다.
     text_call, image_call, grounded_call = llm.calls[:3]
-    assert "다음 정보가 주어졌습니다." in text_call[1] and "1. 이거 옮긴다" in text_call[1]
-    assert "왼쪽 컵" not in text_call[1].split("문제:")[0] and text_call[2] == []
-    assert "1단계" in image_call[1] and "옮긴다" not in image_call[1].split("문제:")[0]
-    assert [path.name for _, path in image_call[2]] == ["s1-0.jpg", "c1-0.jpg"]
-    assert "1. 왼쪽 컵: 옮긴다" in grounded_call[1]
-    assert [path.name for _, path in grounded_call[2]] == ["s1-0.box.jpg", "c1-0.box.jpg"]
-    # show로 고른 것만 보여 준다.
-    assert "옮긴다" not in llm.calls[5][1].split("문제:")[0]
+    given = lambda call: call[1].split("문제:")[0]  # noqa: E731
+    assert "다음 정보가 주어졌습니다." in text_call[1] and "1. 이거 옮긴다" in given(text_call)
+    assert "왼쪽 컵" not in given(text_call) and text_call[2] == []
+    # 이미지만: 글로 된 정보 없이 라벨 없는 이미지뿐
+    assert "옮긴다" not in given(image_call) and "이거" not in given(image_call)
+    assert [(label, path.name) for label, path in image_call[2]] == [("", "s1-0.jpg"), ("", "s1-1.jpg"), ("", "c1-0.jpg")]
+    # 그라운딩(3a): 텍스트만과 같은 글이 단계의 첫 이미지에 짝지어 붙는다. 물체 이름은 없다
+    assert "왼쪽 컵" not in given(grounded_call) and "왼쪽 컵" not in "".join(label for label, _ in grounded_call[2])
+    assert [(label.split("\n")[0], path.name) for label, path in grounded_call[2]] == [
+        ("1. 이거 옮긴다", "s1-0.box.jpg"), ("", "s1-1.jpg"), ("주의: 저건 닦지 않는다", "c1-0.box.jpg"),
+    ]
+    # show로 고른 단계만 보여 준다.
+    assert [path.name for _, path in llm.calls[4][2]] == ["c1-0.jpg"]
+    assert [path.name for _, path in llm.calls[5][2]] == ["c1-0.box.jpg"]
 
     assert report.table["text_only"].correct == 1 and report.table["text_only"].trials == 2
     assert report.table["grounded"].accuracy == 1.0
@@ -610,24 +680,33 @@ def test_rq1_gives_only_what_each_presentation_shows(rq1_cases, settings, clip_i
 
 
 @needs_ffmpeg
-def test_rq2_sessions_are_scored_against_rq1_answers(rq1_cases, settings, clip_id):
+def test_human_sessions_are_scored_per_version(rq1_cases, settings, clip_id):
     # 참가자에게는 정답 없이 문제만 보낸다.
     quiz = quiz_for(clip_id, rq1_cases)
     assert [q["id"] for q in quiz] == ["q-move", "q-caution"] and "answer" not in quiz[0]
 
-    def session(delivery, choices, preference, seconds):
-        return Rq2Session(
-            participant="P01", delivery=delivery, clip_id=clip_id, seconds=seconds,
+    def session(version, choices, preference, seconds):
+        return Session(
+            participant="P 01", version=version, clip_id=clip_id, seconds=seconds,
             answers=[QuizAnswer(case_id=q, choice=c) for q, c in zip(("q-move", "q-caution"), choices)],
             preference=preference,
         )
 
-    save_session(session("simultaneous", [1, 2], 4, 30.0), settings)
-    save_session(session("progressive", [1, 1], 2, 50.0), settings)
-    save_session(session("progressive", [1, None], None, 40.0), settings)
+    # RQ1 (버전 1~3)과 RQ2 (버전 4, 5) 모두 같은 방식으로 저장된다. 같은 초에 저장해도 덮어쓰지 않는다.
+    paths = [
+        save_session(session(1, [2, 2], 2, 20.0), settings),
+        save_session(session(3, [1, 2], 5, 25.0), settings),
+        save_session(session(4, [1, 2], 4, 30.0), settings),
+        save_session(session(5, [1, 1], 2, 50.0), settings),
+        save_session(session(5, [1, None], None, 40.0), settings),
+    ]
+    assert len(set(paths)) == 5 and paths[0].name.endswith("P_01-v1.json")
 
-    table = summarize_rq2(rq1_cases, settings)
-    assert (table["simultaneous"].correct, table["simultaneous"].answered) == (2, 2)
-    assert (table["progressive"].correct, table["progressive"].answered) == (2, 3)
-    assert table["progressive"].preference == 2 and table["progressive"].seconds == 45.0
-    assert "표 2" in format_rq2(table)
+    table = summarize(rq1_cases, settings)
+    assert (table[1].correct, table[1].answered) == (1, 2)
+    assert (table[3].correct, table[3].answered) == (2, 2) and table[3].preference == 5
+    assert table[2].sessions == 0 and table[2].accuracy is None
+    assert (table[5].correct, table[5].answered, table[5].seconds) == (2, 3, 45.0)
+    rq1, rq2 = format_human(table, "RQ1"), format_human(table, "RQ2")
+    assert "텍스트만" in rq1 and "동시 제공" not in rq1
+    assert "점진 제공" in rq2 and "텍스트만" not in rq2

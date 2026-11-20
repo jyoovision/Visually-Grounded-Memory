@@ -2,7 +2,7 @@
 
 안경 앱이 할 일과 똑같이 HTTP로만 서버와 이야기한다. vgm 패키지를 import하지 않는다.
 
-  python client/vgm_client.py send data/samples/test_demo00.MOV --consent
+  python client/vgm_client.py send data/samples/test_demo01.MOV --consent
   python client/vgm_client.py ask "실험 어떻게 시작하라고 했지?"
   python client/vgm_client.py ask "냉각 팬은 어떤 거였지?" --presentation text_only
 
@@ -85,21 +85,28 @@ def ask(server: str, question: str, presentation: str, clip_id: str | None) -> i
     print(f"[{presentation}] {question}")
     print(f"응답 종류: {hud['kind']}" + (f" · {hud['title']}" if hud["title"] else ""))
     print("┌" + "─" * 40)
-    if hud["kind"] == "procedure":
+    if hud["kind"] in ("procedure", "next"):
+        if hud["presentation"] == "demo" and hud["lines"]:
+            print(f"│ {hud['lines'][0]}")
         for step in hud["steps"]:
-            print(f"│ {step['lines'][0]}")
+            print(f"│ {(step.get('say') or '') + ' ' if step.get('say') else ''}{step['lines'][0] if step['lines'] else '(사진)'}")
     else:
         for line in hud["lines"]:
             print(f"│ {line}")
     print("└" + "─" * 40)
-    for step in hud["steps"]:
-        if not step["image_url"]:
+    # 단계별 안내는 첫 단계의 이미지를, 질문 답변은 답의 근거 이미지를 받아 둔다.
+    if hud["kind"] == "answer":
+        wanted = [(hud["image"], hud["image_url"])]
+    else:
+        wanted = [(s["image"], s["image_url"]) for s in hud["steps"][:1]]
+    for path, url in wanted:
+        if not url:
             continue
-        image = httpx.get(f"{server}{step['image_url']}", timeout=30)
+        image = httpx.get(f"{server}{url}", timeout=30)
         image.raise_for_status()
         OUT.mkdir(exist_ok=True)
         # 근거 이미지 경로는 memories/<clip_id>/frames/s1-0.box.jpg 형식이다. 클립 id를 붙여 저장한다.
-        frame = Path(step["image"])
+        frame = Path(path)
         saved = OUT / f"{frame.parent.parent.name}-{frame.name}"
         saved.write_bytes(image.content)
         print(f"근거 이미지: {saved}")
@@ -173,7 +180,10 @@ def main() -> int:
     ask_cmd = commands.add_parser("ask", help="질문하고 안경 화면용 응답을 받는다")
     ask_cmd.add_argument("question")
     ask_cmd.add_argument(
-        "--presentation", choices=["grounded", "text_only", "image_only"], default="grounded"
+        "--presentation",
+        choices=["text_only", "image_only", "grounded", "grounded_text", "demo"],
+        default="grounded",
+        help="실험 조건, 또는 demo (AI가 자연스럽게 답함)",
     )
     ask_cmd.add_argument("--clip", help="이 클립의 기억 안에서만 찾는다")
 

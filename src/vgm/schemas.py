@@ -125,27 +125,38 @@ class ClipMemory(BaseModel):
         return [*self.steps, *self.cautions]
 
 
-# 안경 화면에 보여 주는 방식. Verify의 RQ1에서 비교하는 조건이다.
-# text_only: 숙련자가 한 말에서 온 문장만 (영상에서 찾은 것은 쓰지 않는다)
-# image_only: 박스 없는 근거 이미지와 단계 번호만
-# grounded: 물체를 밝힌 문장과 박스를 그린 근거 이미지
-Presentation = Literal["text_only", "image_only", "grounded"]
-PRESENTATIONS: tuple[Presentation, ...] = ("text_only", "image_only", "grounded")
+# 실험에서 사람에게 정보를 보여 주는 방식 (memories/<clip_id>/conditions/<방식>.json).
+# 조건끼리의 차이는 기억에서 골라 보여 주는 정보의 차이뿐이고, 화면 내용은 규칙으로 만든다 (LLM 없음).
+# text_only: 단계별 텍스트만. 숙련자가 한 말에서 온 것 ("여기 이거 B쪽으로 돌린다")
+# image_only: 단계별 근거 이미지만 (박스 없음). 글은 없다
+# grounded: 단계별 텍스트(text_only와 같은 글) + 박스를 그린 근거 이미지   ← RQ1 C
+# grounded_text: 물체 이름을 밝힌 텍스트 + 박스를 그린 근거 이미지          ← RQ2 (동시, 점진)
+Presentation = Literal["text_only", "image_only", "grounded", "grounded_text"]
+PRESENTATIONS: tuple[Presentation, ...] = ("text_only", "image_only", "grounded", "grounded_text")
+RQ1_CONDITIONS: tuple[Presentation, ...] = ("text_only", "image_only", "grounded")
 
 
 class StepView(BaseModel):
-    """한 단계를 화면에 보여 줄 내용. 보여 주는 방식에 따라 문장과 이미지가 달라진다."""
+    """한 단계를 화면에 보여 줄 카드. 보여 주는 방식에 따라 문장과 이미지가 달라진다."""
 
     id: str
     order: int | None  # 주의사항은 None
-    lines: list[str]  # 첫 줄이 단계의 지시, 다음 줄부터 이유와 결과
-    image: str | None  # 근거 이미지 경로. text_only는 항상 None
+    lines: list[str]  # 첫 줄이 단계의 지시, 다음 줄부터 이유와 결과. image_only는 빈 목록
+    # 단계가 가리킨 대상마다의 근거 이미지 (references와 같은 순서). 근거 프레임이 없는 대상은 None.
+    # text_only는 모두 None이다.
+    images: list[str | None]
+    say: str | None = None  # 데모에서만: 이 단계를 안내하는 자연스러운 한두 문장
+
+    @property
+    def image(self) -> str | None:
+        """대표 이미지: 근거 프레임이 있는 첫 대상의 것."""
+        return next((i for i in self.images if i), None)
 
 
 class PresentedProcedure(BaseModel):
-    """한 조건에서 보여 주는 절차 전체 (memories/<clip_id>/conditions/<presentation>.json).
+    """한 방식으로 보여 주는 절차 전체 (memories/<clip_id>/conditions/<방식>.json).
 
-    안경 화면의 버전과 RQ1에서 VLM에게 주는 정보가 모두 이 파일에서 나온다.
+    실험 화면과 RQ1에서 VLM에게 주는 정보가 모두 이 파일에서 나온다.
     """
 
     clip_id: str
@@ -157,14 +168,20 @@ class PresentedProcedure(BaseModel):
 class HudResponse(BaseModel):
     """Transfer의 출력: 안경 화면에 띄울 응답.
 
-    procedure: 절차 전체 (steps에 모든 단계와 주의사항)
-    step: 단계 하나 (steps에 그 단계만)
+    procedure: 단계별 안내 (steps에 모든 단계와 주의사항 카드)
+    answer: 질문에 대한 응답.
+        실험: 질문이 가리킨 단계의 카드(lines)와 그 대상의 이미지(image). AI는 고르기만 한다
+        데모: AI가 그라운딩 기억을 보고 쓴 답(lines)과 근거 이미지
+    next: (데모) 다음 단계로 넘어가자는 말
     none: 관련된 기억이 없음
+    steps는 procedure가 아니어도 함께 온다. 응답에서 단계별 안내로 넘어갈 수 있게 하려는 것이다.
     """
 
-    kind: Literal["procedure", "step", "none"]
-    presentation: Presentation
+    kind: Literal["procedure", "answer", "next", "none"]
+    presentation: Presentation | Literal["demo"]
     clip_id: str | None
-    title: str | None  # 작업 이름
-    lines: list[str]  # 화면 맨 위에 띄울 짧은 답
+    title: str | None
+    lines: list[str]  # procedure: 작업 이름(데모는 안내 첫마디), answer: 응답, none: 찾지 못했다는 말
+    image: str | None = None  # answer의 이미지
+    step_id: str | None = None  # answer의 단계
     steps: list[StepView]
