@@ -88,7 +88,6 @@ label.consent input { margin-top: 3px; }
 .versions .group { align-self: center; font-size: 11px; letter-spacing: .06em; color: var(--muted); padding: 0 4px 0 8px; }
 .versions .group + button { margin-left: 0; }
 .versions .sep { width: 1px; background: var(--line); margin: 4px 6px; }
-.versions .demo-link { align-self: center; color: var(--muted); font-size: 13px; padding: 0 8px; text-decoration: none; }
 .hud .lines .line.say { color: var(--ink); text-shadow: none; }
 .hud .list { display: flex; flex-direction: column; gap: .35em; font-size: clamp(12px, 1.7vw, 18px); line-height: 1.3; }
 .hud .list .title { color: var(--hud); font-size: 1.1em; margin-bottom: .2em; }
@@ -384,26 +383,28 @@ const done = new Set();  // 완료 체크한 단계 id
 
 function renderVersions() {
   const v = VERSIONS[version];
-  if (DEMO) {
-    $("versions").hidden = true;
-    $("versionHint").textContent = `${v.hint} 저장된 모든 기억에서 찾습니다.`;
-    $("hudLeft").textContent = "DEMO";
-    $("rq2").hidden = true;
-    return;
-  }
+  // 버전 막대는 실험과 데모 모두에 보인다. 실험과 데모는 주소가 달라서, 서로 넘어갈 때는 페이지를 옮긴다.
   const items = [];
   let group = null;
-  for (const [key, v] of Object.entries(VERSIONS)) {
+  for (const [key, item] of Object.entries(VERSIONS)) {
     if (key === "demo") continue;
-    if (v.rq !== group) {
+    if (item.rq !== group) {
       if (group) items.push(el("span", { class: "sep" }));
-      items.push(el("span", { class: "group" }, v.rq));
-      group = v.rq;
+      items.push(el("span", { class: "group" }, item.rq));
+      group = item.rq;
     }
-    items.push(el("button", { class: Number(key) === version ? "on" : "", onclick: () => setVersion(Number(key)) }, `${key} ${v.name}`));
+    const go = DEMO ? () => { location.href = `/?v=${key}`; } : () => setVersion(Number(key));
+    items.push(el("button", { class: !DEMO && Number(key) === version ? "on" : "", onclick: go }, `${key} ${item.name}`));
   }
-  items.push(el("span", { class: "sep" }), el("a", { href: "/demo", class: "demo-link" }, "데모"));
+  items.push(el("span", { class: "sep" }),
+    el("button", { class: DEMO ? "on" : "", onclick: () => { if (!DEMO) location.href = "/demo"; } }, "데모"));
   $("versions").replaceChildren(...items);
+  if (DEMO) {
+    $("versionHint").textContent = `데모 · ${v.hint} 저장된 모든 기억에서 찾습니다.`;
+    $("hudLeft").textContent = "DEMO";
+    $("rq2").hidden = true;  // 실험 기록은 실험 버전에만
+    return;
+  }
   $("versionHint").textContent = `버전 ${version} (${v.rq} · ${v.name}) · ${v.hint} 저장된 모든 기억에서 찾습니다.`;
   $("hudLeft").textContent = `V${version} ${v.name}`;
   $("rq2").hidden = false;
