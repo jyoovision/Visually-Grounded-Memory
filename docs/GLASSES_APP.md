@@ -128,7 +128,7 @@ adb shell input keyevent KEYCODE_DPAD_UP     # 뒤로 쓸기
 adb shell input keyevent KEYCODE_BACK        # 더블탭
 ```
 
-**설정 바꾸기**: 서버 주소만 앱을 켤 때 넘깁니다. 한 번 넘긴 값은 앱을 꺼도 남습니다. 실제 안경은 `glasses/rokid.sh`가 알아서 넘겨 줍니다.
+**설정 바꾸기**: 서버 주소만 앱을 켤 때 넘깁니다. 한 번 넘긴 값은 앱을 꺼도 남습니다. 실제 안경은 `scripts/rokid.sh`가 알아서 넘겨 줍니다.
 ```bash
 adb shell am start -n com.vgm.glasses/.MainActivity --es server http://10.0.2.2:8000
 ```

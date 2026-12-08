@@ -114,7 +114,7 @@ async function refresh() {
     const st = s.study || {};
     chip("cStudy", st.task ? "ok" : "wait", st.task ? `실험 ${st.participant} · 퀴즈 ${st.session} · ${st.condition}` : "실험 세션 없음");
   } catch {
-    chip("cServer", "", "VGM 서버 꺼짐 (glasses/start.sh)");
+    chip("cServer", "", "VGM 서버 꺼짐 (scripts/start.sh)");
   }
   setTimeout(refresh, 3000);
 }

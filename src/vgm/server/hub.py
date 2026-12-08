@@ -1,4 +1,4 @@
-"""허브 페이지(/hub): 안경 연결·라이브·미러 같은 glasses/ 스크립트를 버튼으로 돌리고 상태를 본다.
+"""허브 페이지(/hub): 안경 연결·라이브·미러 같은 scripts/ 스크립트를 버튼으로 돌리고 상태를 본다.
 
 서버는 핫스팟·연구실 망에도 열려 있으므로, 명령 실행은 이 맥에서 연 요청(127.0.0.1, ::1)만 받는다.
 명령은 서버와 따로 살도록 새 세션으로 띄우고, 출력은 ~/.cache/vgm-rokid/hub-<id>.log 에 남긴다.
@@ -19,7 +19,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 
 from vgm.config import Settings
 
-ROOT = Path(__file__).resolve().parents[2]  # 저장소 맨 위 (glasses/ 가 있는 곳)
+ROOT = Path(__file__).resolve().parents[3]  # 저장소 맨 위 (scripts/ 가 있는 곳)
 STATE = Path.home() / ".cache" / "vgm-rokid"
 DEVICE = "127.0.0.1:5556"  # rokid.sh 가 무선 adb를 붙이는 주소 (중계)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -47,12 +47,12 @@ ADB="${{ADB:-{_ADB}}}"; command -v "$ADB" >/dev/null || ADB=adb
 if [ "$("$ADB" -s {DEVICE} get-state 2>/dev/null)" = device ]; then echo "✓ 안경 연결돼 있음"
 else
   echo "… 안경이 안 붙어 있어 먼저 연결합니다 (핫스팟)"
-  glasses/rokid.sh --hot || {{ echo "✗ 안경을 연결하지 못했습니다 → 안경을 깨우고 다시 누르거나 USB를 한 번 꽂으세요"; exit 1; }}
+  scripts/rokid.sh --hot || {{ echo "✗ 안경을 연결하지 못했습니다 → 안경을 깨우고 다시 누르거나 USB를 한 번 꽂으세요"; exit 1; }}
 fi
 up() {{ curl -s -m 1 http://127.0.0.1:8090/state >/dev/null; }}
 if up; then echo "✓ 라이브 서버 켜져 있음 (:8090)"
 else
-  nohup "{sys.executable}" glasses/live_web.py > "{STATE}/live.log" 2>&1 &
+  nohup "{sys.executable}" scripts/live_web.py > "{STATE}/live.log" 2>&1 &
   for _ in $(seq 1 10); do sleep 1; up && break; done
   up && echo "✓ 라이브 서버를 켰습니다 (:8090)" || {{ echo "✗ 라이브 서버가 켜지지 않습니다 · 기록: {STATE}/live.log"; exit 1; }}
 fi
@@ -65,14 +65,14 @@ echo "✓ 라이브 창을 열었습니다 · F 전체 화면, H 조절판"
 
 # 버튼 이름 → (명령, 설명). 명령은 저장소 맨 위에서 돈다
 ACTIONS: dict[str, tuple[list[str], str]] = {
-    "connect_hot": (["glasses/rokid.sh", "--hot"], "핫스팟으로 안경 연결 (앱 서버 주소·미러까지)"),
-    "connect": (["glasses/rokid.sh"], "지금 Wi-Fi 그대로 안경 연결 (앱 서버 주소·미러까지)"),
-    "status": (["glasses/rokid.sh", "status"], "안경 연결 상태 자세히"),
-    "glasses_stop": (["glasses/rokid.sh", "stop"], "미러·중계 끄기"),
+    "connect_hot": (["scripts/rokid.sh", "--hot"], "핫스팟으로 안경 연결 (앱 서버 주소·미러까지)"),
+    "connect": (["scripts/rokid.sh"], "지금 Wi-Fi 그대로 안경 연결 (앱 서버 주소·미러까지)"),
+    "status": (["scripts/rokid.sh", "status"], "안경 연결 상태 자세히"),
+    "glasses_stop": (["scripts/rokid.sh", "stop"], "미러·중계 끄기"),
     "mirror_show": (["bash", "-c", MIRROR_SHOW], "미러 띄우기 (안경 화면 + 키 조작)"),
     "live_show": (["bash", "-c", LIVE_SHOW], "라이브 켜기 (안경 연결 → 라이브 서버 → 창)"),
-    "live_on": ([sys.executable, "glasses/live_web.py"], "안경 시점 라이브 켜기 (:8090)"),
-    "live_off": (["pkill", "-f", "glasses/live_web.py"], "안경 시점 라이브 끄기"),
+    "live_on": ([sys.executable, "scripts/live_web.py"], "안경 시점 라이브 켜기 (:8090)"),
+    "live_off": (["pkill", "-f", "scripts/live_web.py"], "안경 시점 라이브 끄기"),
 }
 LONG_RUNNING = {"live_on"}  # 끝나지 않고 계속 도는 것: 띄우기만 하고 기록은 따로 둔다
 

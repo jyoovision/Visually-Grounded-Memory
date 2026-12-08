@@ -71,11 +71,11 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 ### 데모: 명령 하나
 
 ```bash
-glasses/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결 → 안경 시점 라이브 → 데모 무대 창
-glasses/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로
-glasses/start.sh --no-glasses   # 안경 없이
-glasses/start.sh status         # 무엇이 켜져 있는지
-glasses/start.sh stop           # 모두 끄기
+scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결 → 안경 시점 라이브 → 데모 무대 창
+scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로
+scripts/start.sh --no-glasses   # 안경 없이
+scripts/start.sh status         # 무엇이 켜져 있는지
+scripts/start.sh stop           # 모두 끄기
 ```
 
 단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 무대**(`/stage`)를 Chrome 앱 창으로 엽니다.
@@ -146,16 +146,15 @@ Visually-Grounded-Memory/
 │   ├── verify/results.py     ④ 사람 실험 결과 요약 (RQ1, RQ2)
 │   ├── study/records.py      실험 세션 기록 저장·읽기
 │   ├── providers/            llm.py (OpenAI 호환) · asr.py (Whisper, 받아 적기 API)
-│   ├── server.py             FastAPI 서버: 업로드, 질문(글·음성), 클립 지우기, 실험 기록, 실시간 이벤트
-│   ├── stage.html            데모 무대 (/stage)
-│   ├── dev.html              개발자 화면 (/dev, /dev?embed=1)
-│   ├── cnc.html              모의 CNC 조작반과 사람 실험 (/cnc)
-│   └── app.html              웹 데모 (/)
-├── glasses/
+│   ├── server/               FastAPI 서버: app.py(조립·화면) · clips.py(올리기·기억 만들기) · ask.py(질문) ·
+│   │                         study.py(실험) · events.py(실시간) · hub.py(허브 명령) · videos.py(ffmpeg)
+│   └── web/                  화면: app.html(/) · dev.html(/dev) · cnc.html(/cnc) · stage.html(/stage) · hub.html(/hub)
+├── scripts/
 │   ├── start.sh              데모 한 번에 켜기 (준비물 확인 포함)
 │   ├── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기
-│   ├── live_web.py, .html    안경 시점 라이브 (카메라 + 안경 화면, :8090). live-web.sh로 따로 켜기
-│   └── app/                  안경 앱 (Rokid Glasses, 안드로이드·코틀린)
+│   └── live_web.py, .html    안경 시점 라이브 (카메라 + 안경 화면, :8090). live-web.sh로 따로 켜기
+├── glasses/                  안경 앱 (Rokid Glasses, 안드로이드·코틀린). cd glasses && ./gradlew installDebug
+│   └── app/src/main/java/…   MainActivity(메뉴·화면) · Hud(그리기) · Server(API) · Recorders(녹화·녹음)
 ├── tests/                    pytest. 가짜 ASR·LLM으로 API 키 없이 돈다
 └── data/
     ├── videos/               녹화본 한곳: expert/ study/ demo/          ← 올리지 않음

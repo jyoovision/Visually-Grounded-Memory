@@ -218,7 +218,7 @@ data/memories/<clip_id>/
 
 ## ④ Verify: 사람 실험 (RQ1, RQ2)
 
-모의 CNC 조작반(`/cnc?study=1`, `src/vgm/cnc.html`)에서 6명 × 3문제를 합니다.
+모의 CNC 조작반(`/cnc?study=1`, `src/vgm/web/cnc.html`)에서 6명 × 3문제를 합니다.
 
 - **진행:** 숙련자 영상 3개를 2 → 1 → 3 순서로 한 번씩 본 뒤(다시 보기 없음), 퀴즈 3개를 1 → 2 → 3 순서로 풉니다 ("…하려면 어떻게 해야 하나요? 배운 대로 진행해 보세요.").
 - **조건:** 퀴즈마다 하나. A 영상만(안경 없음) · B 안경, 이미지 동시 · C 안경, 이미지 필요할 때.
@@ -234,12 +234,12 @@ data/memories/<clip_id>/
 
 ## 서버
 
-`server.py`(FastAPI)는 같은 진입 함수들을 HTTP로 엽니다.
+`server/`(FastAPI)는 같은 진입 함수들을 HTTP로 엽니다.
 
 ```mermaid
 sequenceDiagram
     participant B as 브라우저 / 안경
-    participant S as server.py
+    participant S as server
     participant W as 작업 스레드 (1개)
     participant L as LLM
 
@@ -263,12 +263,12 @@ sequenceDiagram
 - **음성 질문:** 녹음을 16kHz WAV로 바꿔 OpenAI 받아 적기 API(`gpt-4o-transcribe`, 약 1초)로 받아 적은 뒤, 글 질문과 똑같이 답합니다. API가 실패하면 로컬 Whisper로 받아 적습니다. 장면 기록은 단어 시각이 필요해서 늘 로컬 Whisper입니다.
 - **이벤트:** 단계마다 결과와 그 시점의 기억(`memory`)을 알리고, LLM 호출은 프롬프트와 응답을 `model` 이벤트로 남깁니다. 모델을 부르지 않은 단계는 `skipped`에 이유가 옵니다. 클립 하나의 기록은 `data/clips/<id>/trace.json`에 남습니다.
 - **화면:**
-  - `/stage`: 데모 무대. Capture(안경 시점 라이브, `glasses/live_web.py`) · Represent(`/dev?embed=1`) · Verify(실험 결과 + 지금 시연) · Transfer(`/cnc`) 네 칸. `glasses/start.sh`가 엽니다
+  - `/stage`: 데모 무대. Capture(안경 시점 라이브, `scripts/live_web.py`) · Represent(`/dev?embed=1`) · Verify(실험 결과 + 지금 시연) · Transfer(`/cnc`) 네 칸. `scripts/start.sh`가 엽니다
   - `/dev`: ① 단계 정리, ② 후보 프레임 중 선택, ③ 사각형을 단계별로 보여 줍니다. 모델 응답과, 빈 기억에서 `memory.json`이 되기까지 기억 JSON의 변화도 함께 보여 줍니다. `?embed=1`은 무대용으로 진행 중인 단계만 따라갑니다
   - `/cnc`: 모의 CNC 조작반 (데모 대본, `?study=1` 사람 실험)
   - `/`: 웹 데모. 안경 앱의 데모 모드와 같은 화면과 조작(탭·쓸기·뒤로), 웹캠 장면 기록
 
-API 목록은 `server.py` 맨 위 설명에 있습니다.
+API 목록은 `server/` 맨 위 설명에 있습니다.
 
 ## 모델 호출 수
 

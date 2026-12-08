@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 실험 3문제의 촬영 대본 (0 상황 첫마디 → ① → ②) 그림 (docs/demo_cnc/scene*.png 와 같은 꼴). 모의 CNC(src/vgm/cnc.html)를 헤드리스 Chrome으로 찍는다.
+# 실험 3문제의 촬영 대본 (0 상황 첫마디 → ① → ②) 그림 (docs/demo_cnc/scene*.png 와 같은 꼴). 모의 CNC(src/vgm/web/cnc.html)를 헤드리스 Chrome으로 찍는다.
 #   docs/study_tasks/make.sh   → docs/study_tasks/<문제>/scene0.png (전체) scene1.png scene2.png (지시마다)
 set -eu
 cd "$(dirname "$0")"
 C="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-sed 's#</body>#<script src="story.js"></script></body>#' ../../src/vgm/cnc.html > "$TMP/cnc.html"; cp story.js "$TMP/"
+sed 's#</body>#<script src="story.js"></script></body>#' ../../src/vgm/web/cnc.html > "$TMP/cnc.html"; cp story.js "$TMP/"
 python3 - "$TMP" <<'PY' | while IFS=$'\t' read -r out query; do
 import json, sys, urllib.parse
 PRE = {'check': '자, 이제 가공 돌릴 거예요. 돌리기 전에 두 가지만 해 둘게요.', 'tool': '다음 공구로 바꿀 거라 두 가지만 준비해 둘게요.', 'dry': '새 프로그램이라 깎기 전에 빈 걸로 한 번 돌려 볼 거예요. 두 가지만 할게요.'}

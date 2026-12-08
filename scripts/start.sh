@@ -2,11 +2,11 @@
 # 데모를 한 번에 켠다: 준비물 확인 → VGM 서버 → 안경 연결 → 안경 시점 라이브 → 데모 무대 창.
 # 단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춘다.
 #
-#   glasses/start.sh                 핫스팟으로 안경 연결 (rokid.sh --hot)
-#   glasses/start.sh --wifi          안경이 지금 붙어 있는 Wi-Fi 그대로 (rokid.sh)
-#   glasses/start.sh --no-glasses    안경 없이 (Capture 칸은 비고 나머지는 된다)
-#   glasses/start.sh status          무엇이 켜져 있는지
-#   glasses/start.sh stop            라이브·미러·안경 연결·서버 끄기
+#   scripts/start.sh                 핫스팟으로 안경 연결 (rokid.sh --hot)
+#   scripts/start.sh --wifi          안경이 지금 붙어 있는 Wi-Fi 그대로 (rokid.sh)
+#   scripts/start.sh --no-glasses    안경 없이 (Capture 칸은 비고 나머지는 된다)
+#   scripts/start.sh status          무엇이 켜져 있는지
+#   scripts/start.sh stop            라이브·미러·안경 연결·서버 끄기
 #
 # 데모 무대: http://127.0.0.1:8000/stage   (Capture · Represent · Verify · Transfer)
 # 실험:      http://127.0.0.1:8000/cnc?study=1     개발자: /dev     웹 데모: /
@@ -33,11 +33,11 @@ case "${1:-}" in
     step "상태" ""
     up "$SERVER/api/health" && ok "VGM 서버 ($SERVER)" || warn "VGM 서버 꺼짐"
     up "$LIVE/state" && ok "안경 시점 라이브 ($LIVE)" || warn "안경 시점 라이브 꺼짐"
-    glasses/rokid.sh status | sed -n '3,$p'
+    scripts/rokid.sh status | sed -n '3,$p'
     exit 0 ;;
   stop)
-    pkill -f "glasses/live_web.py" 2>/dev/null && echo "안경 시점 라이브를 껐습니다."
-    glasses/rokid.sh stop
+    pkill -f "scripts/live_web.py" 2>/dev/null && echo "안경 시점 라이브를 껐습니다."
+    scripts/rokid.sh stop
     lsof -ti tcp:8000 -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null && echo "VGM 서버를 껐습니다."
     exit 0 ;;
   "") ;;
@@ -57,7 +57,7 @@ MEM=$(ls -d data/memories/*/ 2>/dev/null | while read -r d; do [ -f "$d/memory.j
 if [ "$MEM" -gt 0 ]; then ok "기억 ${MEM}개 (data/memories)"
 else warn "기억이 없습니다. 데모 중 영상을 올리면 Represent 칸에서 만들어집니다"; fi
 if [ "$GLASSES" != none ]; then
-  command -v scrcpy >/dev/null || die "scrcpy가 없습니다 (안경 화면·카메라 받기)." "brew install scrcpy" "또는 안경 없이: glasses/start.sh --no-glasses"
+  command -v scrcpy >/dev/null || die "scrcpy가 없습니다 (안경 화면·카메라 받기)." "brew install scrcpy" "또는 안경 없이: scripts/start.sh --no-glasses"
   ok "scrcpy"
 fi
 
@@ -65,7 +65,7 @@ fi
 step 2 "VGM 서버"
 if up "$SERVER/api/health"; then
   ok "이미 켜져 있습니다"
-  up "$SERVER/stage" || warn "켜져 있는 서버가 옛 코드입니다 → glasses/start.sh stop 후 다시 실행하세요"
+  up "$SERVER/stage" || warn "켜져 있는 서버가 옛 코드입니다 → scripts/start.sh stop 후 다시 실행하세요"
 else
   if lsof -ti tcp:8000 -sTCP:LISTEN >/dev/null 2>&1; then
     die "8000번 포트를 다른 프로그램이 쓰고 있습니다." "lsof -i :8000 으로 확인 후 끄세요"
@@ -81,13 +81,13 @@ if [ "$GLASSES" = none ]; then
   step 3 "안경"; warn "안경 없이 진행합니다 (Capture 칸은 비어 있습니다)"
 else
   step 3 "안경 연결"
-  if [ "$GLASSES" = wifi ]; then glasses/rokid.sh; else glasses/rokid.sh --hot; fi \
-    || die "안경을 연결하지 못했습니다 (위의 ✗ 참고)." "고친 뒤 다시 실행하거나, 안경 없이: glasses/start.sh --no-glasses"
+  if [ "$GLASSES" = wifi ]; then scripts/rokid.sh; else scripts/rokid.sh --hot; fi \
+    || die "안경을 연결하지 못했습니다 (위의 ✗ 참고)." "고친 뒤 다시 실행하거나, 안경 없이: scripts/start.sh --no-glasses"
 
   step 4 "안경 시점 라이브 (카메라 + 안경 화면)"
   if up "$LIVE/state"; then ok "이미 켜져 있습니다"
   else
-    nohup python "$ROOT/glasses/live_web.py" > "$STATE/live.log" 2>&1 &
+    nohup python "$ROOT/scripts/live_web.py" > "$STATE/live.log" 2>&1 &
     for _ in $(seq 1 10); do up "$LIVE/state" && break; sleep 1; done
     up "$LIVE/state" || die "라이브 페이지가 켜지지 않습니다." "기록: $STATE/live.log"
     ok "켰습니다 ($LIVE)"
@@ -111,5 +111,5 @@ else
   open "$SERVER/stage"; ok "기본 브라우저로 열었습니다"
 fi
 
-printf '\n\033[32m준비 끝.\033[0m 상태: glasses/start.sh status · 끄기: glasses/start.sh stop\n'
+printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n'
 printf '  허브 %s/hub · 데모 무대 %s/stage · 실험 %s/cnc?study=1 · 개발자 %s/dev · 웹 데모 %s/\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"

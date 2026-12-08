@@ -319,7 +319,7 @@ def test_demo_uses_only_the_latest_clip_and_portrait_is_cropped(video, settings,
     from vgm.capture import register_clip
     from vgm.memory_store import save_memory
     from vgm.schemas import ClipMemory, Scene
-    from vgm.server import _crop_portrait, _is_portrait
+    from vgm.server.videos import crop_portrait as _crop_portrait, is_portrait as _is_portrait
 
     def remember(name):
         named = tmp_path / name

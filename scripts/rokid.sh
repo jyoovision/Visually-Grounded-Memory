@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Rokid 안경을 같은 Wi-Fi(핫스팟 포함)로 맥에 무선 연결한다. 상태를 단계마다 알려 준다.
 #
-#   glasses/rokid.sh            연결 (안경 찾기 → adb → 앱 서버 주소 → 화면 미러)
-#   glasses/rokid.sh status     지금 상태만 보기
-#   glasses/rokid.sh stop       미러·중계 끄기
-#   glasses/rokid.sh --hot      안경을 아이폰 핫스팟에 붙인 뒤 연결 (핫스팟 이름·비밀번호는 ~/.cache/vgm-rokid/hotspot.conf)
-#   glasses/rokid.sh wifi 이름  (USB 연결 필요) 안경을 그 Wi-Fi에 붙이기. 비밀번호는 입력받고 저장하지 않는다
+#   scripts/rokid.sh            연결 (안경 찾기 → adb → 앱 서버 주소 → 화면 미러)
+#   scripts/rokid.sh status     지금 상태만 보기
+#   scripts/rokid.sh stop       미러·중계 끄기
+#   scripts/rokid.sh --hot      안경을 아이폰 핫스팟에 붙인 뒤 연결 (핫스팟 이름·비밀번호는 ~/.cache/vgm-rokid/hotspot.conf)
+#   scripts/rokid.sh wifi 이름  (USB 연결 필요) 안경을 그 Wi-Fi에 붙이기. 비밀번호는 입력받고 저장하지 않는다
 #
 # 왜 중계(relay)가 필요한가: macOS가 adb 프로그램의 "로컬 네트워크" 접근을 막아서
 # adb가 안경에 직접 못 붙는다 ("No route to host"). 파이썬은 허용돼 있어서,
@@ -118,11 +118,11 @@ case "${1:-connect}" in
   status) show_status; exit 0 ;;
   stop)   stop_all; echo "미러·중계를 껐습니다."; exit 0 ;;
   wifi)
-    [ -n "${2:-}" ] || die "Wi-Fi 이름을 주세요." "예: glasses/rokid.sh wifi \"내 아이폰\""
+    [ -n "${2:-}" ] || die "Wi-Fi 이름을 주세요." "예: scripts/rokid.sh wifi \"내 아이폰\""
     S=$(usb_serial); [ -n "$S" ] || die "USB로 안경이 안 보입니다." "케이블을 다시 꽂고, 안경에서 USB 디버깅 허용을 눌러 주세요."
     printf '  "%s" 비밀번호: ' "$2"; read -rs PW; echo
     join_wifi "$S" "$2" "$PW" || { unset PW; die "20초 안에 붙지 않았습니다." "이름/비밀번호 확인, 핫스팟이면 아이폰의 '개인용 핫스팟' 화면을 켜 둔 채로 다시."; }
-    unset PW; ok "안경이 \"$2\"에 붙었습니다. 이제 glasses/rokid.sh 를 실행하세요."; exit 0
+    unset PW; ok "안경이 \"$2\"에 붙었습니다. 이제 scripts/rokid.sh 를 실행하세요."; exit 0
     ;;
   --hot|hot)
     CONF="$STATE/hotspot.conf"
@@ -180,7 +180,7 @@ else
     SSID=$(echo "$W" | sed -n 's/.*connected to "\(.*\)".*/\1/p' | head -1)
     [ -n "$SSID" ] || die "안경이 어떤 Wi-Fi에도 붙어 있지 않습니다." \
       "아이폰 '개인용 핫스팟' 설정 화면을 열어 두면 자동으로 붙는 경우가 많습니다. 10초 뒤 다시 실행하세요." \
-      "처음 쓰는 Wi-Fi면: glasses/rokid.sh wifi \"Wi-Fi 이름\""
+      "처음 쓰는 Wi-Fi면: scripts/rokid.sh wifi \"Wi-Fi 이름\""
     ok "안경 Wi-Fi: $SSID"
     for _ in $(seq 1 10); do   # 막 붙었으면 주소 받는 데 몇 초 걸린다
       G4=$("$ADB" -s "$S" shell ip -4 addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | head -1)
@@ -199,7 +199,7 @@ else
       "$ADB" -s "$S" shell cmd wifi list-networks 2>/dev/null | awk 'NR>1 {$1=""; sub(/^ /,""); print $1}' | sort -u | sed 's/^/      · /'
       hint "둘 중 하나를 맞추세요:"
       hint "  맥을 $SSID 에 붙이고 다시 실행, 또는"
-      hint "  안경을 맥과 같은 Wi-Fi로: glasses/rokid.sh wifi \"Wi-Fi 이름\"  (USB 꽂은 채로)"
+      hint "  안경을 맥과 같은 Wi-Fi로: scripts/rokid.sh wifi \"Wi-Fi 이름\"  (USB 꽂은 채로)"
       echo; exit 1
     fi
   else
@@ -273,4 +273,4 @@ else
   else warn "미러가 꺼졌습니다. 기록: $STATE/scrcpy.log"; fi
 fi
 
-printf '\n\033[32m완료.\033[0m 상태 보기: glasses/rokid.sh status · 끄기: glasses/rokid.sh stop\n\n'
+printf '\n\033[32m완료.\033[0m 상태 보기: scripts/rokid.sh status · 끄기: scripts/rokid.sh stop\n\n'

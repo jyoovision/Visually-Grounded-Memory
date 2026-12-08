@@ -27,7 +27,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * 안경 앱의 중심. 웹 사용자 페이지(src/vgm/app.html)를 안경으로 옮긴 것이다.
+ * 안경 앱의 중심. 웹 사용자 페이지(src/vgm/web/app.html)를 안경으로 옮긴 것이다.
  * 지금 어떤 화면(Screen)인지 기억하고, 버튼이 눌리면 다음 화면으로 바꾼다.
  *
  * 버튼 (Rokid Glasses 터치패드 → 안드로이드 키. 에뮬레이터·scrcpy에서는 키보드)

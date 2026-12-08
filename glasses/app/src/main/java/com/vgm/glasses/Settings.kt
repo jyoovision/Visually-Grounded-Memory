@@ -7,7 +7,7 @@ import android.util.Log
 /**
  * 앱 설정: 서버 주소. 앱을 꺼도 남는다.
  *
- * 명령어로 바꾼다 (보통은 glasses/rokid.sh 가 해 준다):
+ * 명령어로 바꾼다 (보통은 scripts/rokid.sh 가 해 준다):
  *   adb shell am start -n com.vgm.glasses/.MainActivity --es server http://192.168.0.10:8000
  */
 class Settings(context: Context) {
