@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# README 대표 GIF (docs/media/hero.gif): 숙련자의 한 마디 "이거 MDI 돌리고, 여기 오버라이드 낮춘 다음에 저거 눌러"가
+# README 대표 GIF (docs/media/overview.gif): 숙련자의 한 마디 "이거 MDI 돌리고, 여기 오버라이드 낮춘 다음에 저거 눌러"가
 # ① Capture → ② Represent → ③ Transfer 를 지나 안경 안내가 되기까지. 발표 2번 슬라이드와 같은 예시다.
 #
 #   docs/media/hero/make.sh            서버(:8000)가 켜져 있어야 한다 (모의 CNC 캡처)
@@ -20,5 +20,5 @@ node docs/media/hero/make.mjs "$BUILD" "$CLIP" data
 # 프레임 → GIF. 960px, 96색. 그대로인 곳은 다시 그리지 않아 작다 (README에서는 약 880px로 보인다)
 ffmpeg -loglevel error -y -framerate 15 -i "$BUILD/frames/%04d.png" \
   -vf "scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
-  docs/media/hero.gif
-ls -la docs/media/hero.gif
+  docs/media/overview.gif
+ls -la docs/media/overview.gif
