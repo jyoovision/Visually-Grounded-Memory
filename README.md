@@ -3,7 +3,7 @@
 [![KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상](https://img.shields.io/badge/KAIST_XR%C2%B7AI_%ED%95%B4%EC%BB%A4%ED%86%A4_2026-%EC%9A%B0%EC%88%98%EC%83%81-f2b705)](https://meta.kaist.ac.kr/board/post/2389/?lang=ko)
 [![발표 자료 PDF](https://img.shields.io/badge/%EB%B0%9C%ED%91%9C_%EC%9E%90%EB%A3%8C-PDF-e5484d)](docs/presentation.pdf)
 
-숙련자가 장비를 가리키며 한 설명을 단계별 작업 안내로 바꾸고, 초보자가 스마트 안경(Rokid Glasses)에서 보며 따라 할 수 있게 하는 시스템입니다.
+숙련자가 복잡한 인터페이스를 가진 장비를 조작하며 한 설명을, 초보자가 스마트 안경(Rokid Glasses)에서 단계별로 보며 따라 할 수 있는 작업 안내로 바꾸는 시스템입니다.
 
 KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨터소사이어티 회장상)
 
