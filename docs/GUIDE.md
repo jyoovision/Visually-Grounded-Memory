@@ -49,6 +49,7 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 | `OPENAI_BASE_URL` | 아니오 | OpenAI가 아닌 호환 서버를 쓸 때만 |
 | `VGM_ASR_MODEL` | 아니오 | Whisper 크기: `tiny` / `base` / `small`(기본) / `medium`(권장) / `large-v3`. `small`은 "덮개"를 "덥게"로, 문장 끝 "안 돼"를 빠뜨린 적이 있습니다 |
 | `VGM_ASR_LANGUAGE` | 아니오 | 전사 언어 (예: `ko`). 비우면 자동 감지 |
+| `VGM_ASR_DEVICE` | 아니오 | 로컬 Whisper를 돌릴 곳: `auto`(기본) · `cpu` · `cuda`. `auto`는 NVIDIA GPU가 있으면 GPU를 쓰고, CUDA 12 라이브러리가 없어 실패하면 경고 후 CPU로 받아 적습니다 |
 | `VGM_QUESTION_ASR_MODEL` | 아니오 | 음성 질문 받아 적기. 비우면 OpenAI `gpt-4o-transcribe` (약 1초), `local`이면 위의 Whisper. API가 실패하면 자동으로 Whisper |
 | `VGM_CAPTURE_CROP_Y` | 아니오 | 안경 녹화(세로 광각)를 가로 4:3으로 자를 위치. 0 위 ~ 0.5 가운데(기본) ~ 1 아래. 원본은 `data/videos/demo/`에 남음 |
 | `VGM_CAPTURE_ZOOM` | 아니오 | 자를 폭. 1 = 폭 전체(기본), 1.5 = 가운데 2/3만 (물체가 더 크게) |

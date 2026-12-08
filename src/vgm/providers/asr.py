@@ -25,20 +25,42 @@ class Transcriber(Protocol):
     def transcribe(self, audio_path: Path) -> Transcript: ...
 
 
-class FasterWhisperTranscriber:
-    """로컬 faster-whisper. 처음 실행할 때 모델을 내려받는다."""
+def _gpu_libraries_missing(error: Exception) -> bool:
+    """NVIDIA GPU는 있는데 CUDA 라이브러리(cuBLAS, cuDNN)가 없어서 난 오류인가."""
+    text = str(error)
+    return any(name in text for name in ("libcublas", "libcudnn", "cublas", "cudnn", "CUDA"))
 
-    def __init__(self, model: str, language: str | None) -> None:
+
+class FasterWhisperTranscriber:
+    """로컬 faster-whisper. 처음 실행할 때 모델을 내려받는다.
+
+    device: auto(GPU가 있으면 GPU) · cpu · cuda. auto로 GPU를 골랐는데 CUDA 12 라이브러리가 없으면
+    (NVIDIA GPU가 있는 컴퓨터에 conda 환경만 만든 경우) 경고를 남기고 CPU로 다시 받아 적는다.
+    """
+
+    def __init__(self, model: str, language: str | None, device: str = "auto") -> None:
         self.name = f"faster-whisper:{model}:{language or 'auto'}"
         self._model_name = model
         self._language = language
+        self._device = device
         self._model = None  # 처음 받아 적을 때 한 번만 불러 둔다 (부를 때마다 수 초~수십 초 걸린다)
 
     def transcribe(self, audio_path: Path) -> Transcript:
+        try:
+            return self._transcribe(audio_path)
+        except RuntimeError as error:
+            # GPU 라이브러리는 모델을 만들 때가 아니라 처음 계산할 때 불러서, 받아 적기 전체를 감싼다
+            if self._device != "auto" or not _gpu_libraries_missing(error):
+                raise
+            log.warning("GPU로 받아 적지 못해 CPU로 받아 적습니다 (VGM_ASR_DEVICE=cpu 로 고정할 수 있습니다): %s", error)
+            self._device, self._model = "cpu", None
+            return self._transcribe(audio_path)
+
+    def _transcribe(self, audio_path: Path) -> Transcript:
         if self._model is None:
             from faster_whisper import WhisperModel  # 무거운 import는 필요할 때만
 
-            self._model = WhisperModel(self._model_name, device="auto", compute_type="int8")
+            self._model = WhisperModel(self._model_name, device=self._device, compute_type="int8")
         model = self._model
         # vad_filter: 무음 구간에서 Whisper가 없는 말을 지어내는 것을 줄인다.
         # word_timestamps: 지시어를 말한 순간을 알 수 있게 단어마다 시각을 받는다.
@@ -68,7 +90,7 @@ class FasterWhisperTranscriber:
 
 
 def get_transcriber(settings: Settings) -> Transcriber:
-    return FasterWhisperTranscriber(settings.asr_model, settings.asr_language)
+    return FasterWhisperTranscriber(settings.asr_model, settings.asr_language, settings.asr_device)
 
 
 class ApiTranscriber:
