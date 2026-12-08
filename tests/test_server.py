@@ -255,7 +255,7 @@ def test_cnc_study_records_and_results(settings):
         return {"participant": p, "session": n, "task": task, "condition": cond, "completed": done,
                 "duration_s": dur, "errors": errors, "limit_s": 180}
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        assert "CNC" in client.get("/cnc?study=1").text
+        assert "참가자" in client.get("/study").text and "wait" in client.get("/cnc").text
         for r in (record("P1", 1, "check", "A", False, 180, 4), record("P1", 1, "check", "A", True, 90, 2),
                   record("P1", 2, "tool", "B", True, 40, 0), record("P2", 1, "tool", "C", True, 60, 1),
                   record("TEST", 1, "check", "B", True, 5, 0)):
@@ -267,7 +267,7 @@ def test_cnc_study_records_and_results(settings):
         assert (res["participants"], res["sessions"]) == (["P1", "P2"], 3)
         assert res["conditions"]["A"] == {"label": "영상만", "n": 1, "completed": 1.0, "time": 90, "errors": 2}
         assert res["rq1"]["glasses"]["n"] == 2 and res["rq1"]["glasses"]["time"] == 50
-        assert client.get("/stage").status_code == 200
+        assert client.get("/stage").status_code == 404  # 예전 무대는 없다 (결과는 /study)
 
 
 def test_study_session_picks_the_task_memory(video, settings, tmp_path):

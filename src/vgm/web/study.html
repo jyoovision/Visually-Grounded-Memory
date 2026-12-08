@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VGM 사람 실험</title>
+<!-- 사람 실험 (/study): 실험자가 참가자를 고르고, 참가자는 학습 장면을 본 뒤 모의 CNC 퀴즈 3개를 푼다.
+     /study              참가자 표 + 결과 (Verify)
+     /study?p=P3&n=0     P3가 학습 장면(숙련자 영상 3개)을 본다 (VIDEO_ORDER 순서, 한 번씩, 되감기 없음)
+     /study?p=P3&n=2     P3의 퀴즈 2. 문제·조건은 ASSIGN. "시작"을 누르면 화면 위에 질문이 나오고 3분이 간다.
+   모의 CNC(/cnc?scenario=<문제>&wait=1)는 화면 가득 iframe으로 띄우고, 조작·단계는 그 창의 window.cnc 에서 읽는다.
+   오류: 지금 눌러야 할 정답 버튼이 아닌 조작을 할 때마다 1회 (정답 버튼을 순서 틀리게 누른 것 포함).
+         조작 = 조작반 버튼, 조그, 핸들, 손잡이(오버라이드 등), 비상정지. 화면 키(MDI·소프트키)는 세지 않는다.
+         핸들·손잡이처럼 이어서 돌리는 것은 1.2초 안의 같은 조작을 한 번으로 센다.
+   끝(두 단계 완료, 다 했어요, 모르겠어요, 3분)나면 기록을 /api/study/cnc-records 로 보낸다 (data/study/records/<참가자>/).
+   퀴즈를 여는 동안 서버에 세션을 알려(/api/study/active), 안경의 "실험"이 조건 B·C와 그 문제의 기억을 따라온다. -->
+<style>
+:root { --bg: #0b0f11; --panel: #1b2226; --line: #2c383d; --ink: #eef; --muted: #9ab; --hud: #7ff0b0;
+  --a: #8a97a3; --b: #44ff96; --c: #4fb8ff; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, "Apple SD Gothic Neo", sans-serif; }
+#cnc { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+#study { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow: auto; padding: 24px; background: rgba(10,14,16,.86); }
+body.table #study { background: var(--bg); place-items: start center; }
+.card { background: var(--panel); border: 1px solid #3a4a50; border-radius: 14px; padding: 28px 34px; min-width: 440px; max-width: min(1040px, 94vw); }
+.card + .card { margin-top: 16px; }
+h1 { margin: 0 0 10px; font-size: 22px; } h2 { margin: 0 0 8px; font-size: 16px; }
+.dim { color: var(--muted); } b { color: var(--hud); }
+button { font: inherit; padding: 10px 18px; margin: 6px 6px 0 0; border-radius: 10px; border: 1px solid #5a7; background: #24402f; color: var(--ink); cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+table { border-collapse: collapse; margin: 8px 0 4px; width: 100%; } td { padding: 3px 8px; border-bottom: 1px solid var(--line); }
+.small { font-size: 12px; line-height: 1.2; }
+.vid { position: relative; margin: 10px 0; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; }
+.vid video { width: 100%; height: 100%; display: block; } .vid video.done { opacity: .35; }
+.vid #play { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; font-size: 18px; padding: 12px 20px; }
+#timer { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 19; width: min(980px, 94vw); display: grid; grid-template-columns: 1fr auto; gap: 4px 18px; align-items: center;
+  background: rgba(8,12,14,.9); border: 1px solid #4a6a5a; color: #fff; font: 16px/1.45 -apple-system, "Apple SD Gothic Neo", sans-serif; padding: 12px 18px; border-radius: 14px; box-shadow: 0 8px 30px #0008; }
+#timer .q { font-size: 21px; font-weight: 700; } #timer .q small { font-size: 14px; color: var(--hud); margin-right: 8px; font-weight: 600; }
+#timer .how { color: #c8d4d8; font-size: 14.5px; }
+#timer .side { grid-row: 1/3; grid-column: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#timer .side b { font: 700 24px/1 ui-monospace, Menlo, monospace; color: #fff; } #timer.low .side b { color: #ff8a7a; }
+#timer .side div { display: flex; gap: 6px; }
+#timer button { font: 600 14px -apple-system, "Apple SD Gothic Neo", sans-serif; padding: 7px 14px; margin: 0; border-radius: 99px; border: 1px solid #fff6; background: #fff2; color: #fff; }
+/* 결과 (Verify) */
+.metrics { display: grid; gap: 12px; margin-top: 6px; }
+.metric .name { font-size: 14px; margin-bottom: 4px; display: flex; justify-content: space-between; } .metric .name small { color: var(--muted); }
+.bars { display: grid; gap: 4px; }
+.bar { display: grid; grid-template-columns: 130px minmax(0, 1fr) 60px; align-items: center; gap: 8px; font-size: 13px; }
+.bar .who { color: var(--muted); white-space: nowrap; }
+.bar .track { height: 12px; background: #151c21; border-radius: 3px; overflow: hidden; }
+.bar .fill { display: block; height: 100%; border-radius: 3px; transition: width .6s; }
+.bar .val { text-align: right; font-variant-numeric: tabular-nums; }
+.takeaway { margin-top: 12px; display: grid; gap: 6px; }
+.takeaway div { font-size: 14px; padding: 7px 10px; border-radius: 8px; background: #121a1f; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<iframe id="cnc" title="모의 CNC" hidden></iframe>
+<div id="study"></div>
+<div id="timer" hidden></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+
+/* 사람 실험 배정 (6명 × 퀴즈 3개). 문제 1 시작 전 점검(check) · 2 공구 교체 준비(tool) · 3 시험 운전 준비(dry).
+   A 영상만(안경 없음) · B 안경, 이미지 동시 · C 안경, 이미지 필요할 때 (안경 앱 메뉴 "실험", 조건은 서버가 정한다).
+   진행: ① 숙련자 영상 3개를 2 → 1 → 3 순서로 한 번씩 본다 (다시 보기 없음)
+         ② 퀴즈 3개를 1 → 2 → 3 순서로: "…하려면 어떻게 해야 하나요?" 제한 시간 3분.
+   조건 순서는 A·B·C의 여섯 가지 순열을 한 명씩: 모든 (문제, 조건) 짝이 두 번씩 나온다.
+   문제의 정답 단계(버튼)는 모의 CNC(cnc.html SCENARIOS)에 있다. */
+const TASKS = {
+  check: { title: "시작 전 점검", ask: "시작 전 점검을 하려면 어떻게 해야 하나요?" },
+  tool: { title: "공구 교체 준비", ask: "공구 교체 준비를 하려면 어떻게 해야 하나요?" },
+  dry: { title: "시험 운전 준비", ask: "시험 운전 준비를 하려면 어떻게 해야 하나요?" },
+};
+const CONDITIONS = {
+  A: { label: "A · 영상만 (안경 없음)", glasses: null },
+  B: { label: "B · 안경, 이미지 동시", glasses: "실험" },
+  C: { label: "C · 안경, 이미지 필요할 때", glasses: "실험" },
+};
+const QUIZ_ORDER = ["check", "tool", "dry"];   // 퀴즈 1 → 2 → 3
+const VIDEO_ORDER = ["tool", "check", "dry"];  // 영상 2 → 1 → 3 (모든 참가자가 같은 순서)
+const quiz = (conds) => QUIZ_ORDER.map((t, i) => [t, conds[i]]);
+const ASSIGN = {
+  P1: quiz("ABC"), P2: quiz("BCA"), P3: quiz("CAB"),
+  P4: quiz("ACB"), P5: quiz("BAC"), P6: quiz("CBA"),
+  TEST: quiz("BCA"),  // 시험용: 기록은 저장되지만 결과(Verify)에는 넣지 않는다
+};
+const TIME_LIMIT = 180;  // 제한 시간 (초)
+const P = Q.get("p"), N = +(Q.get("n") || 0);
+const SLOT = ASSIGN[P] && ASSIGN[P][N - 1];
+const WATCH = ASSIGN[P] && N === 0;
+const title = (t) => TASKS[t].title;
+const go = (p, n) => { location.search = p ? `?p=${p}&n=${n}` : ""; };
+const box = $("study");
+const closeSession = () => fetch("/api/study/active", { method: "DELETE" }).catch(() => {});  // 안경은 "실험 준비 중"
+
+if (!SLOT && !WATCH) table();
+else if (WATCH) watch();
+else quizPage(...SLOT);
+
+// ---------------- 실험자 화면: 참가자 표 + 결과 ----------------
+function table() {
+  document.body.classList.add("table");
+  box.innerHTML = `<div><div class="card"><h1>CNC 실험 · 참가자와 세션 고르기</h1>
+    <table>${Object.entries(ASSIGN).map(([p, row]) => `<tr${p === "TEST" ? ' style="opacity:.75"' : ""}><td><b>${p}</b>${p === "TEST" ? '<div class="dim small">시험용<br>결과에 안 셈</div>' : ""}</td>
+      <td><button data-p="${p}" data-n="0">영상 3개<div class="dim small">${VIDEO_ORDER.map(title).join(" → ")}</div></button></td>${row.map(([t, c], i) =>
+      `<td><button data-p="${p}" data-n="${i + 1}">퀴즈 ${i + 1}. ${title(t)} · ${c}</button></td>`).join("")}</tr>`).join("")}</table>
+    <div class="dim">먼저 숙련자 영상 3개를 한 번씩 보고(2 → 1 → 3), 퀴즈 3개를 풉니다(1 → 2 → 3). A 영상만 · B 안경, 이미지 동시 · C 안경, 이미지 필요할 때. 퀴즈마다 제한 3분.</div></div>
+    <div class="card" id="results"><h2>결과 <span class="dim" id="sessions"></span></h2><div class="metrics" id="metrics"></div><div class="takeaway" id="takeaway"></div></div></div>`;
+  box.addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) go(b.dataset.p, b.dataset.n); });
+  closeSession();
+  loadResults(); setInterval(loadResults, 5000);
+}
+
+// 결과 (Verify): 조건별 평균. TEST 기록은 서버가 뺀다 (verify/results.py)
+const COLORS = { A: "var(--a)", B: "var(--b)", C: "var(--c)" };
+const LABELS = { A: "A 영상만", B: "B 이미지 동시", C: "C 필요할 때" };
+async function loadResults() {
+  let r;
+  try { r = await (await fetch("/api/study/results", { cache: "no-store" })).json(); } catch { return; }
+  const metric = (name, hint, key, fmt, max) => `<div class="metric"><div class="name">${name}<small>${hint}</small></div><div class="bars">${["A", "B", "C"].map((c) => {
+    const v = r.conditions[c][key], w = v == null ? 0 : Math.max(2, Math.min(100, (v / max) * 100));
+    return `<div class="bar"><span class="who">${LABELS[c]} <small>n=${r.conditions[c].n}</small></span>
+      <span class="track"><span class="fill" style="width:${w}%;background:${COLORS[c]}"></span></span><span class="val">${v == null ? "–" : fmt(v)}</span></div>`;
+  }).join("")}</div></div>`;
+  $("sessions").textContent = `· 세션 ${r.sessions}/18 · 참가자 ${r.participants.length}명`;
+  const t = Math.max(60, ...["A", "B", "C"].map((c) => r.conditions[c].time || 0));
+  const e = Math.max(2, ...["A", "B", "C"].map((c) => r.conditions[c].errors || 0));
+  $("metrics").innerHTML = r.sessions
+    ? metric("완료율", "제한 3분 안에 두 단계", "completed", (v) => `${Math.round(v * 100)}%`, 1)
+      + metric("걸린 시간", "끝내지 못하면 180초", "time", (v) => `${v}초`, t)
+      + metric("오류", "순서에 없는 조작 수", "errors", (v) => `${v}회`, e)
+    : `<div class="dim">아직 실험 기록이 없습니다. 퀴즈가 끝날 때마다 여기에 쌓입니다.</div>`;
+  const v = r.rq1.video, g = r.rq1.glasses, b = r.rq2.together, c = r.rq2.on_demand, lines = [];
+  if (v.n && g.n) {
+    const dt = Math.round((1 - g.time / v.time) * 100);
+    lines.push(`<div><b>RQ1 전이</b> · 안경 안내를 받으면 시간 ${dt >= 0 ? `<b>${dt}%</b> 짧게` : `${-dt}% 길게`}, 오류 ${v.errors} → <b>${g.errors}</b>회, 완료율 ${Math.round(v.completed * 100)}% → <b>${Math.round(g.completed * 100)}%</b></div>`);
+  }
+  if (b.n && c.n) lines.push(`<div><b>RQ2 제시 시점</b> · 이미지 동시 ${b.time}초 · 오류 ${b.errors} / 필요할 때 ${c.time}초 · 오류 ${c.errors}</div>`);
+  $("takeaway").innerHTML = lines.join("");
+}
+
+// ---------------- 학습 장면: 숙련자 영상 3개를 설명 없이 이어서 한 번 (멈춤·되감기 없음) ----------------
+function watch() {
+  closeSession();  // 영상 보는 동안 안경은 "실험 준비 중"
+  const order = VIDEO_ORDER, seen = [];
+  box.innerHTML = `<div class="card"><h1>학습 장면</h1>
+    <div class="vid"><video id="vid" preload="auto" playsinline src="/api/study/video/${order[0]}"></video>
+      <button id="play">▶ 재생</button></div>
+    <div id="after"><a href="#" id="skip" class="dim">건너뛰기 (실험자)</a></div></div>`;
+  const vid = $("vid"), play = $("play");
+  let at = 0, startedAt = 0;
+  const end = () => {
+    try { sessionStorage.setItem(`vgm-videos-${P}`, JSON.stringify(seen)); } catch {}
+    vid.pause(); vid.classList.add("done");
+    $("after").innerHTML = `<button id="quiz">퀴즈 1 시작</button>`;
+    $("quiz").onclick = () => go(P, 1);
+  };
+  const next = (how) => {
+    seen[at] = { task: order[at], ...how };
+    at += 1;
+    if (at >= order.length) return end();
+    vid.src = `/api/study/video/${order[at]}`; vid.play(); startedAt = Date.now();
+  };
+  vid.onerror = () => { play.hidden = false; play.textContent = "영상을 불러오지 못했습니다 (data/videos/study/)"; play.disabled = true; };
+  play.onclick = () => { play.hidden = true; vid.play(); startedAt = Date.now(); };
+  vid.onended = () => next({ watched: true, seconds: Math.round(vid.duration * 10) / 10 });
+  vid.addEventListener("seeking", () => { if (!vid.ended && startedAt && Math.abs(vid.currentTime - (Date.now() - startedAt) / 1000) > 1) vid.currentTime = (Date.now() - startedAt) / 1000; });
+  $("skip").onclick = (e) => { e.preventDefault(); while (at < order.length) next({ watched: false }); };
+}
+
+// ---------------- 퀴즈: 모의 CNC를 화면 가득 띄우고, 시작하면 질문과 3분 ----------------
+function quizPage(task, cond) {
+  const C = CONDITIONS[cond], ask = TASKS[task].ask;
+  let videos = null;
+  try { videos = JSON.parse(sessionStorage.getItem(`vgm-videos-${P}`) || "null"); } catch {}
+  const run = { started: null, ended: false, actions: [], errors: 0, logFrom: 0, clip: null };
+  const frame = $("cnc");
+  frame.hidden = false;
+  frame.src = `/cnc?scenario=${task}&wait=1&cursor=${Q.get("cursor") || "small"}`;
+  let cnc = null;  // 모의 CNC 창의 window.cnc: state, log, scenario(단계), begin(), mark()
+  box.innerHTML = `<div class="card"><h1>${P} · 퀴즈 ${N}/3</h1>
+    <div>조건: <b>${C.label}</b></div>
+    <p class="dim">${C.glasses ? `안경 앱 첫 화면에서 <b>실험</b>을 고르세요. 조건 ${cond}는 서버가 자동으로 맞춥니다.` : "안경을 벗고 진행합니다."}
+    <br>시작을 누르면 화면 위에 문제가 나오고 3분이 갑니다. (문제는 시작 전에는 보여 주지 않습니다)${videos ? "" : ` <span style="color:#ffb86b">(이 브라우저에서 영상 3개를 본 기록이 없습니다)</span>`}</p>
+    <p class="dim" id="mem">${C.glasses ? "안경 기억 맞추는 중…" : ""}</p>
+    <button id="go" disabled>시작</button></div>`;
+  frame.onload = () => {
+    cnc = frame.contentWindow.cnc;
+    frame.contentWindow.addEventListener("cnc", (e) => count(e.detail));
+    $("go").disabled = false;
+  };
+  // 서버에 이 세션을 알린다. 서버는 이 문제의 기억(study_<문제>-…)을 골라, 안경 질문을 그 기억으로 답한다
+  // 이 페이지가 열려 있는 동안 3초마다 다시 알린다: 서버를 다시 켜도 안경이 곧 이 세션을 따라온다
+  const announce = () => fetch("/api/study/active", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ participant: P, session: N, task, condition: cond }) })
+    .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.detail || r.status); return j; })
+    .then((j) => { run.clip = j.clip_id; if (C.glasses && $("mem")) $("mem").innerHTML = `안경 기억: <b>${j.clip_id}</b> ✓`; })
+    .catch((err) => { if ($("mem")) $("mem").innerHTML = `<b style="color:#ff8a7a">안경 기억을 맞추지 못했습니다: ${err.message}</b>`; });
+  announce(); setInterval(announce, 3000);
+
+  const steps = () => cnc.scenario.steps;
+  const expected = () => { const st = steps().find((x) => x.doneAt === null); return st && st.key; };
+  const CONT = ["handle", "feedOv", "spOv", "manSpd", "hAxis", "hMul"];
+  const OPS = ["op", "jog", "estop", ...CONT];
+  function count(d) {
+    if (!run.started || run.ended || !OPS.includes(d.type)) return;
+    const t = Math.round((d.t - run.started) / 100) / 10, last = run.actions[run.actions.length - 1];
+    if (CONT.includes(d.type) && last && last.type === d.type && t - last.until <= 1.2) { last.until = t; last.v = d.v; return; }
+    const want = expected(), ok = d.type === "op" && d.v === want;
+    run.actions.push({ t, until: t, type: d.type, v: d.v, expected: want, ok });
+    if (!ok) run.errors += 1;
+  }
+  const timer = $("timer");
+  let tick = null;
+  function finish(why) {
+    if (run.ended) return;
+    run.ended = true; clearInterval(tick);
+    const dur = Math.round((Date.now() - run.started) / 100) / 10;
+    const sc = cnc.scenario, done = sc.steps.every((x) => x.doneAt !== null);
+    const record = {
+      participant: P, session: N, task, task_title: title(task), condition: cond, condition_label: C.label,
+      prompt: ask, video_order: VIDEO_ORDER, videos,
+      glasses_version: C.glasses, clip_id: run.clip, limit_s: TIME_LIMIT, started_at: new Date(run.started).toISOString(), duration_s: dur,
+      completed: done, timed_out: why === "timeout", ended_by: why,
+      steps: sc.steps.map((x) => ({ ...x })), order: sc.order,
+      errors: run.errors, first_action_s: run.actions.length ? run.actions[0].t : null,
+      actions: run.actions, alarms: sc.alarms, log: cnc.log.slice(run.logFrom),
+    };
+    box.hidden = false;
+    box.innerHTML = `<div class="card"><h1>${done ? "끝났습니다" : why === "timeout" ? "시간이 다 됐습니다" : why === "skipped" ? "이 문제는 넘어갑니다" : "끝났습니다"}</h1><p>실험자를 불러 주세요.</p>
+      <p class="dim">${P} · 퀴즈 ${N} · ${title(task)} · ${cond} · ${dur}초 · 오류 ${run.errors} · <span id="saved">저장 중…</span></p>
+      ${N < 3 ? `<button id="next">다음 퀴즈 (${N + 1}/3)</button>` : ""}<button id="menu">참가자 표</button></div>`;
+    if ($("next")) $("next").onclick = () => go(P, N + 1);
+    $("menu").onclick = () => go(null);
+    fetch("/api/study/cnc-records", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record) })
+      .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+      .then((r) => { $("saved").textContent = `저장됨 (${r.file})`; })
+      .catch((err) => { $("saved").textContent = `저장 실패 (${err}) · 기록은 콘솔의 record`; window.record = record; });
+  }
+  $("go").onclick = () => {
+    box.hidden = true; timer.hidden = false;
+    // 문제는 시작한 뒤에야 보인다 (미리 보고 안경에 묻지 않게). "모르겠어요"는 10초 뒤부터 누를 수 있다
+    timer.innerHTML = `<div class="q"><small>퀴즈 ${N}/3</small>${ask}</div>
+      <div class="how">영상에서 배운 대로 조작반 버튼을 직접 눌러 보세요.${C.glasses ? " 기억나지 않으면 <b>오른쪽 안경다리를 탭하여</b> 안경에 물어보세요." : ""}
+        다 했으면 <b>다 했어요</b>, 도저히 모르겠으면 <b>모르겠어요</b>를 누르세요.</div>
+      <div class="side"><b>3:00</b><div><button id="quit">다 했어요</button><button id="skipq" disabled>모르겠어요 (10)</button></div></div>`;
+    $("quit").onclick = () => finish("declared");
+    $("skipq").onclick = () => finish("skipped");
+    run.started = Date.now(); run.logFrom = cnc.log.length;
+    cnc.begin();  // 모의 CNC가 이제부터 단계를 센다
+    cnc.mark("study-start", { participant: P, session: N, task, condition: cond });
+    frame.focus();
+    tick = setInterval(() => {
+      const left = Math.max(0, TIME_LIMIT - (Date.now() - run.started) / 1000);
+      timer.querySelector(".side b").textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
+      const wait = Math.ceil(10 - (Date.now() - run.started) / 1000), skipq = $("skipq");
+      skipq.disabled = wait > 0; skipq.textContent = wait > 0 ? `모르겠어요 (${wait})` : "모르겠어요";
+      timer.classList.toggle("low", left < 30);
+      if (steps().every((x) => x.doneAt !== null)) { clearInterval(tick); setTimeout(() => finish("done"), 600); }
+      else if (left <= 0) finish("timeout");
+    }, 200);
+  };
+}
+</script>
+</body>
+</html>

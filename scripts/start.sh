@@ -9,7 +9,7 @@
 #   scripts/start.sh stop            미러·안경 연결·서버 끄기
 #
 # 데모 화면: http://127.0.0.1:8000/   (안경 · 기억 만들기 과정 · 모의 CNC. 안경을 연결하면 안경 칸이 실물 안경)
-# 허브: /hub     실험: /cnc?study=1     개발자: /dev     안경 시뮬레이터: /glasses
+# 허브: /hub     실험: /study     개발자: /dev     안경 시뮬레이터: /glasses
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$(pwd)
@@ -94,4 +94,4 @@ else
 fi
 
 printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n'
-printf '  데모 %s/ · 허브 %s/hub · 실험 %s/cnc?study=1 · 개발자 %s/dev · 안경 시뮬레이터 %s/glasses\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"
+printf '  데모 %s/ · 허브 %s/hub · 실험 %s/study · 개발자 %s/dev · 안경 시뮬레이터 %s/glasses\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"

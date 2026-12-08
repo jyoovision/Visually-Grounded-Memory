@@ -40,7 +40,7 @@ def add_study_routes(app: FastAPI, ctx: Context) -> None:
 
     @app.post("/api/study/cnc-records")
     def cnc_record(record: dict[str, Any] = Body(...)) -> dict[str, str]:
-        """모의 CNC 실험(/cnc?study=1)의 세션 기록 하나를 저장한다: data/study/records/<참가자>/cnc-<문제>-<시각>.json"""
+        """모의 CNC 실험(/study)의 세션 기록 하나를 저장한다: data/study/records/<참가자>/cnc-<문제>-<시각>.json"""
         try:
             path = save_record(record, settings)
         except ValueError as error:
@@ -92,5 +92,5 @@ def add_study_routes(app: FastAPI, ctx: Context) -> None:
 
     @app.get("/api/study/results")
     def results() -> dict[str, Any]:
-        """실험 결과 요약 (verify/results.py). 데모 무대의 Verify 칸이 읽는다."""
+        """실험 결과 요약 (verify/results.py). 실험 화면(/study)의 결과 칸이 읽는다."""
         return study_results(settings)

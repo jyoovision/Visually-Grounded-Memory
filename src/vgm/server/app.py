@@ -3,10 +3,11 @@
 화면
 - GET /        데모 화면: 안경(시뮬레이터 또는 실물) · 기억 만들기 과정 · 모의 CNC 를 한 장에 (web/demo.html)
 - GET /glasses 안경 시뮬레이터: 안경 앱과 같은 메뉴·화면·조작, 웹캠으로 장면 기록 (web/glasses.html)
-- GET /dev     개발자 화면: 기억이 단계별로 채워지는 과정과 모델 응답, 클립 지우기 (web/dev.html)
-- GET /cnc     모의 CNC 조작반 (web/cnc.html). ?study=1 사람 실험, ?scenario=finish 데모 대본
-- GET /stage   데모 무대: Capture · Represent · Verify · Transfer 네 칸을 한 화면에 (web/stage.html)
+- GET /study   사람 실험: 참가자 표와 결과 → 학습 장면 → 퀴즈 3개 (web/study.html)
+- GET /cnc     모의 CNC 조작반 (web/cnc.html). ?scenario=finish 데모 대본, check|tool|dry 실험 문제
+개발용
 - GET /hub     허브: 안경 연결 버튼과 모든 화면 링크 (web/hub.html, 명령은 이 맥에서만)
+- GET /dev     개발자 화면: 기억이 단계별로 채워지는 과정과 모델 응답, 클립 지우기 (web/dev.html)
 
 API (파일별)
 - clips.py   영상 올리기 → 기억 만들기, 클립 목록·지우기, 근거 이미지
@@ -40,8 +41,8 @@ from vgm.server.hub import add_hub_routes
 from vgm.server.study import add_study_routes
 
 WEB = Path(__file__).resolve().parents[1] / "web"
-PAGES = {"/": "demo.html", "/glasses": "glasses.html", "/dev": "dev.html", "/cnc": "cnc.html",
-         "/stage": "stage.html", "/hub": "hub.html"}
+PAGES = {"/": "demo.html", "/glasses": "glasses.html", "/study": "study.html", "/cnc": "cnc.html",
+         "/dev": "dev.html", "/hub": "hub.html"}
 
 
 def create_app(

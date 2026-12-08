@@ -292,7 +292,7 @@ function tutorialPass(s) {  // 잘했어요를 잠깐 보여 준 뒤 다음 단�
 }
 
 // ================= 실험: 조건(B/C)은 서버가 정한다 =================
-// 실험자가 실험 화면(/cnc?study=1)에서 세션을 열면 서버(/api/study/active)가 조건을 알려 준다. 2초마다 확인한다
+// 실험자가 실험 화면(/study)에서 세션을 열면 서버(/api/study/active)가 조건을 알려 준다. 2초마다 확인한다
 function enterStudy() {
   inStudy = true; session = null;
   show({ t: "studyWait", lines: ["실험 세션을 확인하는 중", ""] });

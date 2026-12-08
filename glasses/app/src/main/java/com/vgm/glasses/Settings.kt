@@ -30,7 +30,7 @@ class Settings(context: Context) {
      *   실험 B: 안내 카드(글 + 박스 이미지)를 처음부터 함께 (이미지 동시)
      *   실험 C: 안내 카드의 글만 먼저, 이미지는 "이미지 보기"를 누를 때 (이미지 필요할 때)
      * 실험 조건 A(영상만)는 안경을 쓰지 않는다. 메뉴는 "실험" 하나이고, B·C는 서버(/api/study/active)가 정한다.
- * 실험자가 모의 CNC 실험 화면(/cnc?study=1)에서 세션을 열면 서버가 그 조건을 알려 준다.
+ * 실험자가 실험 화면(/study)에서 세션을 열면 서버가 그 조건을 알려 준다.
      */
     data class Mode(val label: String, val presentation: String, val progressive: Boolean)
 
