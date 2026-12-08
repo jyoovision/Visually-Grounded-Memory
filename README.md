@@ -18,16 +18,29 @@ KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨
 
 ## 동작 방식
 
-| 단계 | 입력 → 출력 | 코드 |
-| --- | --- | --- |
-| Capture | 안경(또는 웹캠) 녹화 → 클립 | `src/vgm/capture/` |
-| Represent | 클립 → 단계별 기억 `memory.json` (단계, 가리킨 말, 대상, 근거 프레임, 상자) | `src/vgm/represent/` |
-| Transfer | 음성·글 질문 → 안경 HUD 응답 (단계 목록, 안내 문장, 근거 이미지) | `src/vgm/transfer/` |
-| Verify | 사람 실험 기록 → 조건별 완료율·시간·오류 | `src/vgm/verify/` |
+### 1. Capture
 
-Represent는 faster-whisper로 단어마다 시각을 붙여 받아 적고, LLM으로 단계를 정리한 뒤, 가리킨 말을 한 시각의 프레임에서 대상과 위치를 찾습니다. Transfer는 질문에 맞는 기억과 단계를 LLM이 고르고, 저장된 카드와 근거 이미지를 보여 줍니다.
+숙련자가 안경(또는 웹캠)으로 설명을 녹화합니다. 말은 단어마다 시각과 함께 받아 적습니다 (faster-whisper).
 
-![MDI 시연 영상이 기억이 되는 과정 (개발자 화면)](docs/media/represent.gif)
+![숙련자가 "이거"라고 말하며 MDI 버튼을 가리키는 장면](docs/media/stages/1-capture.jpg)
+
+### 2. Represent
+
+단계를 나누고, "이거"·"저거"를 말한 시각의 프레임에서 대상을 찾아 상자를 그린 뒤 `memory.json`에 저장합니다 (LLM).
+
+![지시어마다 대상과 상자가 정해지고 memory.json이 쌓이는 과정](docs/media/stages/2-represent.gif)
+
+### 3. Transfer
+
+초보자가 안경에 물으면 맞는 기억을 찾아 단계별 안내와 근거 이미지를 보여 줍니다.
+
+![데모 화면: 안경 시뮬레이터의 안내를 보며 모의 CNC를 조작한다](docs/media/stages/3-transfer.gif)
+
+### 4. Verify
+
+모의 CNC에서 조건 A(영상만) · B(안내와 이미지 함께) · C(이미지는 요청할 때)로 완료율·시간·오류를 기록하는 실험 화면입니다.
+
+![실험 화면: 참가자와 퀴즈 고르기](docs/media/stages/4-verify.png)
 
 ## 기능
 

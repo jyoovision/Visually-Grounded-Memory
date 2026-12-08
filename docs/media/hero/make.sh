@@ -21,4 +21,8 @@ node docs/media/hero/make.mjs "$BUILD" "$CLIP" data
 ffmpeg -loglevel error -y -framerate 15 -i "$BUILD/frames/%04d.png" \
   -vf "scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
   docs/media/overview.gif
-ls -la docs/media/overview.gif
+# README "동작 방식" 2. Represent: 같은 프레임에서 Represent 장면만 (7.9~13.5초). 위 띠를 잘라 내고 16:9로, 960×540
+ffmpeg -loglevel error -y -framerate 15 -start_number 118 -i "$BUILD/frames/%04d.png" -frames:v 85 \
+  -vf "crop=1200:536:0:64,pad=1200:675:0:69:color=0x07090b,scale=960:540:flags=lanczos,tpad=stop_mode=clone:stop_duration=1.5,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+  docs/media/stages/2-represent.gif
+ls -la docs/media/overview.gif docs/media/stages/2-represent.gif
