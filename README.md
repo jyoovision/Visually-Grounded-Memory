@@ -43,7 +43,7 @@ KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨
 
 ### 4. Verify
 
-모의 CNC에서 조건 A(영상만) · B(안내 + 이미지 동시) · C(이미지 on-demand)로 완료율 · 소요 시간 · 오류 수를 측정하는 user study 화면입니다.
+안경 안내가 숙련자 영상을 다시 보는 것보다 과제 수행에 도움이 되는지(A 영상만 vs B·C 안경 안내), grounding 이미지를 언제 보여 줄지(B 동시 vs C on-demand)를 모의 CNC 과제의 완료율 · 소요 시간 · 오류 수로 측정합니다 (user study).
 
 ![User study 화면: 참가자와 과제 선택](docs/media/stages/4-experiment.png)
 
