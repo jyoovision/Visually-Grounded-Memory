@@ -110,7 +110,7 @@ html, body { margin: 0; width: 1200px; height: 600px; overflow: hidden; backgrou
 <section class="scene" id="s1">
   <video id="video" src="mdi.mp4" muted playsinline preload="auto"></video>
   <div class="rec">숙련자 시연 · Rokid 안경</div>
-  <div class="said"><h3>숙련자가 한 말 (단어마다 시각)</h3><div class="words" id="words"></div></div>
+  <div class="said"><h3>전사 (word-level timestamp)</h3><div class="words" id="words"></div></div>
   <div class="legend">
     <div><i style="background:var(--p1)"></i><span><b>P1 절차</b> · 순서 말 "다음에"</span></div>
     <div><i style="background:var(--p2)"></i><span><b>P2 지시어</b> · "이거", "저거"는 그 순간의 장면으로</span></div>
@@ -122,7 +122,7 @@ html, body { margin: 0; width: 1200px; height: 600px; overflow: hidden; backgrou
 <section class="scene" id="s2">
   <div class="cards" id="cards"></div>
   <div class="json"><div class="head">memory.json</div><pre id="json"></pre></div>
-  <div class="memline">말 + 가리킨 순간의 장면 → 단계별 기억 <code>memory.json</code> · 단계마다 행동 · 대상 · 근거 이미지</div>
+  <div class="memline">발화 + 발화 시점 프레임 → step 단위 <code>memory.json</code> · instruction · target · bounding box</div>
 </section>
 
 <section class="scene" id="s3">
@@ -133,7 +133,7 @@ html, body { margin: 0; width: 1200px; height: 600px; overflow: hidden; backgrou
 
 <section class="scene end" id="s4"><div>
   <h1>Visually Grounded <b>Memory</b></h1>
-  <p>숙련자의 설명 → 단계별 기억 → 안경 안내</p>
+  <p>숙련자의 설명 → step 단위 memory → 안경 HUD 안내</p>
   <div class="award">🏅 KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상</div>
 </div></section>
 
@@ -145,9 +145,9 @@ const T = { s1: 0, s2: 7.6, s3: 13.8, s4: 24.2, end: 26.8 };  // 장면이 시�
 const CUE = { "다음에": ["p1", "P1 순서"], "이거": ["p2", "P2 지시어"], "여기": ["p2", "P2 지시어"], "저거": ["p2", "P2 지시어"],
               "mdi": ["p3", "P3 용어"], "MDI": ["p3", "P3 용어"], "오버라이드": ["p3", "P3 용어"] };
 const Q = {
-  s1: ["숙련자 시연 녹화", "말을 단어마다 시각과 함께 받아 적는다"],
-  s2: ["단계별 기억", "지시어 → 그 시각의 프레임 속 대상과 상자"],
-  s3: ["안경 안내", "초보자가 단계별 안내를 보며 조작한다"],
+  s1: ["Capture", "1인칭 영상 + word-level timestamp 전사"],
+  s2: ["Represent", "지시어 → 발화 시점 프레임 grounding · bounding box"],
+  s3: ["Transfer", "step별 안내를 안경 HUD에, 초보자가 조작"],
   s4: ["", ""],
 };
 

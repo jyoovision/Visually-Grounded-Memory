@@ -5,11 +5,11 @@
 
 **한 번 들은 설명으로, 복잡한 장비를 혼자 다룰 수 있을까?**
 
-숙련자의 말과 그 순간의 장면을 단계별 기억으로 묶어, 초보자에게 스마트 안경(Rokid Glasses)으로 전달합니다.
+초보자가 쓴 스마트 안경(Rokid Glasses)이 숙련자의 설명을 1인칭 영상으로 캡처해 step 단위 memory로 구조화하고, 혼자 작업할 때 같은 안경이 그 memory로 안내합니다.
 
 KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨터소사이어티 회장상)
 
-![숙련자의 설명이 단계별 기억이 되고, 안경 안내로 전달되는 과정](docs/media/overview.gif)
+![숙련자의 설명이 step 단위 memory가 되고, 안경 HUD 안내로 전달되는 과정](docs/media/overview.gif)
 
 ## 개요
 
@@ -17,48 +17,48 @@ KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨
 
 | | 문제 | 처리 |
 | --- | --- | --- |
-| P1 절차 | 여러 단계를 한 번에 말한다 | 단계별로 나눠 저장 |
-| P2 지시어 | "이거", "저거"가 무엇인지 남지 않는다 | 말한 시각의 프레임에서 대상을 찾아 상자로 표시 |
-| P3 용어 | MDI, 오버라이드 같은 현장 약어 | 안내 문장에 짧은 풀이를 붙임 |
+| P1 절차 | 여러 단계를 한 번에 말한다 | step 단위로 구조화 |
+| P2 지시어 | "이거", "저거"가 무엇인지 남지 않는다 | 발화 시점 프레임에서 visual grounding, bounding box 저장 |
+| P3 용어 | MDI, 오버라이드 같은 현장 약어 | 안내 문장에 용어 풀이 추가 |
 
 ## 동작 방식
 
 ### 1. Capture
 
-숙련자가 안경(또는 웹캠)으로 설명을 녹화합니다. 말은 단어마다 시각과 함께 받아 적습니다 (faster-whisper).
+숙련자가 설명하는 동안 초보자가 쓴 안경(또는 웹캠)이 1인칭 영상으로 녹화하고, 음성을 word-level timestamp와 함께 전사합니다 (faster-whisper).
 
 ![숙련자가 "이거"라고 말하며 MDI 버튼을 가리키는 장면](docs/media/stages/1-capture.jpg)
 
 ### 2. Represent
 
-단계를 나누고, "이거"·"저거"를 말한 시각의 프레임에서 대상을 찾아 상자를 그린 뒤 `memory.json`에 저장합니다 (LLM).
+전사를 step 단위로 구조화하고, 지시어("이거", "저거") 발화 시점의 프레임에서 대상을 visual grounding해 bounding box와 함께 `memory.json`에 저장합니다 (multimodal LLM).
 
-![지시어마다 대상과 상자가 정해지고 memory.json이 쌓이는 과정](docs/media/stages/2-represent.gif)
+![지시어마다 grounding된 대상과 bounding box가 memory.json에 쌓이는 과정](docs/media/stages/2-represent.gif)
 
 ### 3. Transfer
 
-초보자가 안경에 물으면 맞는 기억을 찾아 단계별 안내와 근거 이미지를 보여 줍니다.
+혼자 작업하다 막히면 초보자가 안경에 질문합니다. LLM이 질문을 해당 memory와 step으로 라우팅하고, step별 안내와 grounding 이미지(bounding box)를 안경 HUD에 표시합니다.
 
 ![데모 화면: 안경 시뮬레이터의 안내를 보며 모의 CNC를 조작한다](docs/media/stages/3-transfer.gif)
 
 ### 4. Verify
 
-모의 CNC에서 조건 A(영상만) · B(안내와 이미지 함께) · C(이미지는 요청할 때)로 완료율·시간·오류를 기록하는 실험 화면입니다.
+모의 CNC에서 조건 A(영상만) · B(안내 + 이미지 동시) · C(이미지 on-demand)로 완료율 · 소요 시간 · 오류 수를 측정하는 user study 화면입니다.
 
-![실험 화면: 참가자와 퀴즈 고르기](docs/media/stages/4-experiment.png)
+![User study 화면: 참가자와 과제 선택](docs/media/stages/4-experiment.png)
 
 ## 기능
 
 - **안경 앱** (Android, Kotlin): 데모 · 실험 · 조작 익히기 · 장면 기록하기
 - **안경 시뮬레이터** (`/glasses`): 안경 앱과 같은 메뉴·화면·조작을 웹에서. 장면 기록은 웹캠
-- **데모 화면** (`/`): 안경 · 기억 생성 과정 · 모의 CNC를 한 화면에
+- **데모 화면** (`/`): 안경 HUD · memory 생성 과정 · 모의 CNC를 한 화면에
 - **모의 CNC 조작반** (`/cnc`): 실험과 데모에 쓰는 가상 장비
-- **사람 실험** (`/study`): 조건 A(영상만) · B(안내와 이미지 함께) · C(이미지는 요청할 때). 완료율 · 걸린 시간 · 오류 수 기록
-- **개발자 화면** (`/dev`): 단계별 모델 입력·출력과 기억 JSON 변화
+- **User study** (`/study`): 조건 A · B · C 배정(counterbalancing), 완료율 · 소요 시간 · 오류 수 기록
+- **개발자 화면** (`/dev`): 파이프라인 단계별 모델 입력·출력과 memory JSON diff
 
 ## 빠른 시작
 
-필요한 것: macOS, [conda](https://docs.conda.io/), OpenAI 호환 API 키 (이미지 입력과 JSON 스키마 응답 지원)
+필요한 것: macOS, [conda](https://docs.conda.io/), OpenAI 호환 API 키 (vision 입력과 structured outputs 지원)
 
 ```bash
 conda env create -f environment.yml
@@ -80,16 +80,16 @@ src/vgm/
   web/                                       웹 화면
 glasses/                                     Rokid 안경 앱
 scripts/                                     실행·안경 연결 스크립트
-tests/                                       pytest (가짜 ASR·LLM 사용)
+tests/                                       pytest (mock ASR·LLM)
 docs/                                        문서, README 그림
 ```
 
 ## 문서
 
-- [GUIDE.md](docs/GUIDE.md): 설치, 설정, 화면, 명령줄, 실험 진행
+- [GUIDE.md](docs/GUIDE.md): 설치, 설정, 화면, CLI, user study 진행
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): 파이프라인, 프롬프트, 데이터 구조
 - [GLASSES_APP.md](docs/GLASSES_APP.md): 안경 앱 빌드, 설치, 연결, 디버깅
 - [GLASSES_BASICS.md](docs/GLASSES_BASICS.md): 안경 앱 구조 입문
 - [presentation.pdf](docs/presentation.pdf): 해커톤 발표 자료
 
-녹화 영상, 생성된 기억, 실험 기록은 저장소에 포함하지 않습니다.
+녹화 영상, 생성된 memory, user study 기록은 저장소에 포함하지 않습니다.
