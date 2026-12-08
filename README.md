@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://meta.kaist.ac.kr/board/post/2389/?lang=ko"><img src="https://img.shields.io/badge/%F0%9F%8F%85_KAIST_XR%C2%B7AI_2026-%EC%9A%B0%EC%88%98%EC%83%81-f2b705?style=for-the-badge&labelColor=black" alt="KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상"></a>
+  <a href="https://meta.kaist.ac.kr/board/post/2389/?lang=ko"><img src="https://img.shields.io/badge/%F0%9F%8F%85_KAIST_XR%C2%B7AI_Hackathon_2026-Excellence_Award-f2b705?style=for-the-badge&labelColor=black" alt="KAIST 2026 XR·AI Winter School Hackathon, Excellence Award"></a>
   <a href="docs/presentation.pdf"><img src="https://img.shields.io/badge/Slides-PDF-e5484d?style=for-the-badge&labelColor=black&logo=adobeacrobatreader&logoColor=white" alt="발표 자료 PDF"></a>
   <a href="glasses/"><img src="https://img.shields.io/badge/Rokid-Kotlin-7F52FF?style=for-the-badge&labelColor=black&logo=kotlin&logoColor=white" alt="Rokid 안경 앱 (Android, Kotlin)"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&labelColor=black&logo=python&logoColor=white" alt="Python 3.11"></a>
