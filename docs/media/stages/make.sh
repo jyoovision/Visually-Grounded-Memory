@@ -38,4 +38,5 @@ ffmpeg -loglevel error -y -f concat -i "$BUILD/transfer/list.txt" \
 
 node $OUT/record.mjs verify "$BUILD/verify.png"
 ffmpeg -loglevel error -y -i "$BUILD/verify.png" -vf scale=960:540:flags=lanczos $OUT/4-experiment.png
+node $OUT/record.mjs banner docs/media/banner.png   # README 맨 위 배너
 ls -la $OUT

@@ -1,17 +1,35 @@
-# Visually Grounded Memory
+<p align="center">
+  <img src="docs/media/banner.png" alt="Visually Grounded Memory" width="100%">
+</p>
 
-[![KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상](https://img.shields.io/badge/KAIST_XR%C2%B7AI_%ED%95%B4%EC%BB%A4%ED%86%A4_2026-%EC%9A%B0%EC%88%98%EC%83%81-f2b705)](https://meta.kaist.ac.kr/board/post/2389/?lang=ko)
-[![발표 자료 PDF](https://img.shields.io/badge/%EB%B0%9C%ED%91%9C_%EC%9E%90%EB%A3%8C-PDF-e5484d)](docs/presentation.pdf)
+<p align="center">
+<a href="https://meta.kaist.ac.kr/board/post/2389/?lang=ko"><img src="https://img.shields.io/badge/%F0%9F%8F%85_KAIST_XR%C2%B7AI_Hackathon_2026-%EC%9A%B0%EC%88%98%EC%83%81-f2b705?style=for-the-badge&labelColor=black" alt="KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상"></a>
+<a href="docs/presentation.pdf"><img src="https://img.shields.io/badge/Slides-PDF-e5484d?style=for-the-badge&labelColor=black&logo=adobeacrobatreader&logoColor=white" alt="발표 자료 PDF"></a>
+<a href="glasses/"><img src="https://img.shields.io/badge/Rokid_Glasses-Android_%C2%B7_Kotlin-7F52FF?style=for-the-badge&labelColor=black&logo=kotlin&logoColor=white" alt="Rokid 안경 앱"></a>
+<a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11_%C2%B7_FastAPI-3776AB?style=for-the-badge&labelColor=black&logo=python&logoColor=white" alt="Python 3.11, FastAPI"></a>
+</p>
 
-**한 번 들은 설명으로, 복잡한 장비를 혼자 다룰 수 있을까?**
+<h3 align="center">한 번 들은 설명으로, 복잡한 장비를 혼자 다룰 수 있을까?</h3>
 
-초보자가 쓴 스마트 안경(Rokid Glasses)이 숙련자의 설명을 1인칭 영상으로 캡처해 step 단위 memory로 구조화하고, 혼자 작업할 때 같은 안경이 그 memory로 안내합니다.
+<p align="center">
+초보자가 쓴 스마트 안경(Rokid Glasses)이 숙련자의 설명을 1인칭 영상으로 캡처해 step 단위 memory로 구조화하고,<br>
+혼자 작업할 때 같은 안경이 그 memory로 안내합니다.
+</p>
 
-KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨터소사이어티 회장상)
+* ✅ **Visual grounding**: "이거", "저거" 같은 지시어를 발화 시점 프레임의 대상과 bounding box로 연결
+* ✅ **Step 단위 memory**: 발화 · 대상 · grounding 이미지를 묶은 `memory.json`
+* ✅ **안경에서 바로**: Rokid 안경 앱과, 같은 화면·조작의 웹 시뮬레이터
+* ✅ **User study 내장**: 영상만(A) vs 안경 안내(B·C), 이미지 제시 시점(B vs C) 비교
 
-![숙련자의 설명이 step 단위 memory가 되고, 안경 HUD 안내로 전달되는 과정](docs/media/overview.gif)
+## 📣 News
 
-## 개요
+* 2026.11.22: KAIST 2026 XR·AI 윈터스쿨 해커톤 **우수상** (대한전자공학회 컴퓨터소사이어티 회장상) · [수상 소식과 언론보도](https://meta.kaist.ac.kr/board/post/2389/?lang=ko)
+
+<p align="center">
+  <img src="docs/media/overview.gif" alt="숙련자의 설명이 step 단위 memory가 되고, 안경 HUD 안내로 전달되는 과정" width="100%">
+</p>
+
+## 🔍 개요
 
 버튼과 다이얼이 많은 장비는 숙련자의 설명을 한 번 듣는 것만으로 혼자 다루기 어렵습니다. 예를 들어 CNC 조작반 앞에서 숙련자는 "이거 MDI로 돌리고, 여기 오버라이드 낮춘 다음에 저거 눌러"처럼 설명하고, 이 한 문장에는 세 가지 어려움이 있습니다.
 
@@ -21,7 +39,7 @@ KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨
 | P2 지시어 | "이거", "저거"가 무엇인지 남지 않는다 | 발화 시점 프레임에서 visual grounding, bounding box 저장 |
 | P3 용어 | MDI, 오버라이드 같은 현장 약어 | 안내 문장에 용어 풀이 추가 |
 
-## 동작 방식
+## ⚙️ 동작 방식
 
 ### 1. Capture
 
@@ -47,7 +65,7 @@ KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨
 
 ![User study 화면: 참가자와 과제 선택](docs/media/stages/4-experiment.png)
 
-## 기능
+## ✨ 기능
 
 - **안경 앱** (Android, Kotlin): 데모 · 실험 · 조작 익히기 · 장면 기록하기
 - **안경 시뮬레이터** (`/glasses`): 안경 앱과 같은 메뉴·화면·조작을 웹에서. 장면 기록은 웹캠
@@ -56,7 +74,7 @@ KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨
 - **User study** (`/study`): 조건 A · B · C 배정(counterbalancing), 완료율 · 소요 시간 · 오류 수 기록
 - **개발자 화면** (`/dev`): 파이프라인 단계별 모델 입력·출력과 memory JSON diff
 
-## 빠른 시작
+## 🚀 빠른 시작
 
 필요한 것: macOS, [conda](https://docs.conda.io/), OpenAI 호환 API 키 (vision 입력과 structured outputs 지원)
 
@@ -70,7 +88,7 @@ scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연�
 
 안경을 쓸 때는 `scripts/start.sh` (핫스팟 연결) 또는 `scripts/start.sh --wifi`. 설정, 명령줄, 실험 진행은 [docs/GUIDE.md](docs/GUIDE.md)에 있습니다.
 
-## 구조
+## 🗂️ 구조
 
 ```
 src/vgm/
@@ -84,7 +102,7 @@ tests/                                       pytest (mock ASR·LLM)
 docs/                                        문서, README 그림
 ```
 
-## 문서
+## 📚 문서
 
 - [GUIDE.md](docs/GUIDE.md): 설치, 설정, 화면, CLI, user study 진행
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): 파이프라인, 프롬프트, 데이터 구조

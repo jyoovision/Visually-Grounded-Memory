@@ -1,4 +1,5 @@
 // README "동작 방식" 그림 중 화면에서 찍는 것 (make.sh가 부른다). 서버(:8000)가 켜져 있어야 한다.
+//   node record.mjs banner   <출력.png>        README 맨 위 배너 (docs/media/banner/banner.html, 배경 투명)
 //   node record.mjs verify   <출력.png>        실험 화면(/study) 첫 장면 (참가자 표, 결과 칸은 숨김)
 //   node record.mjs transfer <프레임 폴더>     데모 화면(/)에서 안경 시뮬레이터에 MDI를 묻고, 안내대로 모의 CNC를 누르는 장면
 // 화면은 1600×900으로 그리고 make.sh가 960×540으로 줄인다.
@@ -40,6 +41,16 @@ const done = () => { ws.close(); chrome.kill(); setTimeout(() => { rmSync(profil
 await send("Page.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 
+if (WHAT === "banner") {  // node record.mjs banner <출력.png> : docs/media/banner/banner.html 을 배경 투명으로
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 420, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+  await send("Page.navigate", { url: new URL("../banner/banner.html", import.meta.url).href });
+  await sleep(1000);
+  const shot = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(OUT, Buffer.from(shot.result.data, "base64"));
+  done();
+  await new Promise(() => {});
+}
 if (WHAT === "verify") {
   await send("Page.navigate", { url: `${SERVER}/study` });
   await sleep(2500);
