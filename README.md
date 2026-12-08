@@ -9,12 +9,9 @@
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&labelColor=black&logo=python&logoColor=white" alt="Python 3.11"></a>
 </p>
 
-<h3 align="center">한 번 들은 설명으로, 복잡한 장비를 혼자 다룰 수 있을까?</h3>
-
-<p align="center">
-초보자가 쓴 스마트 안경(Rokid Glasses)이 숙련자의 설명을 1인칭 영상으로 캡처해 step 단위 memory로 구조화하고,<br>
-혼자 작업할 때 같은 안경이 그 memory로 안내합니다.
-</p>
+> **한 번 들은 설명으로, 복잡한 장비를 혼자 다룰 수 있을까?**
+>
+> 초보자가 쓴 스마트 안경(Rokid Glasses)이 숙련자의 설명을 1인칭 영상으로 캡처해 step 단위 memory로 구조화하고, 혼자 작업할 때 같은 안경이 그 memory로 안내합니다.
 
 * ✅ **Visual grounding**: "이거", "저거" 같은 지시어를 발화 시점 프레임의 대상과 bounding box로 연결
 * ✅ **Step 단위 memory**: 발화 · 대상 · grounding 이미지를 묶은 `memory.json`

@@ -1,4 +1,5 @@
 // README "동작 방식" 그림 중 화면에서 찍는 것 (make.sh가 부른다). 서버(:8000)가 켜져 있어야 한다.
+//   node record.mjs glasses  <출력.png>        배너용 3D 안경 렌더 (docs/media/banner/glasses3d.html, three.js)
 //   node record.mjs banner   <출력.png>        README 맨 위 배너 (docs/media/banner/banner.html, 배경 투명)
 //   node record.mjs verify   <출력.png>        실험 화면(/study) 첫 장면 (참가자 표, 결과 칸은 숨김)
 //   node record.mjs transfer <프레임 폴더>     데모 화면(/)에서 안경 시뮬레이터에 MDI를 묻고, 안내대로 모의 CNC를 누르는 장면
@@ -41,6 +42,17 @@ const done = () => { ws.close(); chrome.kill(); setTimeout(() => { rmSync(profil
 await send("Page.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 
+if (WHAT === "glasses") {  // node record.mjs glasses <출력.png> : 3D 안경 렌더 (docs/media/banner/glasses3d.html, three.js), 배경 투명
+  await send("Emulation.setDeviceMetricsOverride", { width: 1100, height: 620, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+  await send("Page.navigate", { url: new URL("../banner/glasses3d.html", import.meta.url).href });
+  for (let i = 0; i < 60 && !(await evalJs("!!window.ready")); i++) await sleep(250);
+  await sleep(500);
+  const shot = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(OUT, Buffer.from(shot.result.data, "base64"));
+  done();
+  await new Promise(() => {});
+}
 if (WHAT === "banner") {  // node record.mjs banner <출력.png> : docs/media/banner/banner.html 을 배경 투명으로
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 420, deviceScaleFactor: 1, mobile: false });
   await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
