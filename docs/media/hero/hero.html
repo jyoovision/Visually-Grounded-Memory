@@ -165,13 +165,11 @@ async function setup() {
         <div class="step"><b>${i + 1}/${D.steps.length}</b>${s.instruction}</div></div></div>`).join("");
   const key = (x) => `<span class="k">"${x}"</span>`, str = (x) => `<span class="s">"${x}"</span>`, num = (x) => `<span class="n">${x}</span>`;
   const r3 = (x) => Math.round(x * 1000) / 1000;
-  $("json").innerHTML = `{\n  ${key("task")}: ${str(D.task)},\n  ${key("steps")}: [\n` + D.steps.map((s, i) => `<span class="blk" id="j${i}">    {\n` +
-    `      ${key("order")}: ${num(i + 1)}, ${key("instruction")}: ${str(s.instruction)},\n` +
+  $("json").innerHTML = `{\n  ${key("task")}: ${str(D.task)},\n  ${key("steps")}: [\n` + D.steps.map((s, i) => `<span class="blk" id="j${i}">` +
+    `    { ${key("order")}: ${num(i + 1)}, ${key("instruction")}: ${str(s.instruction)},\n` +
     `      ${key("said")}: ${str(s.said)}, ${key("time")}: ${num(s.time)},\n` +
     `      ${key("object")}: ${str(s.object)},\n` +
-    `      ${key("frame")}: ${str(s.frame)},\n` +
-    `      ${key("box")}: [${[s.box.left, s.box.top, s.box.right, s.box.bottom].map((x) => num(r3(x))).join(", ")}]\n` +
-    `    }${i < D.steps.length - 1 ? "," : ""}</span>`).join("\n") + `\n  ]\n}`;
+    `      ${key("box")}: [${[s.box.left, s.box.top, s.box.right, s.box.bottom].map((x) => num(r3(x))).join(", ")}] }${i < D.steps.length - 1 ? "," : ""}</span>`).join("\n") + `\n  ]\n}`;
   // 안경: 단계마다 한 장 (안내 문장 · 단계 · 근거 장면). 용어 풀이 괄호는 강조한다
   const n = D.steps.length;
   $("hud").innerHTML = `<div class="bar"><span>DEMO</span><span id="hudNum">1/${n}</span></div><div class="pages">` +
