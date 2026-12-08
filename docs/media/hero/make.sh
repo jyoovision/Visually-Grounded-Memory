@@ -10,14 +10,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 CLIP=$(basename "$(ls -d data/memories/demo_mdi-* | head -1)")
 BUILD=$(mktemp -d)
-trap 'rm -rf "$BUILD"' EXIT
+[ -n "${KEEP:-}" ] && echo "빌드 폴더: $BUILD" || trap 'rm -rf "$BUILD"' EXIT   # KEEP=1 이면 프레임을 남긴다
 
 ffmpeg -loglevel error -i data/videos/demo/demo_mdi.MOV -vf scale=960:-2 -c:v libx264 -pix_fmt yuv420p -an "$BUILD/mdi.mp4"
 cp data/memories/"$CLIP"/frames/s?-0.jpg docs/media/hero/hero.html "$BUILD/"
 node docs/media/hero/make.mjs "$BUILD" "$CLIP" data
 
 # 프레임 → GIF (128색, 장면마다 바뀐 부분만)
-ffmpeg -loglevel error -y -framerate 12 -i "$BUILD/frames/%04d.jpg" \
-  -vf "split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+# 프레임 → GIF. 960px, 96색. 그대로인 곳은 다시 그리지 않아 작다 (README에서는 약 880px로 보인다)
+ffmpeg -loglevel error -y -framerate 15 -i "$BUILD/frames/%04d.png" \
+  -vf "scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
   docs/media/hero.gif
 ls -la docs/media/hero.gif
