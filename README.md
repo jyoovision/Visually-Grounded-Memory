@@ -1,171 +1,141 @@
 # Visually Grounded Memory
 
-숙련자가 장비 앞에서 "먼저 이거 올리고, 이거 B쪽으로 돌려"처럼 가리키며 설명한 절차를, 그 말을 하던 순간의 장면과 연결해 **단계별 기억**으로 만듭니다. 초보자가 안경을 쓰고 "가공 어떻게 시작해?"라고 물으면 단계별 안내를, "싱블은 어디 있어?"라고 물으면 그 단계와 근거 이미지(빨간 상자)를 안경 화면에 보여 줍니다.
+> 🏆 **KAIST 2026 XR·AI 윈터스쿨 해커톤 1등** (T16)
 
-| 문서 | 내용 |
-| --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 작동 원리와 파이프라인 (Capture → Represent → Transfer → Verify) |
-| [docs/GLASSES_BASICS.md](docs/GLASSES_BASICS.md) | 안경 앱이 어떻게 동작하는지 처음부터 |
-| [docs/GLASSES_APP.md](docs/GLASSES_APP.md) | 안경 앱 설치·빌드·연결(핫스팟)·디버깅 명령어 |
+**한 번 들은 설명으로, 복잡한 장비를 혼자 다룰 수 있을까?**
 
-## 설치
+숙련자가 장비 앞에서 가리키며 한 설명을 스마트 안경으로 짧게 녹화하면, 말과 그 순간의 장면을 묶은 **단계별 기억**이 됩니다. 나중에 초보자가 안경을 쓰고 막힐 때 물으면, 한 단계씩 안내합니다. 이때 숙련자가 가리킨 대상에는 **상자를 그린 장면**을, 낯선 용어에는 **쉬운 풀이**를 붙여 보여 줍니다.
 
-### 필요한 것
+![데모: 안경에 묻고, 단계마다 숙련자가 가리킨 버튼을 보며 모의 CNC를 따라 조작한다](docs/media/demo.gif)
 
-- macOS 또는 Linux
-- [conda](https://docs.conda.io/) (Miniconda로 충분합니다)
-- OpenAI 호환 API 키. 이미지 입력과 structured outputs(JSON 스키마 응답)를 지원하는 모델이어야 합니다.
+<sub>안경 시뮬레이터에 "가공 어떻게 시작해?"라고 묻고, 단계를 넘기며 숙련자가 가리킨 버튼(빨간 상자)을 보고 모의 CNC 조작반을 따라 누르는 장면. 안경 화면은 실물 Rokid 안경 앱과 같습니다.</sub>
 
-ffmpeg와 Python 3.11은 conda 환경에 함께 설치되므로 따로 깔지 않아도 됩니다.
+## 문제
 
-> **Windows는 아직 확인하지 않았습니다.** macOS에서만 실행해 봤습니다. Windows에서 설치하면 아래를 확인하고 결과를 알려 주세요.
->
-> - 명령은 Anaconda Prompt(또는 `conda init powershell`을 한 PowerShell)에서 실행합니다. `cp .env.example .env` 대신 `copy .env.example .env`를 씁니다.
-> - `pytest`가 모두 통과하는지. 특히 `tests/test_server.py`의 webm → mp4 변환 테스트가 실패하면 conda ffmpeg에 H.264 인코더(libx264)가 없는 것입니다. 이 경우 웹캠 녹화 업로드만 안 되고, mp4/mov 파일은 문제없습니다. `ffmpeg -hide_banner -encoders | findstr libx264`로 확인할 수 있습니다.
-> - 같은 클립의 기억을 다시 만들 때 `represent` 단계에서 파일 이름 바꾸기 오류가 나는지. Windows는 열려 있는 파일을 지우지 못해서, 서버가 그 클립의 이미지를 보내는 순간과 겹치면 실패할 수 있습니다.
+> **"이거 MDI로 돌리고, 여기 오버라이드 낮춘 다음에 저거 눌러"**
 
-### 순서
+새 CNC 장비를 숙련자의 설명으로 익힌 뒤 혼자 작업해야 하는 작업자를 생각해 봅니다. 이 한 문장에 구두 인수인계에서 정보가 새는 세 가지가 모두 들어 있습니다.
 
-```bash
-git clone <저장소 주소>
-cd Visually-Grounded-Memory
+| | 어려움 | 왜 어려운가 | 우리가 남기는 것 |
+| --- | --- | --- | --- |
+| **P1** | 복잡한 절차 | 여러 작업을 한 번에 설명받으면 순서를 기억하기 어렵다 | **단계별 안내** |
+| **P2** | 모호한 지시어 | "이거", "저거"가 무엇을 가리키는지 나중에는 알 수 없다 | **Visual Grounding**: 가리킨 순간의 장면과 대상 상자 |
+| **P3** | 생소한 전문용어 | 숙련자에게 익숙한 약어(MDI, 싱블, 래피드)가 초보자에게는 낯설다 | **쉬운 용어 풀이** |
 
-conda env create -f environment.yml   # Python 3.11 + ffmpeg + 이 패키지(-e .[dev])
-conda activate vgm
+## 어떻게: Capture → Represent → Transfer → Verify
 
-cp .env.example .env                  # 값 채우기 (아래 표)
-pytest                                # 설치 확인. API 키 없이 돌아갑니다
+```mermaid
+flowchart LR
+    C["① CAPTURE<br/>안경으로 설명하는 순간만<br/>짧게 녹화"] --> R["② REPRESENT<br/>말 + 가리킨 장면 →<br/>단계별 기억 (memory.json)"]
+    R --> T["③ TRANSFER<br/>초보자가 탭 + 음성 질문 →<br/>안경 HUD에 단계·근거 장면"]
+    T --> V["④ VERIFY<br/>영상만 vs 안경 안내<br/>모의 CNC 사람 실험"]
 ```
 
-`environment.yml`이 이 저장소를 편집 가능 모드(`pip install -e .[dev]`)로 설치하므로, 코드를 고치면 다시 설치하지 않아도 바로 반영됩니다. 의존성(`pyproject.toml`)을 바꾼 뒤에는 `pip install -e '.[dev]'`를 다시 실행합니다.
+### ① Capture: 설명하는 말과 그 순간의 장면을 함께
 
-### `.env`
+<img src="docs/media/capture.jpg" width="420" align="right" alt="숙련자가 조작반의 버튼을 가리키며 설명하는 장면">
 
-| 변수 | 필수 | 설명 |
+숙련자는 Rokid 안경의 **"장면 기록하기"**로 설명하는 순간만 녹화합니다. 안경이 없으면 웹 시뮬레이터에서 웹캠으로 찍어도 됩니다. 서버는 음성을 받아 적으면서 **단어마다 시각**을 붙입니다. 그래서 "이거"라고 말한 바로 그 순간의 장면을 찾을 수 있습니다. 세로로 찍힌 안경 광각 영상은 조작반이 크게 보이도록 가로 4:3으로 잘라서 씁니다.
+
+<br clear="right">
+
+### ② Represent: 경험을 단계 단위의 기억으로
+
+![기억 만들기: 단어별 시각이 붙은 받아 적기, 단계 정리, 가리킨 말과 대상](docs/media/represent.jpg)
+
+- **P1:** 받아 적은 말을 단계로 나눕니다. 단계마다 지시, 이유, 결과를 남깁니다.
+- **P2:** "이걸로", "저기"처럼 가리킨 말마다 그 시각의 프레임에서 대상을 찾아 이름을 붙입니다. 예: "이거" → *MODE SELECT 윗줄 왼쪽 세 번째 MDI 버튼*. 대상 위치에는 상자를 그립니다.
+- 결과는 단계별 JSON(`memory.json`)과 상자를 그린 근거 이미지로 저장됩니다. 개발자 화면(`/dev`)에서 이 과정이 단계별로 채워지는 것을 실시간으로 볼 수 있습니다.
+
+### ③ Transfer: 혼자 작업할 때, 필요한 만큼만
+
+<img src="docs/media/hud.png" width="300" align="right" alt="안경 HUD: 단계 안내, 용어 풀이, 대상에 상자를 그린 근거 장면">
+
+막히면 안경다리를 탭하고 말로 묻습니다. 모델이 쌓인 기억 중에서 질문에 맞는 절차와 단계를 고르고, 안경 HUD에 보여 줍니다.
+
+- **P1** 한 단계씩 안내합니다. "다음", "했어"라고 말하면 다음 단계로 넘어갑니다.
+- **P2** 지시어 대신 **물체 이름 + 상자를 그린 장면**을 보여 줍니다.
+- **P3** 용어에는 괄호로 바로 풀이를 붙입니다. 예: "MDI(명령을 직접 입력)", "싱글 모드(한 줄씩 멈추며 실행)".
+
+기억에 없는 내용은 지어내지 않고 모른다고 답합니다. 같은 작업을 다시 찍으면 최근 기억이 앞의 것을 대신합니다.
+
+<br clear="right">
+
+### ④ Verify: 영상 재생보다 전이된 안내가 더 도움이 되는가
+
+모의 CNC 조작반에서 같은 유형의 과제 3개로 사람 실험을 합니다. 참가자는 먼저 숙련자 영상 3개를 한 번씩 보고, 퀴즈마다 조건 하나로 혼자 조작합니다. 조건 순서는 A·B·C 순열로 배정합니다.
+
+| 조건 | 안경 | 비교 |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | 예 | LLM API 키 |
-| `VGM_LLM_MODEL` | 예 | 단계 정리, 대상 찾기, 질문 고르기, 데모 답에 쓰는 모델. `gpt-6.2-astra` 권장: `gpt-5.4-mini`는 단계를 잘게 쪼개거나 합쳤습니다 |
-| `VGM_BOX_MODEL` | 권장 | 물체 위치(사각형)를 찾는 데만 쓰는 모델. 비우면 `VGM_LLM_MODEL`을 씁니다. `gpt-5.4-mini`는 사각형이 물체에서 벗어났고 `gpt-6.2-astra`는 맞았습니다 |
-| `OPENAI_BASE_URL` | 아니오 | OpenAI가 아닌 호환 서버를 쓸 때만 |
-| `VGM_ASR_MODEL` | 아니오 | Whisper 크기: `tiny` / `base` / `small`(기본) / `medium`(권장) / `large-v3`. `small`은 "덮개"를 "덥게"로, 문장 끝 "안 돼"를 빠뜨린 적이 있습니다 |
-| `VGM_ASR_LANGUAGE` | 아니오 | 전사 언어 (예: `ko`). 비우면 자동 감지 |
-| `VGM_QUESTION_ASR_MODEL` | 아니오 | 음성 질문 받아 적기. 비우면 OpenAI `gpt-4o-transcribe` (약 1초), `local`이면 위의 Whisper. API가 실패하면 자동으로 Whisper |
-| `VGM_CAPTURE_CROP_Y` | 아니오 | 안경 녹화(세로 광각)를 가로 4:3으로 자를 위치. 0 위 ~ 0.5 가운데(기본) ~ 1 아래. 원본은 `data/videos/demo/`에 남음 |
-| `VGM_CAPTURE_ZOOM` | 아니오 | 자를 폭. 1 = 폭 전체(기본), 1.5 = 가운데 2/3만 (물체가 더 크게) |
-| `VGM_DATA_DIR` | 아니오 | 생성물을 쌓을 폴더. 기본은 `data/` |
+| A 영상만 | 없음 | **V1 전이:** A vs B·C |
+| B 안내 + 이미지 동시 | 안내 글과 근거 이미지를 함께 | **V2 이미지 제시 시점:** B vs C |
+| C 이미지는 필요할 때 | 글 먼저, 이미지는 "이미지 보기"를 눌러서 | |
 
-장면 기록(기억 만들기)의 음성 인식은 단어마다 시각이 필요해서 로컬 faster-whisper를 씁니다. 처음 전사할 때 Whisper 모델을 내려받으므로(`medium`은 약 1.5GB) 첫 실행은 조금 느립니다.
+지표는 **완료율 · 걸린 시간 · 오류 수**입니다. 오류는 지금 눌러야 할 버튼이 아닌 조작을 할 때마다 1회로 셉니다. 실험 화면(`/study`)은 참가자 표, 학습 장면, 3분 퀴즈, 조건별 결과를 한곳에서 다룹니다. 실험자가 퀴즈를 열면 안경의 "실험" 메뉴가 그 조건(B·C)과 그 문제의 기억으로 자동으로 맞춰집니다.
 
-### 녹화본
+## 기여
 
-영상에는 사람이 찍혀 있어 저장소에 올리지 않습니다. 모든 녹화본은 `data/videos/` 한곳에 모읍니다 ([data/videos/README.md](data/videos/README.md)).
+1. **Problem formulation:** 구두 인수인계의 정보 손실을 세 가지 유형(절차·대상·용어)으로 정의했습니다.
+2. **Representation:** 발화, 시각 근거, 용어 설명을 묶은 Step 단위 메모리 구조를 제안했습니다.
+3. **Empirical study:** 정보를 제시하는 형태와 시점이 작업 수행에 미치는 영향을 검증하는 실험을 설계했습니다.
 
-- `expert/` 숙련자 시연 원본 (기억의 재료). 안경·웹으로 올린 영상도 서버가 여기에 보관합니다
-- `study/` 실험 참가자에게 보여 줄 숙련자 영상 (문제마다 하나)
-- `demo/` 데모 촬영본
+## CNC를 넘어
 
-촬영할 때는 대상을 부르는 단어("레버", "가운데 거", "이거")를 말하는 동안 손가락이 그 대상에 닿아 있게 하고, 단계 사이에 1초쯤 쉬고, 마지막 말 뒤에 1~2초 더 찍습니다.
+숙련자의 노하우가 필요한 모든 현장으로 넓힐 수 있습니다.
 
-## 실행
+| 현장 | 무엇이 어렵나 | |
+| --- | --- | --- |
+| 항공기 조종석 | 수많은 계기·스위치와 정해진 점검 순서. 교관의 시연을 근거와 함께 보존 | P1 P2 P3 |
+| 음향 엔지니어 | 공연장마다 다른 믹서 구성. "이 채널 페이더"를 정확한 대상과 연결 | P1 P2 |
+| 임상병리사 | 장비마다 다른 설정·점검 절차와 전문용어. 신규 인력 교육 부담 완화 | P1 P3 |
 
-### 데모: 명령 하나
+**기대 효과:** 설명과 실제 조작 대상이 함께 남는 인수인계, 혼자서도 다시 따라 할 수 있는 절차, 한 번의 시연을 반복해서 활용.
+
+**향후 연구 질문**
+
+- **장비 간 기억 전이:** 배치가 다른 장비에서도 "기능의 의미"로 대상을 대응시킬 수 있는가?
+- **숙련도 적응형 안내:** 숙련도를 추정해 설명 수준과 제시 시점을 자동으로 조절할 수 있는가?
+- **장기·현장 검증:** 시간이 지난 뒤에도, 실제 산업 현장에서도 효과가 유지되는가?
+
+## 직접 해 보기
+
+안경이 없어도 웹 시뮬레이터로 모든 흐름을 해 볼 수 있습니다. macOS, conda, OpenAI 호환 API 키(이미지 입력과 JSON 스키마 응답 지원)가 필요합니다.
 
 ```bash
-scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 화면 창
-scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로
-scripts/start.sh --no-glasses   # 안경 없이
-scripts/start.sh status         # 무엇이 켜져 있는지
-scripts/start.sh stop           # 모두 끄기
+conda env create -f environment.yml && conda activate vgm
+cp .env.example .env              # OPENAI_API_KEY, VGM_LLM_MODEL 채우기
+pytest                            # 설치 확인 (API 키 없이 돈다)
+scripts/start.sh --no-glasses     # 서버를 켜고 데모 화면을 연다 (안경이 있으면 --no-glasses 없이)
 ```
-
-단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 화면**(`/`)을 Chrome 앱 창으로 엽니다. 안경을 연결했으면 안경 칸이 실물 안경(미러 창 자리), `--no-glasses`면 안경 시뮬레이터입니다.
-
-```
-전체 보기                                     시연 보기 (V 키, ?view=demo)
-┌ GLASSES ┬ REPRESENT  ┬ TRANSFER       ┐     ┌ GLASSES ┬ TRANSFER         ┐
-│ 시뮬레이터│ 기억 만드는   │ 모의 CNC        │     │ 시뮬레이터│ 모의 CNC (크게)  │
-└ /실물    ┴ 과정(토글)   ┴ (/cnc)         ┘     └  1/3    ┴  2/3             ┘
-```
-
-### 화면
 
 | 주소 | 화면 |
 | --- | --- |
-| `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 이 맥에서 연 경우에만 |
-| `/` | 데모 화면: 위 세 칸. 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
-| `/glasses` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(데모·실험·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기, 웹캠으로 장면 기록 |
-| `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
-| `/study` | 사람 실험: 참가자 표와 결과 → 학습 장면 → 퀴즈(모의 CNC + 질문 배너, 3분) → 기록 저장 (아래 "실험") |
-| `/cnc` | 모의 CNC 조작반. `?scenario=finish`(데모 대본, 기본) `setup` `free`, `?debug=1` 체크리스트, `?cursor=dot` 촬영용 커서 |
+| `/` | **데모 화면**: 안경 · 기억 만들기 과정 · 모의 CNC 를 한 장에. 안경 칸은 시뮬레이터 ↔ 실물 안경 (V 키로 시연 보기) |
+| `/glasses` | **안경 시뮬레이터**: 실물 앱과 같은 메뉴(데모·실험·조작 익히기·장면 기록하기)·화면·조작 |
+| `/study` | **사람 실험**: 참가자 표와 결과 → 학습 장면 → 퀴즈 |
+| `/cnc` | **모의 CNC 조작반** (가상 장비 KORVAN VMC-650B) |
+| `/dev` · `/hub` | 개발자 화면(기억이 만들어지는 과정) · 허브(안경 연결 버튼과 모든 화면 링크) |
 
-### 명령줄
+설치 자세히, `.env` 설정, 명령줄(`vgm capture` · `represent` · `ask` · `results`), 실험 진행 방법은 **[docs/GUIDE.md](docs/GUIDE.md)** 에 있습니다.
 
-```bash
-vgm capture data/videos/expert/cnc_demo00.mov --consent   # 클립 등록 → clip id
-vgm represent <clip_id>                                   # 기억과 안내 카드 만들기
-vgm conditions                                            # 규칙을 바꾼 뒤 안내 카드만 다시 (LLM 없음)
-vgm ask "가공 어떻게 시작해?" --demo                         # 데모 답 (JSON)
-vgm ask "싱블은 어디 있어?"                                  # 실험 답: AI는 단계·대상만 고르고 카드 그대로
-vgm results                                               # 사람 실험 결과 요약
-vgm serve --host ::                                       # 서버만 (보통은 start.sh가 켬)
+## 구성
+
+```
+src/vgm/
+  capture/ represent/ transfer/ verify/   ① ~ ④ 단계 (진입 함수만 서로 부른다)
+  providers/                              LLM(OpenAI 호환) · ASR(faster-whisper, 받아 적기 API)
+  server/                                 FastAPI: 영상 올리기 · 질문 · 실험 · 실시간 이벤트 · 허브
+  web/                                    데모 · 안경 시뮬레이터 · 실험 · 모의 CNC · 개발자 화면
+glasses/                                  Rokid 안경 앱 (안드로이드 · 코틀린)
+scripts/                                  start.sh (한 번에 켜기) · rokid.sh (안경 무선 연결)
+tests/                                    가짜 ASR·LLM으로 API 키 없이 도는 테스트
 ```
 
-## 실험
-
-모의 CNC 조작반에서 6명이 합니다. 모두 먼저 숙련자 영상 3개를 **2 → 1 → 3** 순서로 한 번씩 보고(다시 보기 없음), 퀴즈 3개를 **1 → 2 → 3** 순서로 풉니다. 퀴즈는 "시작 전 점검을 하려면 어떻게 해야 하나요? 배운 대로 진행해 보세요." 같은 질문입니다. 퀴즈마다 조건이 하나씩이고, 조건 순서는 A·B·C의 여섯 가지 순열을 한 명씩 받습니다 (`/study`의 표, `web/study.html`의 `ASSIGN`). 시험용 TEST 줄은 결과에 넣지 않습니다.
-
-| 조건 | 안경 |
+| 문서 | 내용 |
 | --- | --- |
-| A 영상만 | 없음 |
-| B 이미지 동시 | 안내 글과 근거 이미지를 함께 |
-| C 이미지 필요할 때 | 글 먼저, 이미지는 "이미지 보기"로 |
+| [docs/GUIDE.md](docs/GUIDE.md) | 설치 · 실행 · 화면 · 명령줄 · 실험 진행 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 작동 원리와 파이프라인, 프롬프트와 데이터 구조 |
+| [docs/GLASSES_BASICS.md](docs/GLASSES_BASICS.md) | 안경 앱이 어떻게 동작하는지 처음부터 (안드로이드가 처음인 사람용) |
+| [docs/GLASSES_APP.md](docs/GLASSES_APP.md) | 안경 앱 빌드 · 설치 · 핫스팟 연결 · 디버깅 |
 
-안경 앱 메뉴는 **실험** 하나입니다. 실험자가 `/study`에서 퀴즈를 열면 서버(`/api/study/active`)가 그 문제의 기억(`study_<문제>-…`)과 조건을 정하고, 안경은 B·C로 자동으로 바뀝니다. 열린 세션이 없으면 안경에 "실험 준비 중", 조건 A면 "안경 없이 진행"이 뜹니다. 참가자 표로 돌아가면 세션이 닫힙니다.
-
-- **RQ1 (전이):** 영상만(A) vs 안경 안내(B·C)
-- **RQ2 (제시 시점):** B vs C
-- 제한 시간은 퀴즈마다 3분. 참가자가 "다 했어요"를 누르거나 두 단계를 다 하면 끝납니다.
-- 문제 3개는 모두 지시 2개, 지시마다 버튼 하나: ① 시작 전 점검 (문 닫기 → 쿨런트 오토) ② 공구 교체 준비 (스핀들 정지 → 매거진 한 칸) ③ 시험 운전 준비 (드라이런 → 옵스탑)
-- 지표: 완료 여부, 걸린 시간, **오류** = 지금 눌러야 할 정답이 아닌 조작(조작반 버튼·조그·핸들·손잡이·비상정지)마다 1회. 화면 키는 세지 않습니다.
-- 기록은 `data/study/records/<참가자>/cnc-<문제>-<시각>.json`, 요약은 `vgm results`와 실험 화면(`/study`) 참가자 표 아래 결과.
-
-## 파일 구조
-
-```
-Visually-Grounded-Memory/
-├── docs/                     ARCHITECTURE, GLASSES_BASICS, GLASSES_APP, demo_cnc/(촬영 안내 그림)
-├── src/vgm/
-│   ├── cli.py                `vgm` 명령
-│   ├── config.py             .env 읽기, 데이터 폴더 경로
-│   ├── schemas.py            단계 사이의 데이터 계약 (Clip, Transcript, Step, ClipMemory, HudResponse …)
-│   ├── memory_store.py       기억 저장과 읽기 (data/memories/<clip_id>/)
-│   ├── presentation.py       기억 → 안내 카드 (물체 이름을 밝힌 글 + 박스 이미지)
-│   ├── capture/intake.py     ① 영상을 클립으로 등록
-│   ├── represent/            ② 클립 → 기억 (전사, 단계 정리, 후보 프레임, 대상 찾기, 위치 찾기·빨간 상자)
-│   ├── transfer/             ③ answer.py 실험 답 (고르기만) · demo.py 데모 답과 안내 문장 (전문용어 괄호 풀이)
-│   ├── verify/results.py     ④ 사람 실험 결과 요약 (RQ1, RQ2)
-│   ├── study/records.py      실험 세션 기록 저장·읽기
-│   ├── providers/            llm.py (OpenAI 호환) · asr.py (Whisper, 받아 적기 API)
-│   ├── server/               FastAPI 서버: app.py(조립·화면) · clips.py(올리기·기억 만들기) · ask.py(질문) ·
-│   │                         study.py(실험) · events.py(실시간) · hub.py(허브 명령) · videos.py(ffmpeg)
-│   └── web/                  화면: demo.html(/) · glasses.html(/glasses) · dev.html(/dev) · study.html(/study) · cnc.html(/cnc) · hub.html(/hub)
-├── scripts/
-│   ├── start.sh              데모 한 번에 켜기 (준비물 확인 포함)
-│   └── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기
-├── glasses/                  안경 앱 (Rokid Glasses, 안드로이드·코틀린). cd glasses && ./gradlew installDebug
-│   └── app/src/main/java/…   MainActivity(메뉴·화면) · Hud(그리기) · Server(API) · Recorders(녹화·녹음)
-├── tests/                    pytest. 가짜 ASR·LLM으로 API 키 없이 돈다
-└── data/
-    ├── videos/               녹화본 한곳: expert/ study/ demo/          ← 올리지 않음
-    ├── clips/<clip_id>/      등록된 영상(연결), 전사, 후보 프레임, 처리 기록 ← 생성물
-    ├── memories/<clip_id>/   기억: memory.json, scene.json, frames/(근거와 .box.jpg), conditions/guide.json, demo.json
-    ├── study/records/        실험 세션 기록                             ← 개인 정보, 올리지 않음
-    └── _backup/<날짜>/       지난 데이터                                ← 올리지 않음
-```
-
-지난 코드(옛 실험 장치: 3D 모의 장비, VLM 평가, 버전 1~5, PC 클라이언트)는 `_backup/20261122/`에 있습니다. `_backup/` 폴더는 모두 `.gitignore`로 빠져 있습니다.
-
-## 모델 바꾸기
-
-- **LLM:** OpenAI 호환이면 `.env`의 `OPENAI_BASE_URL`과 모델 이름만 바꿉니다. 다른 형식의 API는 `src/vgm/providers/llm.py`에 `MultimodalLLM`(`generate(system, user, schema, images)`)을 구현합니다.
-- **ASR:** 다른 엔진은 `src/vgm/providers/asr.py`에 `Transcriber`(`transcribe(audio_path) -> Transcript`)를 구현합니다.
+영상에는 사람이 찍혀 있어 저장소에 올리지 않습니다 (`data/videos/`, 생성된 기억, 실험 기록은 `.gitignore`).
