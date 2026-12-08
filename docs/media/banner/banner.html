@@ -14,7 +14,9 @@ html, body { margin: 0; width: 1600px; height: 420px; background: transparent; }
     linear-gradient(180deg, #0b1013, #06080a);
   box-shadow: inset 0 0 0 1.5px rgba(68,255,150,.22);
   font-family: "Pretendard", "Apple SD Gothic Neo", -apple-system, sans-serif; color: #f2f5f7; }
-.inner { display: flex; flex-direction: column; align-items: center; }
+.inner { position: relative; display: flex; flex-direction: column; align-items: center; }
+/* 스마트 안경 선 그림: 제목 뒤에 옅게 (렌즈 두 개 + 브리지 + 안경다리) */
+.glasses { position: absolute; left: 50%; top: 50%; width: 1500px; transform: translate(-50%, -58%); opacity: .16; pointer-events: none; }
 /* 제목을 감싼 bounding box */
 .target { position: relative; padding: 26px 46px 22px; }
 .target i { position: absolute; width: 34px; height: 34px; border: 0 solid #44ff96; filter: drop-shadow(0 0 8px rgba(68,255,150,.55)); }
@@ -36,6 +38,14 @@ h1 b { background: linear-gradient(90deg, #44ff96, #7dffd0); -webkit-background-
 </head>
 <body>
 <div class="card"><div class="inner">
+  <svg class="glasses" viewBox="0 0 1500 360" fill="none" stroke="#44ff96" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="235" y="40" width="470" height="270" rx="72"/>
+    <rect x="795" y="40" width="470" height="270" rx="72"/>
+    <path d="M705 130 C 730 100, 770 100, 795 130"/>
+    <path d="M235 110 L 60 90 Q 25 86, 10 120"/>
+    <path d="M1265 110 L 1440 90 Q 1475 86, 1490 120"/>
+    <rect x="1130" y="62" width="110" height="46" rx="10" stroke-width="3" opacity=".9"/>
+  </svg>
   <div class="target"><i></i><i></i><i></i><i></i>
     <div class="label"><span>"이거"</span><em>0.78s · MDI</em></div>
     <h1>Visually Grounded <b>Memory</b></h1>
