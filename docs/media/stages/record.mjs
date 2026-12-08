@@ -43,7 +43,8 @@ await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceSc
 if (WHAT === "verify") {
   await send("Page.navigate", { url: `${SERVER}/study` });
   await sleep(2500);
-  await evalJs(`document.getElementById("results").style.display = "none"; 1`);  // 결과 칸은 아래에 잘려 보이므로 뺀다
+  // 결과 칸은 아래에 잘려 보이므로 빼고, 참가자 표를 화면 가운데에
+  await evalJs(`document.getElementById("results").style.display = "none"; document.getElementById("study").style.placeItems = "center"; 1`);
   const shot = await send("Page.captureScreenshot", { format: "png" });
   writeFileSync(OUT, Buffer.from(shot.result.data, "base64"));
   done();

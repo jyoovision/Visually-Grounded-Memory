@@ -3,7 +3,7 @@
 #   1-capture.jpg    MDI 시연 영상에서 "이거"라고 말하며 MDI 버튼을 가리킨 순간 (0.78초)
 #   2-represent.gif  docs/media/hero/make.sh 가 대표 GIF와 함께 만든다
 #   3-transfer.gif   데모 화면(/)에서 안경 시뮬레이터에 묻고, 안내대로 모의 CNC를 누르는 장면
-#   4-study.png     실험 화면(/study) 첫 장면
+#   4-experiment.png     실험 화면(/study) 첫 장면
 #
 #   docs/media/stages/make.sh      서버(:8000)가 켜져 있어야 한다
 #
@@ -37,5 +37,5 @@ ffmpeg -loglevel error -y -f concat -i "$BUILD/transfer/list.txt" \
   $OUT/3-transfer.gif
 
 node $OUT/record.mjs verify "$BUILD/verify.png"
-ffmpeg -loglevel error -y -i "$BUILD/verify.png" -vf scale=960:540:flags=lanczos $OUT/4-study.png
+ffmpeg -loglevel error -y -i "$BUILD/verify.png" -vf scale=960:540:flags=lanczos $OUT/4-experiment.png
 ls -la $OUT
