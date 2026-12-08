@@ -1,3 +1,3 @@
-from vgm.verify.evaluate import evaluate, format_report
+from vgm.verify.results import format_results, study_results
 
-__all__ = ["evaluate", "format_report"]
+__all__ = ["format_results", "study_results"]

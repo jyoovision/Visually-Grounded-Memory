@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱이 무엇을 쓰는지(권한)와 처음 켜지는 화면을 적는 곳 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />      <!-- 서버와 통신 -->
+    <uses-permission android:name="android.permission.CAMERA" />        <!-- 시연 녹화 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />  <!-- 녹화 음성, 음성 질문 -->
+
+    <!-- usesCleartextTraffic: 노트북 서버가 https가 아닌 http(예: http://192.168.0.10:8000)라서 허용한다 -->
+    <application
+        android:allowBackup="false"
+        android:label="VGM 안경"
+        android:theme="@style/Theme.Hud"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
+            android:exported="true"
+            android:launchMode="singleTop">  <!-- 켜져 있을 때 adb로 다시 보낸 명령도 받는다 (onNewIntent) -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

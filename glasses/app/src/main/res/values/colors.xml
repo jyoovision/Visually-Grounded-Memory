@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 웹 HUD(src/vgm/web/glasses.html)와 같은 색. Rokid Glasses는 초록 단색 화면이라 밝기만 남는다 -->
+<resources>
+    <color name="hud">#FF44FF96</color>       <!-- 웹 hud: 글, 선 -->
+    <color name="hud_dim">#7344FF96</color>   <!-- 웹 hud-dim: 보조 글, 위 막대, 조작 안내 -->
+    <color name="hud_glow">#7344FF96</color>  <!-- 글자 둘레의 은은한 빛 (text-shadow) -->
+    <color name="hud_fill">#1F44FF96</color>  <!-- 고른 항목의 바탕 -->
+    <color name="ink">#FFEEF1F5</color>       <!-- 웹 ink: 데모에서 AI가 하는 말 -->
+</resources>

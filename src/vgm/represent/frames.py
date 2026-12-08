@@ -15,8 +15,11 @@ MAX_WIDTH = 1280
 
 
 def frames_per_reference(reference_count: int) -> int:
-    """찾을 대상 하나에 3장을 쓰되, 그러면 상한을 넘을 만큼 많으면 1장만 쓴다."""
-    return 3 if 3 * reference_count <= MAX_TOTAL_FRAMES else 1
+    """찾을 대상 하나에 3장을 쓰되, 그러면 상한을 넘으면 2장, 그래도 넘으면 1장을 쓴다."""
+    for count in (3, 2):
+        if count * reference_count <= MAX_TOTAL_FRAMES:
+            return count
+    return 1
 
 
 def pointing_times(

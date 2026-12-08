@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>VGM 대표 장면</title>
+<!-- README 대표 GIF의 한 장면을 그리는 페이지. make.mjs가 render(t)를 시각마다 불러 화면을 캡처한다.
+     data.json(make.mjs가 기억에서 만든다): 단어와 시각, 단계·대상·상자, 안경 안내 문장, 모의 CNC 캡처 정보 -->
+<style>
+:root { --bg: #07090b; --panel: #0f1418; --line: #1f2a30; --ink: #eef2f5; --muted: #7f8d97;
+  --hud: #44ff96; --p1: #ffc857; --p2: #ff5a4e; --p3: #4fc3ff; }
+* { box-sizing: border-box; transition: none !important; animation: none !important; }  /* 움직임은 모두 render(t)가 계산한다 */
+html, body { margin: 0; width: 1200px; height: 600px; overflow: hidden; background: var(--bg); color: var(--ink);
+  font: 16px/1.4 "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif; }
+.top { position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; gap: 18px; padding: 0 26px; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 800; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; }
+.brand b { color: var(--hud); }
+.stages { display: flex; gap: 6px; }
+.stage { font: 700 12px ui-monospace, Menlo, monospace; letter-spacing: .12em; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); transition: all .3s; }
+.stage.on { color: #04140b; background: var(--hud); border-color: var(--hud); }
+.stage.done { color: var(--hud); border-color: #2f5a44; }
+.q { margin-left: auto; text-align: right; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.q b { color: var(--ink); font-size: 16px; display: block; }
+.scene { position: absolute; left: 0; right: 0; top: 64px; bottom: 0; opacity: 0; transition: opacity .35s; }
+.scene.on { opacity: 1; }
+.fade { opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s; }
+.fade.on { opacity: 1; transform: none; }
+
+/* ① CAPTURE */
+#video { position: absolute; left: 26px; top: 26px; width: 700px; height: 394px; border-radius: 14px; object-fit: cover; background: #000; }
+.rec { position: absolute; left: 40px; top: 40px; font: 700 12px ui-monospace, Menlo, monospace; color: #fff; background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 99px; }
+.rec::before { content: "● "; color: #ff4d4d; }
+.said { position: absolute; left: 752px; top: 26px; right: 26px; }
+.said h3 { margin: 0 0 14px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.words { display: flex; flex-wrap: wrap; gap: 6px 8px; font-size: 30px; font-weight: 700; line-height: 1.35; }
+.w { opacity: .14; transition: opacity .15s; position: relative; padding-bottom: 18px; }
+.w.on { opacity: 1; }
+.w.p1 { color: var(--p1); } .w.p2 { color: var(--p2); } .w.p3 { color: var(--p3); }
+.w small { position: absolute; left: 0; bottom: 0; font: 700 10.5px ui-monospace, Menlo, monospace; letter-spacing: .06em; white-space: nowrap; }
+.legend { position: absolute; left: 752px; right: 26px; top: 300px; display: grid; gap: 8px; font-size: 14.5px; color: var(--muted); }
+.legend div { display: flex; gap: 10px; align-items: center; }
+.legend i { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.legend b { color: var(--ink); }
+.subtitle { position: absolute; left: 26px; top: 434px; width: 700px; font-size: 15px; color: var(--muted); }
+
+/* ② REPRESENT: 왼쪽 지시어 → 장면 → 대상, 오른쪽 memory.json 이 함께 쌓인다 */
+.cards { position: absolute; left: 26px; top: 18px; width: 610px; display: grid; gap: 12px; }
+.card { display: grid; grid-template-columns: 236px 1fr; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; height: 135px; }
+.frame { position: relative; background: #000; }
+.frame img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.box { position: absolute; border: 3px solid #ff2d2d; box-shadow: 0 0 0 2px rgba(0,0,0,.4); opacity: 0; }
+.box.on { opacity: 1; }
+.card .txt { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.card .said2 { font-size: 14px; display: flex; align-items: baseline; gap: 8px; color: var(--muted); }
+.card .said2 b { color: var(--p2); font-size: 22px; }
+.card .said2 span { font: 12px ui-monospace, Menlo, monospace; }
+.card .obj { font-size: 17px; font-weight: 700; line-height: 1.3; }
+.card .obj::before { content: "→ "; color: var(--hud); }
+.card .step { font-size: 13.5px; color: var(--muted); margin-top: auto; }
+.card .step b { color: var(--hud); font: 700 12px ui-monospace, Menlo, monospace; margin-right: 6px; }
+.json { position: absolute; left: 656px; top: 18px; right: 26px; height: 435px; background: #05080a; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.json .head { padding: 9px 14px; border-bottom: 1px solid var(--line); font: 700 12.5px ui-monospace, Menlo, monospace; color: var(--hud); }
+.json pre { margin: 0; padding: 10px 14px; font: 12.5px/1.55 ui-monospace, Menlo, monospace; color: #c9d4da; white-space: pre-wrap; }
+.json .blk { display: block; border-radius: 6px; margin: 0 -6px; padding: 0 6px; }
+.json .k { color: #8fd3ff; } .json .s { color: #ffd37a; } .json .n { color: #b9f6ca; }
+.memline { position: absolute; left: 26px; right: 26px; top: 476px; font-size: 15px; color: var(--muted); text-align: center; }
+.memline code { font: 13px ui-monospace, Menlo, monospace; color: var(--hud); background: #0f1f17; padding: 2px 8px; border-radius: 6px; }
+
+/* ③ TRANSFER */
+.hud { position: absolute; left: 26px; top: 18px; width: 470px; height: 470px; border-radius: 22px; background: #000; box-shadow: inset 0 0 0 2px #1d2a22;
+  color: var(--hud); font-family: "SF Mono", ui-monospace, Menlo, monospace; padding: 16px; display: flex; flex-direction: column; }
+.hud .bar { display: flex; justify-content: space-between; font-size: 11px; color: rgba(68,255,150,.5); letter-spacing: .08em; }
+.hud .pages { position: relative; flex: 1; margin-top: 12px; }
+.hud .page { position: absolute; left: 0; right: 0; top: 0; }
+.hud .say { font-family: "Apple SD Gothic Neo", sans-serif; font-size: 18px; line-height: 1.45; color: var(--ink); }
+.hud .say mark { background: rgba(79,195,255,.18); color: var(--p3); border-radius: 4px; padding: 0 3px; }
+.hud .line { margin-top: 6px; font-size: 12.5px; color: rgba(68,255,150,.6); }
+.hud .pic { position: relative; margin: 12px -16px 0; }
+.hud .pic img { width: 100%; display: block; }
+.hud .foot { margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: rgba(68,255,150,.5); }
+.hud .foot .act { color: var(--hud); border: 1.5px solid var(--hud); background: rgba(68,255,150,.12); border-radius: 99px; padding: 3px 12px; }
+.hud .foot .dots { flex: 1; text-align: center; color: var(--hud); letter-spacing: .2em; }
+.novice { position: absolute; left: 526px; top: 18px; right: 26px; }
+.novice h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.cnc { position: relative; width: 648px; height: 364px; border-radius: 14px; overflow: hidden; background: #ddd; }
+.cnc img { position: absolute; transform-origin: 0 0; }
+.finger { position: absolute; left: 0; top: 0; font-size: 54px; line-height: 1; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); transform-origin: 40% 6%; will-change: transform; }
+.ripple { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 3px solid var(--hud); opacity: 0; }
+.ripple.on { animation: rip .6s ease-out forwards; }
+@keyframes rip { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(4.5); } }
+.oks { position: absolute; left: 526px; top: 430px; right: 26px; display: flex; gap: 10px; align-items: center; }
+.oks div { font-size: 16px; font-weight: 800; color: var(--hud); background: #0e2117; border: 1px solid #2f5a44; border-radius: 99px; padding: 6px 14px; opacity: 0; }
+.oks div b { font: 700 12px ui-monospace, Menlo, monospace; margin-right: 6px; opacity: .7; }
+.oks span { margin-left: auto; font-size: 14px; color: var(--muted); opacity: 0; }
+
+/* 끝 */
+.end { display: grid; place-items: center; text-align: center; }
+.end h1 { margin: 0; font-size: 40px; letter-spacing: -.02em; line-height: 1.3; }
+.end h1 b { color: var(--hud); }
+.end p { margin: 18px 0 0; font-size: 17px; color: var(--muted); }
+.end .award { margin-top: 26px; font-size: 14px; color: var(--p1); }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">Visually Grounded <b>Memory</b></div>
+  <div class="stages"><span class="stage" id="st1">① CAPTURE</span><span class="stage" id="st2">② REPRESENT</span><span class="stage" id="st3">③ TRANSFER</span></div>
+  <div class="q" id="q"></div>
+</div>
+
+<section class="scene" id="s1">
+  <video id="video" src="mdi.mp4" muted playsinline preload="auto"></video>
+  <div class="rec">숙련자 시연 · Rokid 안경</div>
+  <div class="said"><h3>전사 (word-level timestamp)</h3><div class="words" id="words"></div></div>
+  <div class="legend">
+    <div><i style="background:var(--p1)"></i><span><b>P1 절차</b> · 순서 말 "다음에"</span></div>
+    <div><i style="background:var(--p2)"></i><span><b>P2 지시어</b> · "이거", "저거"는 그 순간의 장면으로</span></div>
+    <div><i style="background:var(--p3)"></i><span><b>P3 용어</b> · 현장 약어 "MDI", "오버라이드"</span></div>
+  </div>
+  <div class="subtitle" id="sub"></div>
+</section>
+
+<section class="scene" id="s2">
+  <div class="cards" id="cards"></div>
+  <div class="json"><div class="head">memory.json</div><pre id="json"></pre></div>
+  <div class="memline">발화 + 발화 시점 프레임 → step 단위 <code>memory.json</code> · instruction · target · bounding box</div>
+</section>
+
+<section class="scene" id="s3">
+  <div class="hud" id="hud"></div>
+  <div class="novice"><h3>초보자가 혼자, 안경 안내를 보며</h3><div class="cnc" id="cnc"></div></div>
+  <div class="oks"><div id="ok0"><b>1/3</b>✓ MDI 모드</div><div id="ok1"><b>2/3</b>✓ 오버라이드 ↓</div><div id="ok2"><b>3/3</b>✓ 사이클 스타트</div><span id="okAll">세 단계 완료</span></div>
+</section>
+
+<section class="scene end" id="s4"><div>
+  <h1>Visually Grounded <b>Memory</b></h1>
+  <p>숙련자의 설명 → step 단위 memory → 안경 HUD 안내</p>
+  <div class="award">🏅 KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상</div>
+</div></section>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let D = null;
+const T = { s1: 0, s2: 7.6, s3: 13.8, s4: 24.2, end: 26.8 };  // 장면이 시작하는 시각 (초)
+const CUE = { "다음에": ["p1", "P1 순서"], "이거": ["p2", "P2 지시어"], "여기": ["p2", "P2 지시어"], "저거": ["p2", "P2 지시어"],
+              "mdi": ["p3", "P3 용어"], "MDI": ["p3", "P3 용어"], "오버라이드": ["p3", "P3 용어"] };
+const Q = {
+  s1: ["Capture", "1인칭 영상 + word-level timestamp 전사"],
+  s2: ["Represent", "지시어 → 발화 시점 프레임 grounding · bounding box"],
+  s3: ["Transfer", "step별 안내를 안경 HUD에, 초보자가 조작"],
+  s4: ["", ""],
+};
+
+async function setup() {
+  D = await (await fetch("data.json")).json();
+  $("words").innerHTML = D.words.map((w, i) => {
+    const cue = CUE[w.text];
+    return `<span class="w ${cue ? cue[0] : ""}" id="w${i}">${w.text === "mdi" ? "MDI" : w.text}${cue ? `<small>${cue[1]}</small>` : ""}</span>`;
+  }).join("");
+  const boxStyle = (b) => `left:${b.left * 100}%;top:${b.top * 100}%;width:${(b.right - b.left) * 100}%;height:${(b.bottom - b.top) * 100}%`;
+  $("cards").innerHTML = D.steps.map((s, i) => `<div class="card" id="c${i}">
+      <div class="frame"><img src="${s.frame}"><div class="box" id="b${i}" style="${boxStyle(s.box)}"></div></div>
+      <div class="txt"><div class="said2"><b>“${s.said}”</b><span>${s.time.toFixed(2)}초에 가리킨 대상</span></div>
+        <div class="obj">${s.object}</div>
+        <div class="step"><b>${i + 1}/${D.steps.length}</b>${s.instruction}</div></div></div>`).join("");
+  const key = (x) => `<span class="k">"${x}"</span>`, str = (x) => `<span class="s">"${x}"</span>`, num = (x) => `<span class="n">${x}</span>`;
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  $("json").innerHTML = `{\n  ${key("task")}: ${str(D.task)},\n  ${key("steps")}: [\n` + D.steps.map((s, i) => `<span class="blk" id="j${i}">` +
+    `    { ${key("order")}: ${num(i + 1)}, ${key("instruction")}: ${str(s.instruction)},\n` +
+    `      ${key("said")}: ${str(s.said)}, ${key("time")}: ${num(s.time)},\n` +
+    `      ${key("object")}: ${str(s.object)},\n` +
+    `      ${key("box")}: [${[s.box.left, s.box.top, s.box.right, s.box.bottom].map((x) => num(r3(x))).join(", ")}] }${i < D.steps.length - 1 ? "," : ""}</span>`).join("\n") + `\n  ]\n}`;
+  // 안경: 단계마다 한 장 (안내 문장 · 단계 · 근거 장면). 용어 풀이 괄호는 강조한다
+  const n = D.steps.length;
+  $("hud").innerHTML = `<div class="bar"><span>DEMO</span><span id="hudNum">1/${n}</span></div><div class="pages">` +
+    D.steps.map((s, i) => `<div class="page" id="pg${i}">
+      <div class="say" id="say${i}">${s.say.replace(/([A-Za-z ]+\([^)]*\))/g, "<mark>$1</mark>")}</div><div class="line" id="line${i}">${i + 1}. ${s.object}: ${s.instruction}</div>
+      <div class="pic" id="pic${i}"><img src="${s.frame}"><div class="box on" style="${boxStyle(s.box)}"></div></div></div>`).join("") +
+    `</div><div class="foot" id="hudFoot"><span class="act">● 말하기</span><span class="dots" id="dots"></span><span>⇆ 이전·다음</span><span>●● 뒤로</span></div>`;
+  // 모의 CNC: 누를 때마다 캡처한 네 장을 겹쳐 두고, 보이는 곳(crop)을 옮긴다
+  const c = D.cnc;
+  D.k = 648 / c.crops[0].w;
+  $("cnc").innerHTML = [0, 1, 2, 3].map((i) => `<img id="cnc${i}" src="cnc-${i}.png" style="width:${c.size.w * D.k}px">`).join("") +
+    `<div class="ripple" id="rip"></div><div class="finger" id="cur">👆</div>`;
+  await new Promise((ok) => { const v = $("video"); if (v.readyState >= 2) ok(); else v.addEventListener("loadeddata", ok, { once: true }); });
+  D.duration = $("video").duration;
+}
+
+const on = (id, yes) => $(id).classList.toggle("on", !!yes);
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const easeOut = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+const easeInOut = (x) => { x = clamp01(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+function fadeIn(id, t, at, dur = 0.6, rise = 14) {  // at초부터 dur초 동안 아래에서 올라오며 나타난다
+  const p = easeOut((t - at) / dur), el = $(id);
+  el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * rise}px)`;
+}
+const FADE = 0.5;  // 장면이 겹쳐 바뀌는 시간 (초)
+const ORDER = ["s1", "s2", "s3", "s4"];
+async function render(t) {
+  const scene = t < T.s2 ? "s1" : t < T.s3 ? "s2" : t < T.s4 ? "s3" : "s4";
+  // 장면 전환: 앞 장면이 사라지는 동안 다음 장면이 겹쳐 나타난다
+  ORDER.forEach((s, i) => {
+    const from = T[s], to = i < 3 ? T[ORDER[i + 1]] : Infinity;
+    const appear = i === 0 ? 1 : easeInOut((t - from + FADE / 2) / FADE);
+    const leave = 1 - easeInOut((t - to + FADE / 2) / FADE);
+    const o = Math.min(appear, leave), el = $(s);
+    el.style.opacity = o; el.style.visibility = o > 0 ? "visible" : "hidden";
+    el.style.transform = `translateY(${(1 - appear) * 10}px)`;
+  });
+  ["st1", "st2", "st3"].forEach((id, i) => {
+    const n = { s1: 0, s2: 1, s3: 2, s4: 3 }[scene];
+    $(id).className = `stage ${i === n ? "on" : i < n ? "done" : ""}`;
+  });
+  const [q, sub] = Q[scene];
+  $("q").innerHTML = q ? `<b>${q}</b>${sub}` : "";
+
+  // ① 영상과 자막
+  const VIDEO_FPS = 6;  // 영상은 초당 6장만 바꾼다 (GIF 크기). 자막과 다른 움직임은 그대로
+  const vt = Math.min(Math.floor(t * VIDEO_FPS) / VIDEO_FPS, D.duration - 0.05);
+  const v = $("video");
+  if (scene === "s1" && Math.abs(v.currentTime - vt) > 0.01) {
+    v.currentTime = vt;
+    await new Promise((ok) => v.addEventListener("seeked", ok, { once: true }));
+  }
+  if (scene === "s1") await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));  // 새 영상 프레임이 그려진 뒤 캡처
+  D.words.forEach((w, i) => {
+    const p = easeOut((t - w.start + 0.05) / 0.3), el = $(`w${i}`);
+    el.style.opacity = 0.14 + 0.86 * p; el.style.transform = `translateY(${(1 - p) * 6}px)`;
+  });
+  $("sub").textContent = t > D.words[D.words.length - 1].end ? "한 문장에 절차 · 지시어 · 용어 문제가 모두 들어 있다" : "";
+
+  // ② 지시어 → 장면 → 대상
+  D.steps.forEach((s, i) => {
+    const at = T.s2 + 0.4 + i * 1.7;
+    fadeIn(`c${i}`, t, at, 0.7, 18);
+    const p = easeInOut((t - at - 0.5) / 0.6), b = $(`b${i}`);
+    b.style.opacity = clamp01(p * 3); b.style.transform = `scale(${2.2 - 1.2 * p})`;
+    // 같은 단계의 JSON이 상자가 내려앉을 때 쌓인다. 새로 생긴 동안 초록으로 빛나다 사라진다
+    const jat = at + 0.8, j = $(`j${i}`);
+    fadeIn(`j${i}`, t, jat, 0.5, 8);
+    j.style.background = `rgba(68,255,150,${0.22 * (1 - easeOut((t - jat - 0.4) / 1.4)) * (t >= jat ? 1 : 0)})`;
+  });
+
+  // ③ 안경 안내를 보며 초보자가 세 곳을 차례로 누른다: MDI → FEED OVERRIDE(낮춤) → CYCLE START
+  const u = t - T.s3;
+  fadeIn("hud", t, T.s3 + 0.1, 0.6, 18);
+  const PAGE = [0, 4.0, 6.9];                 // 안경이 그 단계로 넘어가는 때
+  const PRESS = [3.1, 5.6, 8.4];              // 그 단계를 누르는 때
+  const page = u < PAGE[1] ? 0 : u < PAGE[2] ? 1 : 2;
+  D.steps.forEach((_, i) => {
+    const appear = i === 0 ? 1 : easeInOut((u - PAGE[i]) / 0.45), leave = i === 2 ? 1 : 1 - easeInOut((u - PAGE[i + 1]) / 0.35);
+    const el = $(`pg${i}`); el.style.opacity = Math.min(appear, leave); el.style.transform = `translateX(${(1 - appear) * 30 - (1 - leave) * 30}px)`;
+    const at = i === 0 ? T.s3 + 0.4 : T.s3 + PAGE[i] + 0.15;
+    ["say", "line", "pic"].forEach((id, j) => fadeIn(`${id}${i}`, t, at + j * 0.25, 0.5, 8));
+  });
+  $("hudNum").textContent = `${page + 1}/${D.steps.length}`;
+  $("dots").textContent = D.steps.map((_, i) => (i === page ? "●" : "○")).join(" ");
+  fadeIn("hudFoot", t, T.s3 + 1.0, 0.5, 6);
+
+  // 보이는 곳: 다음 단계로 넘어가면 그 대상 쪽으로 화면을 옮긴다
+  const c = D.cnc, k = D.k;
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const pan1 = easeInOut((u - PAGE[1] - 0.1) / 1.0), pan2 = easeInOut((u - PAGE[2] - 0.1) / 1.0);
+  const crop = { x: lerp(lerp(c.crops[0].x, c.crops[1].x, pan1), c.crops[2].x, pan2), y: lerp(lerp(c.crops[0].y, c.crops[1].y, pan1), c.crops[2].y, pan2) };
+  [0, 1, 2, 3].forEach((i) => {
+    const img = $(`cnc${i}`);
+    img.style.transform = `translate(${-crop.x * k}px, ${-crop.y * k}px)`;
+    img.style.opacity = i === 0 ? 1 : easeOut((u - PRESS[i - 1]) / 0.25);
+  });
+  // 손가락: 화면 밖에서 들어와 첫 대상으로, 그 뒤로는 화면이 옮겨 가는 동안 다음 대상으로
+  const tg = c.targets, m0 = easeInOut((u - 1.4) / 1.5);
+  const f1 = easeInOut((u - PAGE[1] - 0.3) / 1.0), f2 = easeInOut((u - PAGE[2] - 0.3) / 1.0);
+  const world = { x: lerp(lerp(tg[0].x, tg[1].x, f1), tg[2].x, f2), y: lerp(lerp(tg[0].y, tg[1].y, f1), tg[2].y, f2) };
+  const onScreen = { x: (world.x - crop.x) * k, y: (world.y - crop.y) * k + 4 };
+  const from = { x: 680, y: 430 };
+  const fx = lerp(from.x, onScreen.x, m0), fy = lerp(from.y, onScreen.y, m0);
+  const near = PRESS.map((p) => Math.sin(Math.PI * clamp01((u - p + 0.12) / 0.36)));
+  const dip = Math.max(near[0], near[2]);                        // 버튼: 눌렀다 뗀다
+  const twist = near[1] * -28;                                   // 다이얼: 왼쪽으로 돌린다
+  const cur = $("cur");
+  cur.style.opacity = clamp01((u - 1.2) / 0.4);
+  cur.style.transform = `translate(${fx - 54 * 0.4}px, ${fy - 54 * 0.06 + dip * 5}px) scale(${1 - dip * 0.12}) rotate(${twist}deg)`;
+  // 누른 곳에서 퍼지는 물결, 아래에 끝낸 단계
+  const last = PRESS.filter((p) => u >= p).length - 1;
+  const rip = $("rip");
+  if (last >= 0) {
+    const rt = clamp01((u - PRESS[last]) / 0.8);
+    rip.style.left = `${(tg[last].x - crop.x) * k}px`; rip.style.top = `${(tg[last].y - crop.y) * k}px`;
+    rip.style.opacity = 1 - rt; rip.style.transform = `scale(${0.6 + easeOut(rt) * 4.4})`;
+  } else rip.style.opacity = 0;
+  PRESS.forEach((p, i) => fadeIn(`ok${i}`, t, T.s3 + p + 0.3, 0.5, 8));
+  fadeIn("okAll", t, T.s3 + PRESS[2] + 0.8, 0.6, 6);
+}
+window.setup = setup; window.render = render; window.T = T;
+</script>
+</body>
+</html>

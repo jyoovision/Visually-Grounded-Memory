@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# 데모를 한 번에 켠다: 준비물 확인 → VGM 서버 → 안경 연결(화면 미러 포함) → 데모 화면 창.
+# 단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춘다.
+#
+#   scripts/start.sh                 핫스팟으로 안경 연결 (rokid.sh --hot)
+#   scripts/start.sh --wifi          안경이 지금 붙어 있는 Wi-Fi 그대로 (rokid.sh)
+#   scripts/start.sh --no-glasses    안경 없이 (데모 화면의 안경 시뮬레이터가 대신한다)
+#   scripts/start.sh status          무엇이 켜져 있는지
+#   scripts/start.sh stop            미러·안경 연결·서버 끄기
+#
+# 데모 화면: http://127.0.0.1:8000/   (안경 · 기억 만들기 과정 · 모의 CNC. 안경을 연결하면 안경 칸이 실물 안경)
+# 허브: /hub     실험: /study     개발자: /dev     안경 시뮬레이터: /glasses
+set -u
+cd "$(dirname "$0")/.." || exit 1
+ROOT=$(pwd)
+STATE="$HOME/.cache/vgm-rokid"; mkdir -p "$STATE"
+SERVER=http://127.0.0.1:8000
+
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
+fail() { printf '  \033[31m✗\033[0m %s\n' "$*"; }
+step() { printf '\n\033[1m[%s] %s\033[0m\n' "$1" "$2"; }
+hint() { printf '    → %s\n' "$*"; }
+die()  { fail "$1"; shift; for h in "$@"; do hint "$h"; done; echo; exit 1; }
+up()   { curl -s -m 2 "$1" >/dev/null 2>&1; }
+
+GLASSES=hot
+case "${1:-}" in
+  --wifi) GLASSES=wifi ;;
+  --no-glasses) GLASSES=none ;;
+  status)
+    step "상태" ""
+    up "$SERVER/api/health" && ok "VGM 서버 ($SERVER)" || warn "VGM 서버 꺼짐"
+    scripts/rokid.sh status | sed -n '3,$p'
+    exit 0 ;;
+  stop)
+    scripts/rokid.sh stop
+    lsof -ti tcp:8000 -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null && echo "VGM 서버를 껐습니다."
+    exit 0 ;;
+  "") ;;
+  *) sed -n 2,14p "$0"; exit 1 ;;
+esac
+
+# ── 1. 준비물 ────────────────────────────────────────────────────────────
+step 1 "준비물 확인"
+eval "$(conda shell.bash hook 2>/dev/null)" && conda activate vgm 2>/dev/null \
+  || die "conda 환경 vgm이 없습니다." "conda env create -f environment.yml"
+ok "conda 환경 vgm"
+for tool in ffmpeg ffprobe; do command -v $tool >/dev/null || die "$tool 이 없습니다." "brew install ffmpeg"; done
+ok "ffmpeg"
+grep -q '^OPENAI_API_KEY=..' .env 2>/dev/null || die ".env에 OPENAI_API_KEY가 없습니다 (기억 만들기와 답하기에 필요)." "cp .env.example .env 후 키를 채우세요"
+ok "API 키 (.env, 값은 보이지 않음)"
+MEM=$(ls -d data/memories/*/ 2>/dev/null | while read -r d; do [ -f "$d/memory.json" ] && echo x; done | wc -l | tr -d ' ')
+if [ "$MEM" -gt 0 ]; then ok "기억 ${MEM}개 (data/memories)"
+else warn "기억이 없습니다. 데모 중 영상을 올리면 Represent 칸에서 만들어집니다"; fi
+if [ "$GLASSES" != none ]; then
+  command -v scrcpy >/dev/null || die "scrcpy가 없습니다 (안경 화면 미러)." "brew install scrcpy" "또는 안경 없이: scripts/start.sh --no-glasses"
+  ok "scrcpy"
+fi
+
+# ── 2. VGM 서버 ──────────────────────────────────────────────────────────
+step 2 "VGM 서버"
+if up "$SERVER/api/health"; then
+  ok "이미 켜져 있습니다"
+  up "$SERVER/glasses" || warn "켜져 있는 서버가 옛 코드입니다 → scripts/start.sh stop 후 다시 실행하세요"
+else
+  if lsof -ti tcp:8000 -sTCP:LISTEN >/dev/null 2>&1; then
+    die "8000번 포트를 다른 프로그램이 쓰고 있습니다." "lsof -i :8000 으로 확인 후 끄세요"
+  fi
+  nohup vgm serve --host :: --port 8000 > "$STATE/server.log" 2>&1 &
+  for _ in $(seq 1 30); do up "$SERVER/api/health" && break; sleep 1; done
+  up "$SERVER/api/health" || die "서버가 켜지지 않습니다." "기록: $STATE/server.log"
+  ok "켰습니다 (기록: $STATE/server.log)"
+fi
+
+# ── 3. 안경 ────────────────────────────────────────────────────────────
+if [ "$GLASSES" = none ]; then
+  step 3 "안경"; warn "안경 없이 진행합니다 (데모 화면의 안경 칸이 시뮬레이터로 대신합니다)"
+else
+  step 3 "안경 연결"
+  if [ "$GLASSES" = wifi ]; then scripts/rokid.sh; else scripts/rokid.sh --hot; fi \
+    || die "안경을 연결하지 못했습니다 (위의 ✗ 참고)." "고친 뒤 다시 실행하거나, 안경 없이: scripts/start.sh --no-glasses"
+fi
+
+# ── 4. 데모 화면 ─────────────────────────────────────────────────────────
+step 4 "데모 화면 창"
+CHROME="/Applications/Google Chrome.app"
+PAGE="$SERVER/?glasses=$([ "$GLASSES" = none ] && echo sim || echo real)"
+if [ -d "$CHROME" ]; then
+  open -na "$CHROME" --args --new-window --app="$PAGE" --start-maximized
+  ok "Chrome 앱 창으로 열었습니다 (전체 화면: ⌃⌘F)"
+else
+  open "$PAGE"; ok "기본 브라우저로 열었습니다"
+fi
+
+printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n'
+printf '  데모 %s/ · 허브 %s/hub · 실험 %s/study · 개발자 %s/dev · 안경 시뮬레이터 %s/glasses\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"

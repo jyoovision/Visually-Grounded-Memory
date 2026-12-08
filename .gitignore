@@ -5,7 +5,12 @@
 data/clips/
 data/memories/
 data/eval/report.json
+data/eval/rq1_report.json
 data/samples/
+# 실험 참가자 기록 (개인 정보)
+data/study/records/
+data/study/assignments.json
+data/study/report.md
 *.MOV
 *.mov
 *.mp4
@@ -18,5 +23,9 @@ __pycache__/
 .DS_Store
 client/out/
 
-# 예전 문서 (최신 코드와 다를 수 있어 저장소에 올리지 않는다)
-docs/backup_*/
+# 백업 폴더 (data/_backup/<날짜>/, docs/_backup/<날짜>/). 최신 코드와 다를 수 있어 저장소에 올리지 않는다
+_backup/
+
+# 녹화본 한곳 (사람이 찍혀 있다). 설명 파일만 올린다
+data/videos/**
+!data/videos/README.md

@@ -20,6 +20,10 @@ class Settings:
     asr_model: str
     asr_language: str | None
     box_model: str | None = None  # 물체의 위치를 찾는 호출에만 쓰는 모델. 없으면 llm_model을 쓴다
+    question_asr_model: str = "gpt-4o-transcribe"  # 음성 질문 받아 적기 API 모델. "local"이면 로컬 Whisper
+    # 안경에서 올라온 세로 영상(광각)을 가로 4:3으로 잘라 기억을 만든다. 원본은 data/videos/ 에 그대로 둔다
+    capture_crop_y: float = 0.5   # 자를 위치: 0 = 맨 위, 0.5 = 가운데, 1 = 맨 아래
+    capture_zoom: float = 1.0     # 1 = 폭 전체, 1.5 = 가운데 2/3만 (더 크게)
 
     @property
     def clips_dir(self) -> Path:
@@ -28,6 +32,11 @@ class Settings:
     @property
     def memories_dir(self) -> Path:
         return self.data_dir / "memories"
+
+    @property
+    def videos_dir(self) -> Path:
+        """녹화본을 모아 두는 곳: expert/(숙련자 시연, 기억 재료) · study/(참가자에게 보여 줄 영상) · demo/(데모 촬영본)"""
+        return self.data_dir / "videos"
 
     def resolve(self, relative_path: str) -> Path:
         """스키마에 저장된 상대 경로를 실제 경로로 바꾼다."""
@@ -49,4 +58,7 @@ def get_settings() -> Settings:
         asr_model=env.get("VGM_ASR_MODEL") or "small",
         asr_language=env.get("VGM_ASR_LANGUAGE") or None,
         box_model=env.get("VGM_BOX_MODEL") or None,
+        question_asr_model=env.get("VGM_QUESTION_ASR_MODEL") or "gpt-4o-transcribe",
+        capture_crop_y=float(env.get("VGM_CAPTURE_CROP_Y") or 0.5),
+        capture_zoom=float(env.get("VGM_CAPTURE_ZOOM") or 1.0),
     )

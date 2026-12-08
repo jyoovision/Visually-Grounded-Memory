@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 from datetime import datetime, timezone
@@ -20,7 +21,7 @@ from vgm.schemas import Clip
 def register_clip(
     video_path: str | Path, consent: bool, settings: Settings | None = None
 ) -> Clip:
-    """영상을 데이터 폴더로 복사하고 길이·음성 유무·동의 여부를 기록한다.
+    """영상을 데이터 폴더에 넣고 길이·음성 유무·동의 여부를 기록한다.
 
     촬영된 사람의 동의가 없으면 등록하지 않는다. 같은 영상을 다시 등록하면 같은 id가 나온다.
     """
@@ -41,7 +42,7 @@ def register_clip(
     folder = settings.clips_dir / clip_id
     folder.mkdir(parents=True, exist_ok=True)
     stored = folder / f"source{source.suffix.lower()}"
-    shutil.copyfile(source, stored)
+    _place(source, stored)
 
     clip = Clip(
         id=clip_id,
@@ -63,6 +64,20 @@ def load_clip(clip_id: str, settings: Settings | None = None) -> Clip:
             f"등록되지 않은 클립입니다: {clip_id} (먼저 vgm capture로 등록하세요)"
         )
     return Clip.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def _place(source: Path, stored: Path) -> None:
+    """영상을 클립 폴더에 둔다. 같은 디스크면 하드 링크로 두어 영상이 두 벌 생기지 않게 하고,
+    링크를 만들 수 없으면(다른 디스크 등) 복사한다. 원본을 지우거나 옮겨도 클립의 영상은 남는다.
+    """
+    if stored.exists():
+        if stored.samefile(source):
+            return
+        stored.unlink()
+    try:
+        os.link(source, stored)
+    except OSError:
+        shutil.copyfile(source, stored)
 
 
 def _probe(video_path: Path) -> tuple[float, bool]:

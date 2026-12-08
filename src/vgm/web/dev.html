@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VGM 개발자 뷰</title>
+<style>
+:root {
+  --bg: #f5f6f8; --panel: #fff; --ink: #1b2130; --muted: #687385; --line: #e2e5ea; --code: #f7f8fa;
+  --accent: #2f6fed; --accent-soft: #e9f0ff; --ok: #12804a; --ok-soft: #e3f5ea;
+  --warn: #a95a00; --warn-soft: #fff1dd; --bad: #c62828; --bad-soft: #fdeaea;
+  --add: #d9f6e3; --chg: #ffe9b8; --box: #22e36b;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111419; --panel: #191d24; --ink: #e5e8ee; --muted: #97a1b2; --line: #2a303a; --code: #14171c;
+    --accent: #6b9bff; --accent-soft: #1d2a44; --ok: #4fd08c; --ok-soft: #16301f;
+    --warn: #ffb35c; --warn-soft: #382812; --bad: #ff7b7b; --bad-soft: #3b1c1c;
+    --add: #14422a; --chg: #4a3a10;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif; }
+header { display: flex; gap: 12px; align-items: center; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+header h1 { font-size: 15px; margin: 0; }
+header a { color: var(--muted); font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+.dot.on { background: var(--ok); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; gap: 14px; padding: 14px 18px; align-items: start; }
+@media (max-width: 1200px) { .layout { grid-template-columns: 200px minmax(0, 1fr); } .right { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.panel h2 { font-size: 12px; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.clips { display: flex; flex-direction: column; gap: 6px; }
+.clip-row { display: flex; gap: 4px; align-items: stretch; }
+.clip-row .clip-item { flex: 1; min-width: 0; }
+.clip-del { flex: none; width: 28px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: transparent; color: #c0392b; cursor: pointer; font-size: 13px; }
+.clip-del:hover { background: rgba(192, 57, 43, .12); }
+.clip-del:disabled { opacity: .3; cursor: not-allowed; }
+.clip-item { text-align: left; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 8px; padding: 7px 9px; cursor: pointer; font: inherit; }
+.clip-item.active { border-color: var(--accent); background: var(--accent-soft); }
+.clip-item b { font-size: 12px; word-break: break-all; }
+.badge { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 99px; background: var(--line); color: var(--muted); }
+.badge.done { background: var(--ok-soft); color: var(--ok); }
+.badge.representing, .badge.queued { background: var(--warn-soft); color: var(--warn); }
+.badge.failed { background: var(--bad-soft); color: var(--bad); }
+.stepper { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 4px; }
+.stepper span { font-size: 11.5px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.stepper .done { border-color: var(--ok); color: var(--ok); }
+.stepper .now { border-color: var(--warn); color: var(--warn); animation: pulse 1.1s infinite; }
+@keyframes pulse { 50% { opacity: .4; } }
+.stage { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+.stage > h3 { margin: 0 0 2px; font-size: 15px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.stage > .what { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+.stage.waiting { opacity: .55; }
+.num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+.pending { color: var(--warn); }
+.error { background: var(--bad-soft); color: var(--bad); padding: 8px 10px; border-radius: 8px; margin: 8px 0; white-space: pre-wrap; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+.sub { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 4px; }
+pre, .json { background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: auto; max-height: 420px; white-space: pre; }
+pre.wrap { white-space: pre-wrap; }
+.json .k { color: var(--accent); }
+.json .s { color: var(--ok); }
+.json .n { color: var(--warn); }
+.json .z { color: var(--muted); }
+.json .add { background: var(--add); border-radius: 3px; }
+.json .chg { background: var(--chg); border-radius: 3px; }
+.json .was { color: var(--muted); text-decoration: line-through; margin-left: 6px; }
+.legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); margin: 4px 0; flex-wrap: wrap; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.legend .a::before { background: var(--add); } .legend .c::before { background: var(--chg); }
+.call { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.call .head { font-size: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; margin-bottom: 6px; }
+.call .head b { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+details summary { cursor: pointer; font-size: 12px; color: var(--muted); margin: 4px 0; }
+.words { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.words span { font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+.words span i { font-style: normal; color: var(--muted); font-size: 10.5px; margin-left: 4px; }
+.target { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+.target .title { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.frames { display: flex; gap: 8px; flex-wrap: wrap; }
+.frame { position: relative; display: inline-block; line-height: 0; border-radius: 6px; overflow: hidden; background: #000; border: 3px solid transparent; }
+.frame img { display: block; max-width: 100%; }
+.frames .frame { width: 200px; opacity: .5; }
+.frames .frame.chosen { opacity: 1; border-color: var(--box); }
+.frame .tag { position: absolute; left: 5px; top: 5px; background: #000b; color: #fff; font-size: 11px; line-height: 1.4; padding: 1px 6px; border-radius: 4px; }
+.frame .pick { position: absolute; right: 5px; top: 5px; background: var(--box); color: #04230f; font-size: 11px; font-weight: 700; line-height: 1.4; padding: 1px 6px; border-radius: 4px; }
+.frame .box { position: absolute; border: 3px solid var(--box); box-shadow: 0 0 0 1px #0009; }
+.big .frame { width: min(100%, 520px); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12.5px; margin-top: 6px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 5px 6px; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 11.5px; }
+.ask { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; font-size: 12.5px; }
+.ask img { max-width: 100%; border-radius: 6px; margin-top: 6px; display: block; }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+label.follow { margin-left: auto; font-size: 12px; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+/* ?embed=1 : 데모 화면(/)의 Represent 칸. 머리말과 양옆 칸을 숨기고, 늘 가장 새 클립을 따라가며 진행 중인 단계로 내려간다 */
+body.embed header, body.embed aside { display: none; }
+body.embed .layout { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
+body.embed .stage { margin-bottom: 8px; padding: 10px 12px; }
+body.embed { font-size: 12.5px; }
+details.clip-toggle { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--panel); }
+details.clip-toggle > summary { cursor: pointer; padding: 10px 12px; display: flex; gap: 8px; align-items: center; list-style: none; }
+details.clip-toggle > summary::-webkit-details-marker { display: none; }
+details.clip-toggle > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+details.clip-toggle[open] > summary::before { transform: rotate(90deg); }
+details.clip-toggle[open] > summary { border-bottom: 1px solid var(--line); }
+details.clip-toggle > div { padding: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Visually Grounded Memory · 개발자 뷰</h1>
+  <span class="dot" id="dot"></span><span class="small muted" id="conn">연결 중…</span>
+  <span class="small muted" id="models"></span>
+  <a href="/">사용자 페이지 →</a>
+  <label class="follow"><input type="checkbox" id="follow" checked> 새 영상이 들어오면 따라가기</label>
+</header>
+<div class="layout">
+  <aside class="panel"><h2>클립</h2><div class="clips" id="clips"><div class="small muted">클립이 없습니다.</div></div></aside>
+  <main id="main"><div class="panel empty">클립을 고르거나, 사용자 페이지에서 영상을 보내 보세요.</div></main>
+  <aside class="right panel"><h2>Transfer (질문과 모델 응답)</h2><div id="asks"><div class="small muted">아직 질문이 없습니다.</div></div></aside>
+</div>
+<script>
+"use strict";
+const EMBED = new URLSearchParams(location.search).get("embed") === "1";
+if (EMBED) document.body.classList.add("embed");
+const STEPS = [["registered", "등록"], ["transcribed", "음성 인식"], ["steps", "① 기본 구조"], ["frames", "후보 프레임"],
+  ["grounded", "② 대상 찾기"], ["located", "③ 위치 찾기"], ["saved", "저장"]];
+const STAGE_OF = { _ProcedureAnswer: "s1", _GroundingAnswer: "s2", _LocateAnswer: "s3" };
+const runs = {};      // 클립 id -> 이 클립을 처리한 과정 (이벤트를 차례로 적용한 것)
+const clips = {};     // 클립 id -> {clip, state}
+let selected = null;
+
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+const sec = (t) => (t === null || t === undefined ? "" : `${Number(t).toFixed(2)}초`);
+const base = (path) => (path || "").split("/").pop();
+async function getJSON(url, options) {
+  const response = await fetch(url, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || response.statusText);
+  return body;
+}
+
+// ---------------- 이벤트를 과정으로 ----------------
+function newRun() {
+  return { state: "queued", step: "registered", error: null, transcript: null, queries: null,
+    s1: {}, s2: {}, s3: { calls: [] }, saved: null, version: Date.now() };
+}
+function apply(run, event) {
+  const d = event.data;
+  switch (event.type) {
+    case "registered": run.clip = d.clip; break;
+    case "started": run.state = "representing"; break;
+    case "model": {
+      const stage = STAGE_OF[d.schema];
+      if (stage === "s3") run.s3.calls.push(d);
+      else if (stage) run[stage].call = d;
+      break;
+    }
+    case "step":
+      run.step = d.step;
+      if (d.step === "transcribed") run.transcript = d.transcript;
+      if (d.step === "steps") Object.assign(run.s1, { memory: d.memory, skipped: d.skipped });
+      if (d.step === "frames") { run.queries = d.queries; run.s2.skipped = d.skipped; }
+      if (d.step === "grounded") Object.assign(run.s2, { found: d.found, objects: d.objects, memory: d.memory, skipped: d.skipped });
+      if (d.step === "located") Object.assign(run.s3, { boxes: d.boxes, observations: d.observations, memory: d.memory, skipped: d.skipped });
+      break;
+    case "saved": run.state = "done"; run.step = "saved"; run.saved = d; run.version = Date.now(); break;
+    case "failed": run.state = "failed"; run.error = d.error; break;
+  }
+  return run;
+}
+function runFrom(events) {
+  // 마지막 등록부터가 마지막 처리 과정이다.
+  let start = -1;
+  events.forEach((e, i) => { if (e.type === "registered") start = i; });
+  return events.slice(Math.max(start, 0)).reduce(apply, newRun());
+}
+
+// ---------------- JSON을 바뀐 곳과 함께 그리기 ----------------
+function jsonDiff(value, prev) {
+  const lines = [];
+  walk(value, prev, true, 0, undefined, "", lines);
+  return el("div", { class: "json" }, lines.map((parts) => el("div", {}, parts)));
+}
+function walk(value, prev, hasPrev, depth, key, comma, out) {
+  const pad = "  ".repeat(depth);
+  const head = key === undefined ? [pad] : [pad, el("span", { class: "k" }, JSON.stringify(key)), ": "];
+  if (value !== null && typeof value === "object") {
+    const isArray = Array.isArray(value);
+    const entries = isArray ? value.map((v, i) => [i, v]) : Object.entries(value);
+    const before = hasPrev && prev !== null && typeof prev === "object" && Array.isArray(prev) === isArray ? prev : undefined;
+    const [open, close] = isArray ? ["[", "]"] : ["{", "}"];
+    if (!entries.length) {
+      const mark = !hasPrev ? "add" : JSON.stringify(prev) !== JSON.stringify(value) ? "chg" : "";
+      out.push([...head, el("span", { class: mark }, open + close), comma]);
+      return;
+    }
+    out.push([...head, open]);
+    entries.forEach(([k, v], i) => walk(v, before ? before[k] : undefined, before ? k in before : false,
+      depth + 1, isArray ? undefined : k, i < entries.length - 1 ? "," : "", out));
+    out.push([pad, close, comma]);
+    return;
+  }
+  const type = typeof value === "string" ? "s" : typeof value === "number" || typeof value === "boolean" ? "n" : "z";
+  const mark = !hasPrev ? "add" : JSON.stringify(prev) !== JSON.stringify(value) ? "chg" : "";
+  const parts = [...head, el("span", { class: `${type} ${mark}` }, JSON.stringify(value)), comma];
+  if (mark === "chg") parts.push(el("span", { class: "was" }, JSON.stringify(prev)));
+  out.push(parts);
+}
+const legend = (from) => el("div", { class: "legend" }, el("span", { class: "a" }, "새로 생김"), el("span", { class: "c" }, "바뀜 (취소선은 이전 값)"), el("span", {}, `비교 기준: ${from}`));
+function emptyMemory(clipId) { return { clip_id: clipId, task: "", goal: null, context: "", steps: [], cautions: [] }; }
+const itemsOf = (memory) => [...memory.steps, ...memory.cautions];
+const stepTag = (step) => step.order ? `${step.order}단계` : "주의";
+
+// ---------------- 그리기 도구 ----------------
+function frame(path, opts = {}) {
+  const node = el("div", { class: "frame " + (opts.chosen ? "chosen" : "") },
+    el("img", { src: `/files/${path}?v=${opts.version || ""}`, alt: opts.tag || "프레임" }));
+  if (opts.box) {
+    const b = opts.box;
+    node.append(el("div", { class: "box", style: `left:${b.left * 100}%;top:${b.top * 100}%;width:${(b.right - b.left) * 100}%;height:${(b.bottom - b.top) * 100}%` }));
+  }
+  if (opts.tag) node.append(el("span", { class: "tag" }, opts.tag));
+  if (opts.chosen) node.append(el("span", { class: "pick" }, "선택"));
+  return node;
+}
+function callView(call, title, skipped, finished) {
+  if (!call) {
+    if (skipped) return el("div", { class: "muted small" }, "건너뜀: " + skipped);
+    if (finished) return el("div", { class: "muted small" }, "이 단계의 모델 호출 기록이 없습니다.");
+    return el("div", { class: "pending small" }, "모델 응답을 기다리는 중…");
+  }
+  return el("div", { class: "call" },
+    el("div", { class: "head" }, el("b", {}, title || call.schema), el("span", { class: "muted" }, `${call.model} · ${call.seconds.toFixed(1)}초`),
+      call.images.length ? el("span", { class: "muted" }, `이미지 ${call.images.length}장`) : null),
+    call.error ? el("div", { class: "error" }, "호출 실패: " + call.error) : el("pre", {}, JSON.stringify(call.answer, null, 2)),
+    el("details", {}, el("summary", {}, "모델에 보낸 프롬프트"),
+      el("pre", { class: "wrap" }, `[system]\n${call.system}\n\n[user]\n${call.user}` + (call.images.length ? `\n\n[images]\n${call.images.map((i) => `${i.label}  ${i.path}`).join("\n")}` : ""))));
+}
+function stage(num, title, what, reached, working, skipped, ...body) {
+  return el("div", { class: "stage" + (reached ? "" : " waiting") },
+    el("h3", {}, num ? el("span", { class: "num" }, num) : null, title, skipped ? el("span", { class: "badge" }, "건너뜀") : null),
+    el("div", { class: "what" }, what),
+    reached ? body : el("div", { class: working ? "pending" : "muted" }, working ? "진행 중…" : "아직 이 단계에 오지 않았습니다."));
+}
+function stepIndex(run) { return run.state === "done" ? STEPS.length : STEPS.findIndex(([k]) => k === run.step) + 1; }
+
+// ---------------- 화면 ----------------
+function renderClips() {
+  const items = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at));
+  if (!items.length) return;
+  $("clips").replaceChildren(...items.map((c) => {
+    const state = runs[c.clip.id]?.state || c.state;
+    const busy = state === "queued" || state === "representing";
+    return el("div", { class: "clip-row" },
+      el("button", { class: "clip-item" + (c.clip.id === selected ? " active" : ""), onclick: () => select(c.clip.id) },
+        el("b", {}, c.clip.id), el("div", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초 `, el("span", { class: "badge " + state }, state))),
+      el("button", { class: "clip-del", title: busy ? "기억을 만드는 중에는 지울 수 없습니다" : "클립과 기억을 함께 지우기 (원본 영상은 data/videos/에 남음)",
+        disabled: busy ? "" : null, onclick: () => removeClip(c.clip.id) }, "✕"));
+  }));
+}
+
+function render() {
+  const main = $("main");
+  if (EMBED) { main.replaceChildren(embedList()); return; }
+  if (!selected || !clips[selected]) { main.replaceChildren(el("div", { class: "panel empty" }, "클립을 고르거나, 사용자 페이지에서 영상을 보내 보세요.")); return; }
+  main.replaceChildren(clipView(selected));
+}
+
+// 데모 화면(Represent 칸): 클립마다 접는 토글. 새로 들어온 클립은 열린 채로 맨 위에 온다
+const opened = new Set();
+function embedList() {
+  const items = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at));
+  if (!items.length) return el("div", { class: "panel empty" }, "아직 클립이 없습니다. 영상이 들어오면 여기서 기억이 만들어집니다.");
+  return el("div", {}, items.map((c) => {
+    const id = c.clip.id;
+    const state = runs[id]?.state || c.state;
+    const box = el("details", { class: "clip-toggle", open: opened.has(id) ? "" : null },
+      el("summary", {}, el("b", {}, id), el("span", { class: "badge " + state }, state),
+        el("span", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초`)),
+      opened.has(id) ? clipView(id) : null);
+    box.addEventListener("toggle", () => {
+      if (box.open === opened.has(id)) return;
+      if (box.open) { opened.add(id); select(id); } else { opened.delete(id); render(); }
+    });
+    return box;
+  }));
+}
+
+function clipView(id) {
+  const run = runs[id];
+  const info = clips[id];
+  if (!run) return el("div", { class: "panel empty" }, "불러오는 중…");
+  if (run.finalOnly) return finalOnly(info, run);
+
+  const reached = stepIndex(run);
+  const working = run.state === "representing" || run.state === "queued";
+  const at = (key) => reached > STEPS.findIndex(([k]) => k === key);
+  const now = (key) => working && STEPS[reached]?.[0] === key;
+  const objects = Object.fromEntries((run.s2.objects || []).map((o) => [o.id, `${o.name} (${o.description})`]));
+  const clipId = info.clip.id;
+
+  return el("div", {},
+    el("div", { class: "stage" },
+      el("h3", {}, clipId, el("span", { class: "badge " + run.state }, run.state)),
+      el("div", { class: "what" }, `${Number(info.clip.duration).toFixed(1)}초 · 등록 ${info.clip.created_at}`),
+      el("div", { class: "stepper" }, STEPS.map(([, label], i) => el("span", { class: i < reached ? "done" : i === reached && working ? "now" : "" }, label))),
+      run.error ? el("div", { class: "error" }, "실패: " + run.error) : null),
+
+    stage(null, "입력 · 음성 인식", "Whisper가 만든 발화와 단어별 시각입니다. 이 단계는 LLM을 쓰지 않습니다.", at("transcribed"), now("transcribed"), null,
+      run.transcript && (run.transcript.segments.length ? run.transcript.segments.map((s) => el("div", { style: "margin-bottom:8px" },
+        el("div", {}, el("span", { class: "muted small" }, `[${s.index}] ${s.start.toFixed(2)}–${s.end.toFixed(2)}  `), s.text),
+        el("div", { class: "words" }, s.words.map((w) => el("span", {}, w.text, el("i", {}, w.start.toFixed(2))))))) : el("div", { class: "muted" }, "발화가 없습니다."))),
+
+    stage("1", "기본 구조 — 단계 정리", "전사만 보고 작업 이름과 목적, 순서 있는 단계(지시, 이유, 결과)와 주의사항, 대상을 가리킨 말(단어 번호)을 정합니다. 여기서 기억의 뼈대가 생기고, 물체·프레임·위치 칸은 비어 있습니다.",
+      at("steps"), now("steps"), run.s1.skipped,
+      el("div", { class: "cols" },
+        el("div", {}, el("div", { class: "sub" }, "모델 응답"), callView(run.s1.call, null, run.s1.skipped, !working)),
+        el("div", {}, el("div", { class: "sub" }, "코드가 정리한 단계"), stepsTable(run.s1.memory))),
+      el("div", { class: "sub" }, "기억 JSON: 빈 기억 → ①"), legend("빈 기억"),
+      run.s1.memory ? jsonDiff(run.s1.memory, emptyMemory(clipId)) : null),
+
+    stage("2", "대상 찾기 — 후보 프레임 중 선택", "가리킨 말을 하던 순간의 프레임 3장씩을 한 번에 보여 주고, 대상마다 물체와 근거 프레임을 고르게 합니다.",
+      at("grounded") || at("frames"), now("frames") || now("grounded"), run.s2.skipped,
+      (run.queries || []).map((q, k) => targetView(q, k, run, objects)),
+      el("div", { class: "sub" }, "모델 응답"), callView(run.s2.call, null, run.s2.skipped, !working),
+      run.s2.memory ? [el("div", { class: "sub" }, "기억 JSON: ① → ②"), legend("①"), jsonDiff(run.s2.memory, run.s1.memory)] : null),
+
+    stage("3", "위치 찾기 — 바운딩 박스", "물체마다 근거 프레임 한 장을 보여 주고 사각형을 받습니다 (0~1000 좌표 → 0~1 비율로 저장).",
+      at("located"), now("located"), run.s3.skipped,
+      boxesView(run, objects),
+      el("div", { class: "sub" }, `모델 응답 (물체마다 1회, ${run.s3.calls.length}회)`),
+      run.s3.calls.length ? run.s3.calls.map((c) => callView(c, `${c.schema} · ${base(c.images[0]?.path)}`))
+        : callView(null, null, run.s3.skipped, !working),
+      run.s3.memory ? [el("div", { class: "sub" }, "기억 JSON: ② → ③ (저장되는 memory.json)"), legend("②"), jsonDiff(run.s3.memory, run.s2.memory)] : null),
+  );
+}
+
+function stepsTable(memory) {
+  if (!memory) return el("div", { class: "pending small" }, "기다리는 중…");
+  if (!itemsOf(memory).length) return el("div", { class: "muted" }, "찾은 단계가 없습니다.");
+  const none = () => el("span", { class: "muted" }, "null");
+  return el("div", {},
+    el("div", { class: "small", style: "margin-bottom:4px" }, el("b", {}, memory.task), memory.goal ? ` — 목적: ${memory.goal}` : ""),
+    el("div", { class: "small muted", style: "margin-bottom:4px" }, "맥락: " + memory.context),
+    el("table", {}, el("tr", {}, el("th", {}, ""), el("th", {}, "instruction"), el("th", {}, "reason"), el("th", {}, "result"), el("th", {}, "가리킨 말 (said)")),
+      itemsOf(memory).map((r) => el("tr", { style: r.order ? "" : "color:var(--warn)" }, el("td", { style: "white-space:nowrap" }, stepTag(r)), el("td", {}, r.instruction),
+        el("td", {}, r.reason ?? none()), el("td", {}, r.result ?? none()),
+        el("td", {}, r.references.map((x) => el("div", {}, x.said ? `“${x.said}”` : el("span", { class: "muted" }, "없음"))))))));
+}
+
+function targetView(query, k, run, objects) {
+  const found = run.s2.found ? run.s2.found[k] : null;
+  const chosen = found && found.frame ? found.frame.path : null;
+  return el("div", { class: "target" },
+    el("div", { class: "title" }, el("b", {}, `대상 ${k + 1}`), query.said ? `“${query.said}”` : el("span", { class: "muted" }, "(가리킨 말 없음)"), el("span", { class: "muted" }, "→ " + query.instruction)),
+    el("div", { class: "frames" }, query.frames.map((f) => frame(f.path, { tag: sec(f.time), chosen: f.path === chosen }))),
+    found ? el("dl", { class: "kv" },
+      el("dt", {}, "물체"), el("dd", {}, found.object_id ? `${found.object_id} · ${objects[found.object_id] || ""}` : el("span", { class: "muted" }, "하나로 좁히지 못함 (null)")),
+      el("dt", {}, "근거 프레임"), el("dd", {}, found.frame ? `${sec(found.frame.time)} (${base(found.frame.path)})` : el("span", { class: "muted" }, "없음")),
+      el("dt", {}, "모델이 본 것"), el("dd", {}, found.observation || "")) : el("div", { class: "pending small" }, "모델이 고르는 중…"));
+}
+
+function boxesView(run, objects) {
+  if (!run.s3.memory) return null;
+  const refs = itemsOf(run.s3.memory).flatMap((r) => r.references.map((x) => ({ ...x, request: r })));
+  const found = run.s2.found || [];
+  return refs.map((ref, k) => {
+    if (!ref.frame) return null;
+    const call = run.s3.calls.find((c) => base(c.images[0]?.path) === base(ref.frame));
+    const raw = call && call.answer ? call.answer.box : null;
+    // 저장이 끝났으면 서버가 실제로 사각형을 그린 이미지를, 아니면 클립 프레임 위에 사각형을 겹쳐 보여 준다.
+    const image = run.saved && ref.box
+      ? frame(ref.frame.replace(/\.jpg$/, ".box.jpg"), { tag: `저장된 .box.jpg · ${sec(ref.time)}`, version: run.version })
+      : frame(found[k]?.frame?.path || ref.frame, { tag: sec(ref.time), box: ref.box });
+    return el("div", { class: "target big" },
+      el("div", { class: "title" }, el("b", {}, stepTag(ref.request)), ref.said ? `“${ref.said}”` : "", el("span", { class: "muted" }, `→ ${ref.object_id} · ${objects[ref.object_id] || ""}`)),
+      image,
+      el("dl", { class: "kv" },
+        el("dt", {}, "모델 응답 (0~1000)"), el("dd", {}, raw ? `left ${raw.left}, top ${raw.top}, right ${raw.right}, bottom ${raw.bottom}` : el("span", { class: "muted" }, call?.error ? "호출 실패" : "null (찾지 못함)")),
+        el("dt", {}, "저장한 box (0~1)"), el("dd", {}, ref.box ? JSON.stringify(ref.box) : el("span", { class: "muted" }, "null")),
+        run.s3.observations?.[k]?.includes("[위치를 받지 못함") ? [el("dt", {}, "문제"), el("dd", {}, run.s3.observations[k])] : null));
+  });
+}
+
+function finalOnly(info, run) {
+  const memory = run.final.memory;
+  const objects = Object.fromEntries(((run.final.scene || {}).objects || []).map((o) => [o.id, `${o.name} (${o.description})`]));
+  return el("div", {},
+    el("div", { class: "stage" },
+      el("h3", {}, info.clip.id, el("span", { class: "badge " + info.state }, info.state)),
+      el("div", { class: "what" }, "이 클립은 서버로 기억을 만든 기록(trace.json)이 없습니다. vgm represent로 만든 기억이라 단계별 모델 응답은 볼 수 없고, 저장된 결과만 보여 줍니다. 사용자 페이지나 client로 다시 보내면 단계별로 볼 수 있습니다.")),
+    memory ? el("div", { class: "stage" }, el("h3", {}, "저장된 근거 프레임"),
+      itemsOf(memory).flatMap((r) => r.references.filter((x) => x.frame).map((x) => el("div", { class: "target big" },
+        el("div", { class: "title" }, el("b", {}, stepTag(r)), x.said ? `“${x.said}”` : "", el("span", { class: "muted" }, `→ ${r.instruction} · ${objects[x.object_id] || ""}`)),
+        frame(x.box ? x.frame.replace(/\.jpg$/, ".box.jpg") : x.frame, { tag: sec(x.time), version: Date.now() }))))) : null,
+    el("div", { class: "stage" }, el("h3", {}, "저장된 기억 (memory.json)"), memory ? jsonDiff(memory, memory) : el("div", { class: "muted" }, "기억이 없습니다.")));
+}
+
+// ---------------- Transfer 기록 ----------------
+let askCount = 0;
+function addAsk(event) {
+  const d = event.data;
+  if (!askCount++) $("asks").replaceChildren();
+  if (event.type === "ask_failed") { $("asks").prepend(el("div", { class: "error" }, "질문 실패: " + d.error)); return; }
+  const calls = d.model || [];
+  $("asks").prepend(el("div", { class: "ask" },
+    el("div", {}, el("b", {}, d.question), d.voice ? el("span", { class: "small muted" }, " (음성)") : null),
+    el("div", { class: "small muted" }, `${d.presentation} · ${d.response.kind} · ${new Date(event.time * 1000).toLocaleTimeString()}`),
+    el("div", { style: "margin-top:4px" }, d.response.kind === "procedure" ? [el("div", {}, d.response.title), d.response.steps.map((st) => el("div", { class: "small" }, st.lines[0]))]
+      : d.response.lines.map((l) => el("div", {}, l))),
+    d.response.kind === "answer" && d.response.image_url ? el("img", { src: d.response.image_url, alt: "답의 근거 이미지" }) : null,
+    // 고르기(Route). 데모는 여기에 답 쓰기(_Answer), 안내 문장 만들기(_Narration)가 더해진다
+    calls.map((call) => el("details", {}, el("summary", {}, `모델 응답 · ${{ Route: "고르기", _Answer: "답 쓰기 (데모)", _Narration: "안내 문장 만들기 (데모)" }[call.schema] || call.schema}${call.images?.length ? ` (이미지 ${call.images.length}장)` : ""}`),
+      el("pre", {}, JSON.stringify(call.answer ?? call.error, null, 2)),
+      el("details", {}, el("summary", {}, "프롬프트"), el("pre", { class: "wrap" }, call.user))))));
+}
+
+// 클립 지우기: 클립 폴더(영상 연결, 전사, 처리 기록)와 기억 폴더를 함께 지운다. 원본 영상은 data/videos/에 남는다
+async function removeClip(clipId) {
+  if (!confirm(`${clipId}\n\n이 클립과 기억(전사, 처리 기록, 근거 프레임, 안내 카드)을 모두 지울까요?\n원본 영상은 data/videos/에 남습니다.`)) return;
+  try { await getJSON(`/api/clips/${encodeURIComponent(clipId)}`, { method: "DELETE" }); }
+  catch (error) { alert(`지우지 못했습니다: ${error.message}`); return; }
+  forget(clipId);
+}
+function forget(clipId) {
+  delete clips[clipId]; delete runs[clipId]; opened.delete(clipId);
+  if (selected === clipId) {
+    const next = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at))[0];
+    selected = null;
+    if (next) select(next.clip.id); else { $("clips").replaceChildren(el("div", { class: "small muted" }, "클립이 없습니다.")); render(); }
+  }
+  renderClips();
+}
+
+// ---------------- 불러오기와 실시간 ----------------
+async function select(clipId) {
+  selected = clipId;
+  renderClips();
+  if (!runs[clipId]) {
+    render();
+    const trace = await getJSON(`/api/clips/${encodeURIComponent(clipId)}/trace`).catch(() => []);
+    if (trace.length) runs[clipId] = runFrom(trace);
+    else runs[clipId] = { finalOnly: true, state: clips[clipId].state, final: await getJSON(`/api/clips/${encodeURIComponent(clipId)}`) };
+  }
+  if (selected === clipId) render();
+}
+
+function onEvent(event, live) {
+  // 지난 기록을 다시 그릴 때(live가 아닐 때)는 지금 서버에 있는 클립만 다룬다.
+  // 서버는 켜진 뒤의 이벤트를 메모리에 모두 갖고 있어서, 그 사이 백업하거나 지운 클립의 기록도 남아 있다.
+  const gone = (clipId) => !live && clipId && !clips[clipId];
+  if (event.type === "answered" || event.type === "ask_failed") {
+    if (!gone(event.data.response?.clip_id)) addAsk(event);
+    return;
+  }
+  const id = event.clip_id;
+  if (event.type === "deleted") { if (live && clips[id]) forget(id); return; }  // 다른 창에서 지운 것
+  if (!id || event.type === "asked" || gone(id)) return;
+  if (event.type === "registered") {
+    runs[id] = newRun();
+    clips[id] = { clip: event.data.clip, state: "queued" };
+    if (live && (EMBED || $("follow").checked)) selected = id;
+    if (live && EMBED) { opened.clear(); opened.add(id); }
+  }
+  if (!runs[id] || runs[id].finalOnly) return;   // 이 페이지가 처음부터 보지 못한 처리 과정
+  apply(runs[id], event);
+  clips[id].state = runs[id].state;
+  if (live) { renderClips(); if (EMBED ? opened.has(id) : id === selected) { render(); if (EMBED && id === selected) followStage(); } }
+}
+// 데모 화면: 진행 중인 단계(또는 마지막으로 끝난 단계)가 보이게 내려간다
+function followStage() {
+  const stages = [...document.querySelectorAll("#main details[open] .stage")];
+  const now = stages.find((x) => x.querySelector(".pending")) || stages.filter((x) => !x.classList.contains("waiting")).pop();
+  if (now) now.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function start() {
+  getJSON("/api/health").then((h) => { $("models").textContent = `LLM ${h.llm_model} · 위치 ${h.box_model} · ASR ${h.asr_model}`; }).catch(() => {});
+  for (const item of await getJSON("/api/clips")) clips[item.clip.id] = { clip: item.clip, state: item.state };
+  // 서버가 켜진 뒤의 이벤트로 이번 세션의 처리 과정을 다시 만든다. 그 뒤의 것은 실시간으로 받는다.
+  const past = await getJSON("/api/events/history").catch(() => []);
+  for (const event of past) onEvent(event, false);
+  renderClips();
+  const first = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at))[0];
+  if (EMBED) render();
+  else if (first) select(first.clip.id);
+  const source = new EventSource(`/api/events?after=${past.length ? past[past.length - 1].id : 0}`);
+  source.onopen = () => { $("dot").classList.add("on"); $("conn").textContent = "실시간 연결됨"; };
+  source.onerror = () => { $("dot").classList.remove("on"); $("conn").textContent = "연결 끊김, 다시 시도 중…"; };
+  for (const type of ["registered", "started", "model", "step", "saved", "failed", "asked", "answered", "ask_failed", "deleted"]) {
+    source.addEventListener(type, (m) => onEvent(JSON.parse(m.data), true));
+  }
+}
+start();
+</script>
+</body>
+</html>

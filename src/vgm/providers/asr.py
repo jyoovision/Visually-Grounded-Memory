@@ -1,12 +1,22 @@
-"""음성 인식(ASR). 다른 모델로 바꾸려면 Transcriber를 구현하고 get_transcriber를 고친다."""
+"""음성 인식(ASR). 다른 모델로 바꾸려면 Transcriber를 구현하고 get_transcriber를 고친다.
+
+두 가지로 나눠 쓴다.
+  - 장면 기록하기(get_transcriber): 로컬 faster-whisper. 지시어("여기", "이거")를 말한 순간을
+    알아야 해서 단어마다 시각을 받는다. 뒤에서 처리하니 몇 초 더 걸려도 괜찮다.
+  - 음성 질문(get_question_transcriber): OpenAI 받아 적기 API. 단어 시각이 필요 없고 빨라야 한다
+    (2초 질문 기준 로컬 medium 약 6~8초, API 약 1초). API가 실패하면 로컬로 받아 적는다.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Protocol
+import logging
 
 from vgm.config import Settings
 from vgm.schemas import Segment, Transcript, Word
+
+log = logging.getLogger(__name__)
 
 
 class Transcriber(Protocol):
@@ -22,11 +32,14 @@ class FasterWhisperTranscriber:
         self.name = f"faster-whisper:{model}:{language or 'auto'}"
         self._model_name = model
         self._language = language
+        self._model = None  # 처음 받아 적을 때 한 번만 불러 둔다 (부를 때마다 수 초~수십 초 걸린다)
 
     def transcribe(self, audio_path: Path) -> Transcript:
-        from faster_whisper import WhisperModel  # 무거운 import는 필요할 때만
+        if self._model is None:
+            from faster_whisper import WhisperModel  # 무거운 import는 필요할 때만
 
-        model = WhisperModel(self._model_name, device="auto", compute_type="int8")
+            self._model = WhisperModel(self._model_name, device="auto", compute_type="int8")
+        model = self._model
         # vad_filter: 무음 구간에서 Whisper가 없는 말을 지어내는 것을 줄인다.
         # word_timestamps: 지시어를 말한 순간을 알 수 있게 단어마다 시각을 받는다.
         segments, info = model.transcribe(
@@ -56,3 +69,51 @@ class FasterWhisperTranscriber:
 
 def get_transcriber(settings: Settings) -> Transcriber:
     return FasterWhisperTranscriber(settings.asr_model, settings.asr_language)
+
+
+class ApiTranscriber:
+    """OpenAI 받아 적기 API (gpt-4o-transcribe 등). 단어 시각 없이 글만 받는다."""
+
+    def __init__(self, api_key: str | None, base_url: str | None, model: str, language: str | None) -> None:
+        from openai import OpenAI
+
+        self.name = f"api:{model}:{language or 'auto'}"
+        self._client = OpenAI(api_key=api_key, base_url=base_url)
+        self._model = model
+        self._language = language
+
+    def transcribe(self, audio_path: Path) -> Transcript:
+        with audio_path.open("rb") as file:
+            result = self._client.audio.transcriptions.create(
+                model=self._model, file=file, **({"language": self._language} if self._language else {})
+            )
+        text = result.text.strip()
+        segments = [Segment(index=0, start=0.0, end=0.0, text=text, words=[])] if text else []
+        return Transcript(asr_model=self.name, language=self._language or "", segments=segments)
+
+
+class FallbackTranscriber:
+    """먼저 것으로 받아 적고, 실패하면(인터넷 끊김 등) 다음 것으로 받아 적는다."""
+
+    def __init__(self, first: Transcriber, backup: Transcriber) -> None:
+        self.name = first.name
+        self._first = first
+        self._backup = backup
+
+    def transcribe(self, audio_path: Path) -> Transcript:
+        try:
+            return self._first.transcribe(audio_path)
+        except Exception as error:  # noqa: BLE001 - API 오류 종류가 많다. 어떤 것이든 로컬로 넘어간다
+            log.warning("받아 적기 API 실패, 로컬로 받아 적습니다: %s", error)
+            return self._backup.transcribe(audio_path)
+
+
+def get_question_transcriber(settings: Settings) -> Transcriber:
+    """음성 질문용. VGM_QUESTION_ASR_MODEL=local 이거나 API 키가 없으면 로컬만 쓴다."""
+    local = get_transcriber(settings)
+    model = settings.question_asr_model
+    if model == "local" or not settings.llm_api_key:
+        return local
+    return FallbackTranscriber(
+        ApiTranscriber(settings.llm_api_key, settings.llm_base_url, model, settings.asr_language), local
+    )

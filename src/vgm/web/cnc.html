@@ -1,0 +1,1551 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNC 조작반</title>
+<!--
+  데모용 모의 CNC 조작반 (수직형 머시닝센터 + B축 로터리 테이블). 실제 장비처럼 보이고 실제처럼 동작하도록 흉내 냈다.
+  상표는 지어낸 것이다 (KORVAN). 화면 구성과 동작 순서는 일반적인 산업용 CNC 컨트롤러를 따른다.
+
+  실제처럼 막히는 곳들 (데모 시나리오에서 "숙련자가 알려 줘야 하는 것"):
+    - 켜면 비상정지(EMG)가 걸려 있다 → 비상정지 버튼을 풀고(클릭) RESET
+    - 원점복귀(ZRN 모드 + JOG FEED의 + 방향 키) 전에는 자동운전이 안 된다 (PS0224)
+    - 공작물이 클램프되어 있지 않으면 CYCLE START가 막힌다 (WORK CLAMP → CLAMP)
+    - 자동문이 열려 있으면 CYCLE START가 막히고, CONTROL MODE가 MACH(가공)이면 수동 이송도 막힌다
+    - B축은 클램프를 풀어야(B-AXIS UNCL 또는 M11) 움직인다
+    - 수동 주축(CW)은 S 값이 아니라 SPINDLE SPEED 다이얼을 따른다 (처음에 MIN이라 돌지 않는다)
+    - 절삭유 COOLANT가 OFF면 M08을 줘도 나오지 않는다 (AUTO여야 프로그램을 따른다)
+    - 기어 LOW에서는 2500/MIN 이상 돌지 않는다. 기어 변경은 주축이 멈췄을 때만 된다
+    - ATC 수동 교환은 ATC 키를 2초 눌러야 하고, Z가 원점에 있어야 한다
+    - 공구 길이 측정: T/PRESETTER ADV → JOG로 -Z 천천히 내리면 닿는 순간 H 값이 자동 입력 (급속으로 닿으면 알람)
+    - 원점복귀 전에 +방향으로 끝까지 가면 하드 오버트래블. OT RELEASE를 누른 채 RESET해야 풀린다
+    - 소수점 없이 X100 이라고 치면 0.1mm다
+    - 핸들은 펜던트 축 선택이 OFF일 때만 조작반의 HANDLE AXIS / MULTIPLY를 따른다 (×1K는 INC 전용)
+    - 프로그램 수정은 EDIT 모드 + MEMORY PROTECT 키를 0으로
+  데모 시나리오(기본): 바이스 → 싱블 → 래피드 25 → 스타트. ?scenario=setup 앞 버전, ?scenario=free 자유 조작, ?debug=1 체크리스트.
+  모든 조작은 window.cnc.log 에 쌓이고, 'cnc' 이벤트와 parent.postMessage({cnc}) 로도 나간다.
+-->
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2e33; user-select: none; -webkit-user-select: none;
+  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+button { font-family: inherit; cursor: pointer; }
+#fit { position: absolute; left: 50%; top: 50%; width: 1720px; height: 1010px; transform-origin: center center; }
+.machine { width: 100%; height: 100%; border-radius: 16px; padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 9px;
+  background: linear-gradient(180deg, #d4d2cb, #bdb9ae); box-shadow: 0 24px 70px rgba(0,0,0,.55), inset 0 1px 0 #fff; }
+
+/* 위 띠 */
+.brand { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 6px; color: #2c2c2c; }
+.brand > * { flex: none; white-space: nowrap; }
+.brand .logo { font: 900 21px/1 "Arial Black", Arial; letter-spacing: .08em; color: #1b3d8c; }
+.brand .model { font: 700 10.5px/1.25 Arial; letter-spacing: .12em; color: #4b4b4b; }
+.sticker { font: 800 8.5px/1.15 Arial; padding: 3px 6px; border-radius: 3px; text-align: center; }
+.sticker.warn { background: #f3c400; color: #111; border: 1.5px solid #111; }
+.sticker.danger { background: #c8102e; color: #fff; }
+.sticker.note { background: #fff; color: #333; border: 1px solid #888; font-weight: 600; }
+.meter { margin-left: auto; display: flex; gap: 10px; align-items: center; background: #2a2c30; padding: 5px 10px; border-radius: 6px; color: #bbb; font: 700 7.5px Arial; letter-spacing: .1em; }
+.meter .lcd { font: 700 15px/1 Menlo, monospace; color: #ff9d3a; background: #120a04; padding: 3px 6px; border-radius: 2px; letter-spacing: .05em; }
+.meter .bar { width: 120px; height: 10px; background: #111; border-radius: 2px; overflow: hidden; display: flex; }
+.meter .bar i { display: block; height: 100%; background: linear-gradient(90deg, #3cd65c 60%, #f3c400 80%, #e0302f); transition: width .2s; }
+
+.top { display: flex; gap: 12px; height: 560px; }
+
+/* LCD 화면 (밝은 테마) */
+.lcdunit { width: 1020px; flex: none; border-radius: 10px; padding: 12px 16px 8px; background: linear-gradient(#303236, #222428); box-shadow: inset 0 0 0 2px #3d4045; position: relative; }
+.lcdunit .tag { position: absolute; left: 22px; top: 1px; font: 700 8px Arial; color: #8a8d93; letter-spacing: .2em; }
+.screen { height: 476px; border: 5px solid #0b0b0b; border-radius: 4px; background: #eef3f4; color: #111; overflow: hidden; position: relative;
+  font: 14px/1.3 Menlo, Consolas, "Courier New", monospace; white-space: nowrap; display: flex; flex-direction: column; }
+.screen.off { background: #020203; }
+.screen.off > * { display: none; }
+.screen.dark { background: #050a17; color: #cfd8e8; }
+.hdr { display: flex; justify-content: space-between; background: #43c4cc; color: #00262a; padding: 1px 10px; font-weight: 700; }
+.hdr .sub { color: #005a63; font-weight: 400; margin-left: 10px; }
+.body { flex: 1; padding: 5px 10px; overflow: hidden; position: relative; }
+.keyin { height: 20px; padding: 0 10px; display: flex; justify-content: space-between; background: #fff; border-top: 1px solid #9bb; }
+.keyin .w { color: #c00; font-weight: 700; }
+.status { height: 20px; padding: 0 10px; display: flex; gap: 16px; background: #cfe2e4; color: #00323a; border-top: 1px solid #9bb; }
+.emg { color: #e00; font-weight: 700; animation: blink .8s steps(2) infinite; }
+.softlbl { display: grid; grid-template-columns: 24px repeat(10, 1fr) 24px; gap: 3px; padding: 3px; background: #b9c9cc; height: 34px; }
+.softlbl div { background: #f4f7f7; border: 1px solid #7d9599; color: #111; font: 700 11.5px/1 Arial; display: grid; place-items: center; border-radius: 2px; text-align: center; }
+.softlbl div.sel { background: #2b79ad; color: #fff; border-color: #1b4f73; }
+.softlbl div.arr { background: transparent; border: 0; color: #3d5a60; }
+@keyframes blink { 50% { opacity: .2; } }
+.pre { white-space: pre; }
+.c1 { color: #0b4f8c; } .c2 { color: #8a0b4d; } .c3 { color: #0a7a2a; } .c4 { color: #d00; } .dim { color: #6c7f84; }
+.cur { background: #ffd94a; color: #000; }
+.blk { background: #b9e3ff; }
+.mp { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: 1.2fr 1fr; gap: 5px; height: 100%; }
+.pane { border: 1px solid #8fb1b5; background: #fff; overflow: hidden; }
+.ph { background: #bfeef1; color: #00353b; font-weight: 700; font-size: 12px; padding: 0 6px; border-bottom: 1px solid #8fb1b5; display: flex; justify-content: space-between; }
+.pane .in { padding: 3px 8px; }
+.dash { display: grid; grid-template-columns: 1.3fr 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: 4px; height: 100%; font-size: 12px; }
+.dash .pane .in { padding: 2px 6px; }
+.p-pos { grid-column: 1; grid-row: 1 / 3; } .p-prog { grid-column: 1; grid-row: 3; }
+.p-stat { grid-column: 2; grid-row: 1; } .p-modal { grid-column: 2; grid-row: 2; } .p-state { grid-column: 2; grid-row: 3; }
+.p-load { grid-column: 3; grid-row: 1; } .p-tool { grid-column: 3; grid-row: 2; } .p-msg { grid-column: 3; grid-row: 3; }
+.dash .ph { font-size: 11px; }
+.dash .kv { font-size: 11.5px; line-height: 1.32; }
+.dash .modal { font-size: 11px; line-height: 1.25; }
+.dash .modal + .pre { font-size: 11px !important; }
+.mb { display: grid; grid-template-columns: 38px 1fr 50px; gap: 5px; align-items: center; font-size: 10.5px; line-height: 1.32; }
+.mb i { height: 7px; background: #e3ecee; border: 1px solid #9bb; display: block; }
+.mb b { display: block; height: 100%; background: #2b79ad; transition: width .15s; }
+.mb b.hi { background: #d04040; }
+.chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-top: 2px; }
+.chip { border: 1px solid #8fb1b5; border-radius: 2px; text-align: center; font-size: 10px; line-height: 1.15; padding: 2px 0; color: #00353b; background: #f6fafa; }
+.chip small { display: block; font-size: 8px; color: #6c7f84; }
+.chip.on { background: #43c4cc; color: #00262a; } .chip.on small { color: #00434a; }
+.chip.warn { background: #ffe14a; color: #000; }
+.msgs { font-size: 10.5px; line-height: 1.3; }
+.p-pos .in { display: flex; flex-direction: column; height: calc(100% - 16px); }
+.wo { margin-top: auto; border-top: 1px dashed #8fb1b5; padding-top: 3px; font-size: 11px; }
+.pbox .pt { color: #0b4f8c; font-size: 12px; }
+.pbox .pl { display: flex; gap: 10px; padding-left: 8px; font-size: 14px; line-height: 1.12; }
+.pbox .an { color: #8a0b4d; font-weight: 700; }
+.pbox.big .pl { font-size: 36px; line-height: 1.22; padding-left: 26px; gap: 28px; }
+.p-pos .pbox .pt { margin-top: 2px; }
+.pos4 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; }
+.kv { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; font-size: 13px; line-height: 1.38; }
+.kv b { font-weight: 400; color: #0b4f8c; }
+.kv span { text-align: right; }
+.modal { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0 4px; font-size: 12.5px; }
+.split { display: grid; grid-template-columns: 1fr 320px; gap: 10px; height: 100%; }
+.side { border-left: 1px solid #8fb1b5; padding-left: 10px; font-size: 13px; }
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl td, .tbl th { padding: 0 6px; text-align: right; font-weight: 400; }
+.tbl th { color: #00353b; background: #bfeef1; }
+.tbl td:first-child, .tbl th:first-child { text-align: left; }
+.tbl tr:nth-child(odd) td { background: #f6fafa; }
+.wgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 30px; }
+.wbox { display: grid; grid-template-columns: 54px 26px 1fr; font-size: 14px; border: 1px solid #c2d6d8; background: #fff; padding: 2px 6px; }
+canvas.gr { display: block; background: #fff; border: 1px solid #8fb1b5; }
+.boot { color: #cfd8e8; padding: 30px 40px; font-size: 14px; line-height: 1.6; }
+
+.softrow { display: grid; grid-template-columns: 54px repeat(10, 1fr) 54px; gap: 7px; margin: 8px 3px 0; }
+.sk { height: 32px; border-radius: 4px; background: linear-gradient(#f0efea, #c9c7c0); border: 1px solid #17181b; color: #333;
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,.2), 0 2px 0 #0e0e0e; font: 700 13px Arial; }
+.sk:active { transform: translateY(1px); }
+.ports { display: flex; gap: 16px; margin: 7px 6px 0; align-items: center; font: 700 7.5px Arial; color: #80838a; letter-spacing: .12em; }
+.ports .slot { width: 90px; height: 8px; border-radius: 2px; background: #0c0c0d; box-shadow: inset 0 1px 2px #000; }
+.ports .usb { width: 22px; height: 10px; border-radius: 1px; background: #0c0c0d; border: 2px solid #55585e; }
+
+/* MDI 키패드: 작고 촘촘한 흰 키 */
+.mdi { width: 420px; flex: none; border-radius: 10px; padding: 12px 12px; display: flex; flex-direction: column; gap: 7px; background: linear-gradient(#3a3d42, #2a2c30); box-shadow: inset 0 0 0 2px #45484e; }
+.kgrid { display: grid; grid-template-columns: 50px repeat(6, 1fr) 50px; gap: 6px; }
+.mk { height: 50px; border-radius: 4px; position: relative; padding: 0; border: 1px solid #0b0b0b; color: #141414;
+  background: linear-gradient(#f7f6f2, #d6d4cd); box-shadow: inset 0 -3px 0 rgba(0,0,0,.16), 0 2px 0 #090909; font: 700 18px Arial; }
+.mk sup { position: absolute; right: 4px; top: 3px; font-size: 10px; color: #666; }
+.mk.fn { font-size: 9px; color: #223; line-height: 1.1; }
+.mk.fn em { display: block; font-style: normal; font-size: 14px; color: #3b4b6b; }
+.mk.red { color: #c8102e; font-size: 10px; }
+.mk.sm { font-size: 10px; }
+.mk.on { outline: 3px solid #ffd94a; }
+.mk:active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.2); }
+.mdi .lbl { font: 700 7.5px Arial; color: #8d9097; letter-spacing: .2em; text-align: center; }
+
+/* 수동 펄스 발생기 */
+.pendant { flex: 1; border-radius: 14px; background: linear-gradient(#2f3236, #1d1f22); box-shadow: inset 0 0 0 2px #45484e, 0 10px 20px rgba(0,0,0,.35);
+  display: flex; flex-direction: column; align-items: center; padding: 12px 10px; gap: 6px; position: relative; }
+.pendant .title { font: 800 10px Arial; letter-spacing: .2em; color: #cfcfcf; }
+.pendant .sub { font: 700 7.5px Arial; color: #8d9097; letter-spacing: .14em; }
+.pendant .sels { display: flex; flex-direction: column; gap: 2px; align-items: center; flex: 1; justify-content: space-evenly; }
+.pendant .sel { display: flex; flex-direction: column; align-items: center; }
+.pendant .cable { position: absolute; top: -12px; left: 50%; width: 22px; height: 14px; margin-left: -11px; background: #111; border-radius: 3px 3px 0 0; }
+.knob text { font: 700 9px Arial; fill: #e6e6e6; cursor: pointer; }
+.knob text.in { fill: #f3c400; font-size: 6.5px; }
+.knob .kn { cursor: grab; }
+.wheel { cursor: grab; touch-action: none; }
+
+/* 기계 조작반: 작은 그림 키가 빽빽하게 */
+.op { flex: 1; border-radius: 10px; padding: 7px 8px; display: flex; gap: 6px; align-items: stretch; background: linear-gradient(#2a2c30, #1a1b1e); box-shadow: inset 0 0 0 2px #36393e; }
+.col { display: flex; flex-direction: column; gap: 5px; }
+.col > .grp, .col > div > .grp { flex: 1; display: flex; flex-direction: column; }
+.col > .pair { flex: 1; display: flex; gap: 5px; }
+.pair > .grp { flex: 1; display: flex; flex-direction: column; }
+.grp > .keys, .grp > .sel-row { flex: 1; align-content: center; align-items: center; }
+.grp { border: 1px solid #44474d; border-radius: 4px; padding: 3px 5px 5px; }
+.grp h6 { margin: 0 0 4px; font: 700 7.5px Arial; letter-spacing: .14em; color: #e4e4e4; text-align: center; background: #3a3d43; border-radius: 2px; padding: 2px 0; }
+.keys { display: grid; gap: 4px; justify-content: center; }
+.k { width: 45px; height: 43px; border-radius: 3px; position: relative; padding: 0; border: 1px solid #000; color: #1a1a1a;
+  background: linear-gradient(#f0efea, #c9c6be); box-shadow: inset 0 -3px 0 rgba(0,0,0,.22), 0 2px 0 #000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.k em { font-style: normal; font-size: 15px; line-height: 1; font-weight: 700; }
+.k span { font: 700 6.3px/1 Arial; letter-spacing: 0; }
+.k .led { position: absolute; left: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #5a4e3c; }
+.k.on .led { background: #6dff5a; box-shadow: 0 0 6px #6dff5a; }
+.k.blink .led { background: #6dff5a; box-shadow: 0 0 6px #6dff5a; animation: blink .5s steps(2) infinite; }
+.k:active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.2), 0 1px 0 #000; }
+.k.dark { background: linear-gradient(#5c6068, #3b3f46); color: #eee; }
+.k.blue { background: linear-gradient(#6aa6e6, #2f6fb5); color: #fff; }
+.k.red { background: linear-gradient(#f08080, #c83030); color: #fff; }
+.k.yel { background: linear-gradient(#ffe680, #e0b400); }
+.k.org { background: linear-gradient(#ffb35c, #e07000); color: #fff; }
+.bigb { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 700 7.5px Arial; color: #ddd; letter-spacing: .06em; text-align: center; }
+.rb { width: 54px; height: 54px; border-radius: 50%; border: 4px solid #0b0b0b; position: relative; box-shadow: 0 4px 0 #000, 0 6px 10px rgba(0,0,0,.6); }
+.rb:active { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
+.rb.start { background: radial-gradient(circle at 40% 32%, #ffffff, #d8d8d8 58%, #8a8a8a); }
+.rb.hold { background: radial-gradient(circle at 40% 32%, #555, #151515 60%, #000); }
+.rb.on, .rb.blink { box-shadow: 0 0 0 3px #6dff5a, 0 0 16px #6dff5a, 0 4px 0 #000; }
+.rb.blink { animation: blink .6s steps(2) infinite; }
+.rb.pw { width: 40px; height: 40px; border-width: 3px; }
+.rb.pon { background: radial-gradient(circle at 40% 32%, #fff, #dcdcdc 60%, #8f8f8f); }
+.rb.poff { background: radial-gradient(circle at 40% 32%, #555, #111 60%, #000); }
+.rb.otr { width: 44px; height: 44px; border-width: 3px; background: radial-gradient(circle at 40% 32%, #6aa6e6, #1c4f8a 60%, #0b2a4d); }
+.lampm { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-content: space-evenly; gap: 4px 2px; background: #111214; border-radius: 3px; padding: 5px 3px; }
+.lamp { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 6.2px/1.05 Arial; color: #cfcfcf; text-align: center; }
+.lamp i { width: 12px; height: 12px; border-radius: 50%; background: #3c3832; box-shadow: inset 0 1px 2px rgba(0,0,0,.7); }
+.lamp.on i { background: var(--c); box-shadow: 0 0 8px var(--c); }
+.lamp.on.blink i { animation: blink 1s steps(2) infinite; }
+.estop { width: 128px; height: 128px; border-radius: 50%; background: #f3c400; border: 3px solid #111; display: grid; place-items: center; position: relative; cursor: pointer; }
+.estop .cap { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; text-align: center; color: #ffd0d0; font: 800 7px Arial;
+  background: radial-gradient(circle at 40% 30%, #ff7070, #c8102e 58%, #730917); box-shadow: 0 9px 0 #4d0610, 0 12px 16px rgba(0,0,0,.6); transition: transform .12s, box-shadow .12s; }
+.estop.pressed .cap { transform: translateY(6px); box-shadow: 0 3px 0 #4d0610, 0 4px 6px rgba(0,0,0,.6); }
+.keysw { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 6.5px Arial; color: #ccc; cursor: pointer; letter-spacing: .04em; }
+.keysw .body2 { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(#d6d6d6, #6f6f6f); border: 2px solid #111; display: grid; place-items: center; position: relative; }
+.keysw .body2 i { width: 9px; height: 34px; border-radius: 3px; background: linear-gradient(90deg, #a07a2c, #e8c86a, #a07a2c); transition: transform .15s; }
+.keysw .marks { display: flex; justify-content: space-between; width: 70px; color: #aaa; }
+.ksgrid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto 1fr; gap: 6px 4px; align-items: center; justify-items: center; }
+.ksgrid .estop { grid-column: 2 / 4; }
+.lever { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 6.5px Arial; color: #ccc; cursor: pointer; }
+.lever .base { width: 26px; height: 34px; border-radius: 4px; background: #555; border: 2px solid #111; position: relative; }
+.lever .base i { position: absolute; left: 8px; width: 6px; height: 22px; border-radius: 3px; background: linear-gradient(90deg, #888, #eee, #888); transition: top .15s; }
+.sel-row { display: flex; gap: 10px; align-items: flex-end; justify-content: space-around; }
+</style>
+</head>
+<body>
+<div id="fit">
+  <div class="machine">
+    <div class="brand">
+      <div><div class="logo">KORVAN</div><div class="model">VMC-650B &nbsp;5-FACE VERTICAL MACHINING CENTER</div></div>
+      <div class="sticker danger">DANGER<br>HIGH VOLTAGE</div>
+      <div class="sticker warn">⚠ CAUTION<br>ROTATING SPINDLE</div>
+      <div class="sticker warn">⚠ DO NOT OPEN DOOR<br>DURING OPERATION</div>
+      <div class="sticker note">AIR 0.5MPa · LUB ISO VG68<br>HYD 4.5MPa · COOLANT 220L</div>
+      <div class="model">CONTROL: KV-31iM-B<br>S/N 0K6M-20418 · 2024.07</div>
+      <div class="meter"><span>SPINDLE<br>LOAD %</span><div class="bar"><i id="load" style="width:0%"></i></div><span>HOUR<br>METER</span><span class="lcd" id="hour">18432.6</span></div>
+    </div>
+
+    <div class="top">
+      <div class="lcdunit">
+        <div class="tag">10.4" LCD</div>
+        <div class="screen" id="screen"></div>
+        <div class="softrow" id="softrow"></div>
+        <div class="ports"><span>MEMORY CARD</span><div class="slot"></div><span>USB</span><div class="usb"></div><span>ETHERNET</span><div class="usb"></div><span style="margin-left:auto">KV-31iM-MODEL B</span></div>
+      </div>
+      <div class="mdi" id="mdi"></div>
+      <div class="pendant" id="pendant">
+        <div class="cable"></div>
+        <div class="title">MANUAL PULSE GENERATOR</div>
+        <div class="sub">HANDLE · 100 PULSE/REV</div>
+        <div id="wheel"></div>
+        <div class="sels"><div class="sel"><div id="hAxis"></div><div class="sub">AXIS SELECT</div></div><div class="sel"><div id="hMul"></div><div class="sub">MULTIPLY</div></div></div>
+        <div class="sub" style="color:#b48d2a">PANEL HANDLE ACTIVE WHEN AXIS = OFF</div>
+      </div>
+    </div>
+
+    <div class="op" id="op"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const AX = ["X", "Y", "Z"];            // 직선축
+const AXD = ["X", "Y", "Z", "B"];      // 화면에 보이는 축 (B: 로터리 테이블, 도)
+const MODES = ["EDIT", "MEM", "MDI", "RMT", "REF", "JOG", "INC", "HND"];
+const LIMIT = { X: [-520, 0], Y: [-420, 0], Z: [-470, 0] };
+const RAPID = 15000, JOGF = 1260, SETTER = -400;
+const TL = [120.012, 95.483, 132.27, 101.694, 88.051, 110.2, 140.118, 99.75, 105.5, 76.31, 98.4, 92.07, 118.66, 84.2, 101.01, 97.3,
+  90, 90, 90, 90, 90, 90, 90, 90];  // 공구의 실제 길이 (측정 전에는 모른다)
+
+const PROGS = {
+  O0001: { c: "WARM UP", d: "2026-10-02", lines: [
+    "O0001 (WARM UP)", "N10 G91 G28 Z0.", "N20 G28 X0. Y0.", "N30 M42", "N40 S500 M03", "N50 G04 X5.", "N60 S2000",
+    "N70 G04 X5.", "N80 S4000", "N90 G04 X5.", "N100 M05", "N110 M30", "%"] },
+  O1234: { c: "FACE MILL-SAMPLE", d: "2026-11-18", lines: [
+    "O1234 (FACE MILL-SAMPLE)", "N10 G90 G17 G40 G49 G80", "N20 T01 M06", "N30 G54 G00 X-60. Y-30.", "N40 S1200 M03",
+    "N50 G43 H01 Z50. M08", "N60 Z2.", "N70 G01 Z-1. F300", "N80 X60. F800", "N90 Y0.", "N100 X-60.", "N110 Y30.",
+    "N120 X60.", "N130 G00 Z50. M09", "N140 M05", "N150 G91 G28 Z0.", "N160 M30", "%"] },
+  O2000: { c: "DRILL-4X", d: "2026-11-20", lines: [
+    "O2000 (DRILL-4X)", "N10 G90 G17 G40 G49 G80", "N20 T03 M06", "N30 G54 G00 X-40. Y-25.", "N40 S800 M03",
+    "N50 G43 H03 Z50. M08", "N60 G99 G81 Z-12. R2. F120", "N70 X40.", "N80 Y25.", "N90 X-40.", "/N95 M01",
+    "N100 G80 G00 Z50. M09", "N110 M05", "N120 G91 G28 Z0.", "N130 M30", "%"] },
+  O3000: { c: "4-FACE B90 INDEX", d: "2026-11-21", lines: [
+    "O3000 (4-FACE B90 INDEX)", "N10 G90 G17 G40 G49 G80", "N20 T02 M06", "N30 G54 G00 X0. Y0.", "N40 M11",
+    "N50 B90.", "N60 M10", "N70 S2400 M03", "N80 G43 H02 Z30. M08", "N90 G01 Z-2. F200", "N100 X40. F600", "N110 G00 Z30.",
+    "N120 M11", "N130 B180.", "N140 M10", "N150 G01 Z-2. F200", "N160 X-40. F600", "N170 G00 Z50. M09", "N180 M05", "N190 M11",
+    "N200 B0.", "N210 M10", "N220 G91 G28 Z0.", "N230 M30", "%"] },
+};
+
+const S = {
+  power: true, booting: 0, estop: true,
+  mode: "JOG", screen: "POS", view: { POS: "ALL", PROG: "PROGRAM", OFS: "OFFSET", SYS: "PARAM", MSG: "ALARM", GRAPH: "GRAPH", HELP: "MENU" },
+  oprt: false, page2: false,
+  mach: { X: -123.456, Y: -87.21, Z: -150 }, b: 37.25, homed: { X: false, Y: false, Z: false, B: false }, homing: null, incT: null, jog: null,
+  relOrg: { X: -100, Y: -50, Z: -120, B: 0 },
+  works: { EXT: { X: 0, Y: 0, Z: 0 }, G54: { X: -250, Y: -200, Z: -350 }, G55: { X: -180.5, Y: -120, Z: -340.2 },
+           G56: { X: 0, Y: 0, Z: 0 }, G57: { X: 0, Y: 0, Z: 0 }, G58: { X: 0, Y: 0, Z: 0 }, G59: { X: 0, Y: 0, Z: 0 } },
+  work: "G54",
+  ofs: [[120, 0, 25, 0], [95.5, -0.02, 5, 0], [132.25, 0, 3.4, 0], [101.7, 0.015, 6, 0], [88.04, 0, 8, 0], [0, 0, 0, 0],
+        [140.11, 0, 12.5, -0.01], [0, 0, 0, 0], [0, 0, 0, 0], [76.3, 0, 2.5, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+        [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+  tlo: 0, tloH: 0, abs: true, motion: 0, feed: 0, sCmd: 0, sDir: 0, sManual: false, sact: 0, orient: false, actF: 0, ret98: true,
+  gear: "H", gearT: 0, gearTo: "H", manSpd: 0,
+  tool: 1, nextTool: 0, pot: 1, atcT: 0, atcTool: 0, atcHeld: false, atcHold: 0,
+  clnt: false, clntMode: "AUTO", air: false, chip: 0, light: true, uncl: false,
+  door: false, doorT: 0, doorTo: false, dil: false, ctrl: "MACHINING", protect: true, otRel: false,
+  wclamp: false, wclT: 0, wclTo: false, bClamp: true, bclT: 0, bclTo: true, tsArm: false, tsT: 0, tsTo: false, tsTouch: false,
+  sbk: false, bdt: false, opt: false, drn: false, mlk: false, zlock: false, afl: false, prst: false,
+  feedOv: 100, spOv: 100, rapidOv: 100, rapidHeld: false, incStep: 1, panelH: "X", hAxis: "OFF", hMul: 1,
+  run: "RSET", exec: null, mtn: false, fin: false, m01: false, end: false, canned: null, nNum: 0,
+  alarms: [], history: [], warn: "", buf: "", shift: false,
+  prog: "O1234", cur: { l: 0, w: 0 }, mdi: ["O0000"], mdiCur: { l: 0, w: 0 }, dirCur: 0,
+  ofsCur: { r: 0, c: 0 }, workCur: { g: 1, a: 0 }, setCur: 0, parCur: 0,
+  setting: [
+    { n: "PARAMETER WRITE", v: 0, h: "(0:DISABLE 1:ENABLE)" }, { n: "TV CHECK", v: 0, h: "(0:OFF 1:ON)" },
+    { n: "PUNCH CODE", v: 1, h: "(0:EIA 1:ISO)" }, { n: "INPUT UNIT", v: 0, h: "(0:MM 1:INCH)" },
+    { n: "I/O CHANNEL", v: 0, h: "(0-35:CHANNEL NO.)" }, { n: "AUTO SEQUENCE NO.", v: 0, h: "(0:OFF 1:ON)" },
+    { n: "TAPE FORMAT", v: 0, h: "(0:NO CNV 1:F15)" }, { n: "SEQUENCE STOP", v: 0, h: "(PROGRAM NO.)" },
+    { n: "SEQUENCE STOP", v: 0, h: "(SEQUENCE NO.)" }],
+  params: [
+    ["00000", "SEQ  INI  ISO  TVC", "00000010"], ["00001", "FCV", "00000000"], ["00012", "MIR (X)", "00000000"],
+    ["00020", "I/O CHANNEL", "0"], ["01005", "ZRN (X)", "00000001"], ["01006", "ROT ROS (B)", "00000011"],
+    ["01020", "AXIS NAME X", "88"], ["01020", "AXIS NAME Y", "89"], ["01020", "AXIS NAME Z", "90"], ["01020", "AXIS NAME B", "66"],
+    ["01260", "ROT AMOUNT (B)", "360.000"],
+    ["01320", "STROKE LMT+ X", "0.500"], ["01320", "STROKE LMT+ Y", "0.500"], ["01320", "STROKE LMT+ Z", "0.500"],
+    ["01321", "STROKE LMT- X", "-520.000"], ["01321", "STROKE LMT- Y", "-420.000"], ["01321", "STROKE LMT- Z", "-470.000"],
+    ["01420", "RAPID FEED X", "15000"], ["01420", "RAPID FEED Y", "15000"], ["01420", "RAPID FEED Z", "12000"], ["01420", "RAPID FEED B", "5400"],
+    ["01423", "JOG FEED", "1260"], ["01424", "MANUAL RAPID", "10000"], ["01425", "FL RATE", "300"],
+    ["01620", "RAPID T.CONST", "100"], ["01826", "IN-POS WIDTH", "20"], ["01828", "POS ERR LIMIT", "7000"],
+    ["03003", "DIT  ITX  DEC", "00001101"], ["03401", "DPI", "00000001"], ["03402", "G91  G01", "00000000"],
+    ["03741", "MAX SPDL GEAR1", "2500"], ["03742", "MAX SPDL GEAR2", "12000"],
+    ["06710", "PARTS COUNT M", "30"], ["06711", "PARTS COUNT", "37"], ["06712", "TOTAL PARTS", "18420"],
+    ["12000", "TLM SETTER POS Z", "-400.000"], ["12001", "TLM APPROACH F", "1260"]],
+  runTime: 3 * 3600 + 41 * 60, cycTime: 0, parts: 37, trace: [], wheelAng: 0, hours: 18432.6,
+};
+
+/* ---------- 조작 기록 ---------- */
+const LOG = [];
+function log(type, v) {
+  const e = { t: Date.now(), type, v, mode: S.mode, screen: S.screen };
+  LOG.push(e); if (LOG.length > 5000) LOG.shift();
+  window.dispatchEvent(new CustomEvent("cnc", { detail: e }));
+  try { if (parent !== window) parent.postMessage({ cnc: e }, "*"); } catch (_) {}
+}
+window.cnc = { state: S, log: LOG };
+
+/* ---------- 도우미 ---------- */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const fmt = (v, w = 10) => ((v < 0 && Math.abs(v) >= 0.0005 ? "-" : "") + Math.abs(v).toFixed(3)).padStart(w, " ");
+const tok = (line) => line.match(/\(.*?\)|\/|[A-Z%#][^A-Z(\/\s;]*/g) || [];
+const pad = (n, w) => String(Math.round(n)).padStart(w, "0");
+const hms = (s) => `${Math.floor(s / 3600)}H${pad(Math.floor(s / 60) % 60, 2)}M${pad(s % 60, 2)}S`;
+const clock = () => new Date().toTimeString().slice(0, 8);
+const ready = () => S.power && !S.booting && !S.estop && !S.alarms.some((a) => a.code === "EX1000");
+const canMove = () => ready() && !S.alarms.length;
+const running = () => !!(S.exec && S.run === "STRT");
+const isManual = () => ["JOG", "INC", "HND", "REF"].includes(S.mode) && !running();
+const doorOpen = () => S.door || S.doorT > 0;
+const coolantOn = () => S.power && (S.clntMode === "ON" || (S.clntMode === "AUTO" && S.clnt));
+const absOf = (a, m = S.mach[a]) => m - S.works[S.work][a] - S.works.EXT[a] - (a === "Z" ? S.tlo : 0);
+const machOf = (a, v) => v + S.works[S.work][a] + S.works.EXT[a] + (a === "Z" ? S.tlo : 0);
+const rapidSpeed = () => (S.rapidOv === 0 ? 400 : RAPID * S.rapidOv / 100);
+const allHomed = () => AXD.every((a) => S.homed[a]);
+
+function addAlarm(code, msg) {
+  if (!S.alarms.some((a) => a.code === code && a.msg === msg)) {
+    S.alarms.push({ code, msg });
+    S.history.unshift({ code, msg, t: new Date().toLocaleString("en-GB") });
+  }
+  log("alarm", code + " " + msg);
+  S.exec = null; S.run = "RSET"; S.mtn = false; S.jog = null; S.homing = null; S.incT = null; S.fin = false;
+  if (code !== "SW0100") S.sDir = 0;
+  if (code !== "EX1000") { S.screen = "MSG"; S.view.MSG = "ALARM"; S.oprt = false; S.page2 = false; }  // 비상정지는 화면을 바꾸지 않는다 (상태줄에 -EMG-)
+}
+
+/* ---------- 리셋, 전원, 비상정지 ---------- */
+function reset() {
+  S.exec = null; S.run = "RSET"; S.mtn = false; S.fin = false; S.homing = null; S.incT = null; S.jog = null;
+  S.sDir = 0; S.clnt = false; S.canned = null; S.motion = 0; S.abs = true; S.m01 = false; S.actF = 0;
+  if (S.mode === "MEM") S.cur = { l: 0, w: 0 };
+  if (S.mode === "MDI") { S.mdi = ["O0000"]; S.mdiCur = { l: 0, w: 0 }; }
+  S.alarms = S.alarms.filter((a) => (a.code === "EX1000" && S.estop) || (a.code === "SW0100" && S.setting[0].v === 1) || (a.code === "OT0506" && !S.otRel));
+  S.warn = S.alarms.some((a) => a.code === "OT0506") ? "OT RELEASE REQUIRED" : "";
+}
+function toggleEstop() {
+  S.estop = !S.estop;
+  log("estop", S.estop ? "pressed" : "released");
+  if (S.estop) { S.clnt = false; addAlarm("EX1000", "EMERGENCY STOP"); }
+}
+function powerOff() { S.power = false; S.exec = null; S.run = "RSET"; S.sDir = 0; S.sact = 0; S.clnt = false; S.chip = 0; S.jog = null; S.homing = null; }
+function powerOn() {
+  if (S.power) return;
+  S.power = true; S.booting = 4.2; S.homed = { X: false, Y: false, Z: false, B: false };
+  S.alarms = []; S.warn = ""; S.buf = ""; S.screen = "POS"; S.tlo = 0; S.trace = [];
+}
+function afterBoot() { if (S.estop) addAlarm("EX1000", "EMERGENCY STOP"); S.screen = "POS"; }
+
+/* ---------- 모드, 운전 ---------- */
+function setMode(m) {
+  if (running() && !["MEM", "MDI", "RMT"].includes(m)) S.run = "HOLD";
+  S.mode = m; S.jog = null; S.homing = null;
+  if (S.screen === "PROG") S.view.PROG = m === "MDI" ? "MDI" : (S.view.PROG === "MDI" ? "PROGRAM" : S.view.PROG);
+}
+function cycleStart() {
+  if (!canMove() || !["MEM", "MDI", "RMT"].includes(S.mode)) return;
+  if (doorOpen()) { addAlarm("EX1032", "DOOR INTERLOCK - CLOSE DOOR"); return; }
+  if (!S.wclamp) { addAlarm("EX1070", "WORK NOT CLAMPED"); return; }
+  if (S.tsArm || S.tsT > 0) { addAlarm("EX1061", "TOOL SETTER ARM NOT RETRACTED"); return; }
+  if (S.mode === "RMT") return;
+  if (S.exec) { if (S.exec.src === S.mode && S.run !== "STRT") { S.run = "STRT"; S.m01 = false; } return; }
+  const lines = S.mode === "MEM" ? PROGS[S.prog].lines : S.mdi;
+  if (S.mode === "MDI" && lines.every((l) => tok(l).every((w) => w[0] === "O"))) return;
+  S.exec = { src: S.mode, lines, pc: S.mode === "MEM" ? S.cur.l : 0, moves: [], wait: 0, post: null, open: false };
+  S.cycTime = 0; S.run = "STRT"; S.end = false; S.m01 = false;
+  cycleStarted();
+}
+function feedHold() { if (running()) S.run = "HOLD"; }
+
+const KNOWN_G = [0, 1, 4, 17, 18, 19, 20, 21, 28, 40, 43, 49, 54, 55, 56, 57, 58, 59, 80, 81, 83, 84, 90, 91, 94, 98, 99];
+const KNOWN_M = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 19, 30, 41, 42];
+function nextBlock() {
+  const E = S.exec;
+  if (E.pc >= E.lines.length) { endProgram(false); return; }
+  const i = E.pc++; const line = E.lines[i].trim();
+  if (E.src === "MEM") S.cur = { l: i, w: 0 }; else S.mdiCur = { l: i, w: 0 };
+  if (line === "%") { endProgram(false); return; }
+  if (!line) return;
+  if (line.startsWith("/") && S.bdt) return;
+  const g = [], m = [], w = {};
+  for (const x of tok(line)) {
+    if (x[0] === "(" || x === "/" || x[0] === "O") continue;
+    const L = x[0], raw = x.slice(1); let n = parseFloat(raw);
+    if (L === "N") { S.nNum = n; continue; }
+    if (isNaN(n) || !/^[-+]?\d*\.?\d*$/.test(raw)) { addAlarm("PS0009", "IMPROPER NC-ADDRESS"); return; }
+    if ("XYZRIJKB".includes(L) && !raw.includes(".")) n /= 1000;  // 소수점이 없으면 최소 단위(0.001)
+    if (L === "G") g.push(n); else if (L === "M") m.push(n); else w[L] = n;
+  }
+  if (!g.length && !m.length && !Object.keys(w).length) return;  // O번호·주석뿐인 줄은 실행할 것이 없다
+  for (const n of g) if (!KNOWN_G.includes(n)) { addAlarm("PS0010", "IMPROPER G-CODE"); return; }
+  for (const n of m) if (!KNOWN_M.includes(n)) { addAlarm("EX1100", `M${pad(n, 2)} NOT DEFINED (PMC)`); return; }
+  if (w.F !== undefined) S.feed = w.F;
+  if (w.S !== undefined) S.sCmd = w.S;
+  if (w.T !== undefined) S.nextTool = w.T;
+  let dwell = 0, home = false, cannedNow = false;
+  for (const n of g) {
+    if (n === 0 || n === 1) S.motion = n;
+    else if (n === 90) S.abs = true; else if (n === 91) S.abs = false;
+    else if (n >= 54 && n <= 59) S.work = "G" + n;
+    else if (n === 49) { S.tlo = 0; S.tloH = 0; }
+    else if (n === 43) {
+      if (w.H === undefined) { addAlarm("PS0033", "NO H-CODE FOR G43"); return; }
+      const o = S.ofs[w.H - 1]; if (!o) { addAlarm("PS0115", "ILLEGAL OFFSET NUMBER"); return; }
+      S.tlo = o[0] + o[1]; S.tloH = w.H;
+    }
+    else if (n === 80) S.canned = null;
+    else if (n === 81 || n === 83 || n === 84) { S.canned = { g: n, Z: w.Z, R: w.R, init: absOf("Z") }; cannedNow = true; }
+    else if (n === 98) S.ret98 = true; else if (n === 99) S.ret98 = false;
+    else if (n === 4) dwell = w.X !== undefined ? w.X : (w.P || 0) / 1000;
+    else if (n === 28) home = true;
+  }
+  for (const n of m) {
+    if (n === 3 || n === 4) { S.sDir = n === 3 ? 1 : -1; S.sManual = false; S.orient = false; }
+    if (n === 8) S.clnt = true;
+  }
+
+  const moves = [];
+  const has = AX.some((a) => w[a] !== undefined) && !g.includes(4);
+  if (home) {
+    const axes = AX.filter((a) => w[a] !== undefined);
+    moves.push({ to: Object.fromEntries(axes.map((a) => [a, 0])), rapid: true });
+  } else if (S.canned && (has || cannedNow)) {
+    const C = S.canned, to = {};
+    for (const a of ["X", "Y"]) if (w[a] !== undefined) to[a] = machOf(a, S.abs ? w[a] : absOf(a) + w[a]);
+    if (C.Z === undefined || C.R === undefined) { addAlarm("PS0045", "ADDRESS Z/R NOT FOUND (G81)"); return; }
+    moves.push({ to, rapid: true }, { to: { Z: machOf("Z", C.R) }, rapid: true },
+      { to: { Z: machOf("Z", C.Z) }, rapid: false, f: S.feed }, { to: { Z: machOf("Z", S.ret98 ? C.init : C.R) }, rapid: true });
+  } else if (has) {
+    const to = {};
+    for (const a of AX) if (w[a] !== undefined) to[a] = machOf(a, S.abs ? w[a] : absOf(a) + w[a]);
+    if (S.motion === 1 && S.feed <= 0 && !S.drn) { addAlarm("PS0011", "FEED ZERO ( COMMAND )"); return; }
+    moves.push({ to, rapid: S.motion === 0, f: S.feed });
+  }
+  if (w.B !== undefined) moves.push({ to: {}, b: S.abs ? w.B : S.b + w.B, rapid: true });
+  if (moves.length && !home && !allHomed()) { addAlarm("PS0224", "ZERO RETURN NOT FINISHED"); return; }
+  if (moves.some((mv) => mv.rapid === false) && S.feed <= 0 && !S.drn) { addAlarm("PS0011", "FEED ZERO ( COMMAND )"); return; }
+  E.moves = moves; E.open = true;
+  E.post = () => {
+    if (dwell) E.wait = dwell;
+    for (const n of m) {
+      if (n === 5) S.sDir = 0;
+      if (n === 9) S.clnt = false;
+      if (n === 19) { S.sDir = 0; S.orient = true; E.wait = 1; }
+      if (n === 10 && !S.bClamp) { S.bclT = 0.8; S.bclTo = true; E.wait = 0.9; }
+      if (n === 11 && S.bClamp) { S.bclT = 0.8; S.bclTo = false; E.wait = 0.9; }
+      if ((n === 41 || n === 42) && S.gear !== (n === 41 ? "L" : "H")) { S.gearT = 1.6; S.gearTo = n === 41 ? "L" : "H"; E.wait = 1.7; }
+      if (n === 6) { S.sDir = 0; E.wait = 2.6; E.atc = true; S.atcT = 2.6; E.after = () => { if (S.nextTool) { S.tool = S.nextTool; S.pot = S.nextTool; } E.atc = false; }; }
+      if (n === 0 || (n === 1 && S.opt)) E.stop = true;
+      if (n === 30 || n === 2) E.end = true;
+    }
+  };
+}
+function blockEnd() {
+  const E = S.exec; E.open = false;
+  if (E.end) { endProgram(true); return; }
+  if (E.stop) { E.stop = false; S.run = "STOP"; S.m01 = true; return; }
+  if (S.sbk) S.run = "STOP";
+}
+function endProgram(counted) {
+  const src = S.exec && S.exec.src;
+  S.exec = null; S.run = "RSET"; S.mtn = false; S.canned = null; S.actF = 0;
+  if (counted) { S.parts++; S.end = true; S.sDir = 0; S.clnt = false; }
+  if (src === "MEM") S.cur = { l: 0, w: 0 };
+  if (src === "MDI") { S.mdi = ["O0000"]; S.mdiCur = { l: 0, w: 0 }; }
+}
+function runExec(dt) {
+  const E = S.exec;
+  if (E.wait > 0) {
+    S.fin = true; E.wait -= dt;
+    if (E.wait <= 0) { S.fin = false; if (E.after) { E.after(); E.after = null; } }
+    return;
+  }
+  if (E.moves.length) {
+    const mv = E.moves[0];
+    if (!mv.checked) {
+      if (mv.b !== undefined && S.bClamp) { addAlarm("EX1050", "B-AXIS CLAMPED - M11 REQUIRED"); return; }
+      for (const a of AX) {
+        const v = mv.to[a]; if (v === undefined) continue;
+        if (v > LIMIT[a][1] + 0.5) { addAlarm("OT0500", `+ OVERTRAVEL ( SOFT 1 ) ${a}`); return; }
+        if (v < LIMIT[a][0]) { addAlarm("OT0501", `- OVERTRAVEL ( SOFT 1 ) ${a}`); return; }
+      }
+      mv.checked = true;
+    }
+    if (S.mlk) { E.moves.shift(); return; }
+    if (mv.b !== undefined) {
+      const v = 5400 * (S.rapidOv === 0 ? 0.05 : S.rapidOv / 100) / 60 * dt, d = mv.b - S.b;
+      if (Math.abs(d) <= v) { S.b = mv.b; E.moves.shift(); } else S.b += Math.sign(d) * v;
+      S.mtn = true; S.actF = 0; return;
+    }
+    const spd = mv.rapid ? rapidSpeed() : (S.drn ? JOGF : mv.f) * S.feedOv / 100;
+    if (spd <= 0) { S.mtn = false; S.actF = 0; return; }
+    const d = {}; let dist = 0;
+    for (const a of AX) { d[a] = mv.to[a] === undefined || (a === "Z" && S.zlock) ? 0 : mv.to[a] - S.mach[a]; dist += d[a] * d[a]; }
+    dist = Math.sqrt(dist);
+    const step = spd / 60 * dt;
+    if (dist <= step) { for (const a of AX) S.mach[a] += d[a]; E.moves.shift(); }
+    else { for (const a of AX) S.mach[a] += d[a] / dist * step; }
+    S.mtn = true; S.actF = spd; trace(mv.rapid);
+    return;
+  }
+  S.mtn = false; S.actF = 0;
+  if (E.post) { const p = E.post; E.post = null; p(); return; }
+  if (E.open) { blockEnd(); return; }
+  nextBlock();
+}
+
+/* ---------- 수동 이송 ---------- */
+function jogMove(a, d, rapid) {
+  if (a === "B") {
+    if (S.bClamp) { addAlarm("EX1050", "B-AXIS CLAMPED - UNCLAMP FIRST"); return; }
+    S.b += d; return;
+  }
+  if (!AX.includes(a)) return;
+  // 공구 길이 측정기: 팔이 나와 있으면 -Z로 내려가다 공구 끝이 닿는 순간 멈추고 H 값을 적는다
+  if (a === "Z" && d < 0 && S.tsArm) {
+    const touch = SETTER + TL[S.tool - 1];
+    if (S.mach.Z + d <= touch) {
+      if (S.tsTouch || rapid) { addAlarm("EX1062", "TOOL SETTER OVER STROKE" + (rapid ? " (RAPID)" : "")); return; }
+      S.mach.Z = touch; S.jog = null; S.tsTouch = true;
+      S.ofs[S.tool - 1][0] = +(touch - SETTER).toFixed(3); S.ofs[S.tool - 1][1] = 0;
+      S.warn = `TLM  H${pad(S.tool, 2)} = ${(touch - SETTER).toFixed(3)}`;
+      log("tlm", { tool: S.tool, h: S.ofs[S.tool - 1][0] });
+      return;
+    }
+  }
+  if (a === "Z" && d > 0) S.tsTouch = false;
+  const hi = S.homed[a] ? LIMIT[a][1] + 0.5 : 3, lo = LIMIT[a][0];
+  const v = S.mach[a] + d;
+  if (v > hi) { S.mach[a] = hi; if (S.homed[a]) addAlarm("OT0500", `+ OVERTRAVEL ( SOFT 1 ) ${a}`); else addAlarm("OT0506", `+ OVERTRAVEL ( HARD ) ${a}`); return; }
+  if (v < lo) { S.mach[a] = lo; addAlarm("OT0501", `- OVERTRAVEL ( SOFT 1 ) ${a}`); return; }
+  S.mach[a] = v; trace(true);
+}
+function manualAllowed() {
+  if (!canMove()) return false;
+  if (doorOpen() && S.ctrl !== "SETTING") { addAlarm("EX1034", "DOOR OPEN - MANUAL AXIS INHIBIT (MACHINING MODE)"); return false; }
+  return true;
+}
+function jogPress(a, dir) {
+  log("jog", (dir > 0 ? "+" : "-") + a);
+  if (!["JOG", "INC", "REF"].includes(S.mode) || running()) return;
+  if (!manualAllowed()) return;
+  if (S.mode === "JOG") S.jog = { a, dir };
+  else if (S.mode === "INC") {
+    if (a === "B" && S.bClamp) { addAlarm("EX1050", "B-AXIS CLAMPED - UNCLAMP FIRST"); return; }
+    const from = a === "B" ? S.b : S.mach[a];
+    S.incT = { a, to: from + dir * S.incStep * 0.001 };
+  }
+  else if (S.mode === "REF" && dir > 0 && !S.homing) {
+    if (a === "B" && S.bClamp) { addAlarm("EX1050", "B-AXIS CLAMPED - UNCLAMP FIRST"); return; }
+    S.homing = a;
+  }
+}
+function wheelDetent(n) {
+  const pend = S.hAxis !== "OFF";
+  const a = pend ? S.hAxis : S.panelH, mul = pend ? S.hMul : Math.min(S.incStep, 100);
+  log("handle", `${n > 0 ? "+" : ""}${n} ${a} x${mul}`);
+  if (S.mode !== "HND" || running() || !a) return;
+  if (!manualAllowed()) return;
+  jogMove(a, n * mul * 0.001);
+}
+function trace(rapid) {
+  const p = { x: absOf("X"), y: absOf("Y"), z: absOf("Z"), r: rapid };
+  const q = S.trace[S.trace.length - 1];
+  if (!q || Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 0.4) { S.trace.push(p); if (S.trace.length > 5000) S.trace.shift(); }
+}
+function manualAtc() {
+  log("atc", "manual");
+  if (!canMove() || S.mode !== "JOG" || running()) return;
+  if (S.sact > 1 || !S.homed.Z || Math.abs(S.mach.Z) > 0.01) { addAlarm("EX1080", "ATC CONDITION NOT READY (SPDL STOP / Z ZRN)"); return; }
+  S.atcT = 2.6; S.atcTool = S.pot;
+}
+
+function step(dt) {
+  // 주축: 수동이면 SPINDLE SPEED 다이얼, 자동이면 S 값. 기어 LOW는 2500까지. 문이 열려 있으면 SETTING + 인터록 해제일 때만 50까지
+  let cmd = S.sDir ? (S.sManual ? S.manSpd : S.sCmd) * S.spOv / 100 : 0;
+  cmd = Math.min(cmd, S.gear === "L" ? 2500 : 12000);
+  if (doorOpen()) cmd = S.ctrl === "SETTING" && S.dil ? Math.min(cmd, 50) : 0;
+  if (S.gearT > 0 || S.orient || S.uncl || S.atcT > 0 || !ready()) cmd = 0;
+  S.sact += clamp(cmd - S.sact, -4000 * dt, 4000 * dt);
+  if (S.sact < 0.5 && cmd === 0) S.sact = 0;
+
+  const tick = (k, done) => { if (S[k] > 0) { S[k] -= dt; if (S[k] <= 0) { S[k] = 0; done(); } } };
+  tick("gearT", () => { S.gear = S.gearTo; });
+  tick("doorT", () => { S.door = S.doorTo; });
+  tick("wclT", () => { S.wclamp = S.wclTo; });
+  tick("bclT", () => { S.bClamp = S.bclTo; });
+  tick("tsT", () => { S.tsArm = S.tsTo; });
+  tick("atcT", () => { if (S.atcTool) { S.tool = S.atcTool; S.atcTool = 0; } });
+  if (S.atcHeld) { S.atcHold += dt; if (S.atcHold >= 2) { S.atcHeld = false; manualAtc(); } }
+  if (doorOpen() && running()) S.run = "HOLD";
+
+  if (S.homing) {
+    const a = S.homing;
+    if (!canMove() || S.mode !== "REF") S.homing = null;
+    else if (a === "B") {
+      const v = 3600 / 60 * dt;
+      if (Math.abs(S.b) <= v) { S.b = 0; S.homed.B = true; S.homing = null; log("homed", "B"); } else S.b -= Math.sign(S.b) * v;
+    } else {
+      const v = (S.mach[a] < -15 ? 8000 * (S.rapidOv === 0 ? 0.05 : S.rapidOv / 100) : 1500) / 60 * dt;
+      if (S.mach[a] + v >= 0) { S.mach[a] = 0; S.homed[a] = true; S.homing = null; log("homed", a); }
+      else S.mach[a] += v;
+    }
+  }
+  if (S.mode === "JOG" && S.jog && canMove()) {
+    let spd = S.jog.a === "B" ? 1800 * S.feedOv / 100 : (S.rapidHeld ? rapidSpeed() : JOGF * S.feedOv / 100);
+    if (doorOpen()) spd = Math.min(spd, 2000);
+    jogMove(S.jog.a, S.jog.dir * spd / 60 * dt, S.rapidHeld);
+  }
+  if (S.incT && canMove()) {
+    const { a, to } = S.incT, v = 4000 / 60 * dt, d = to - (a === "B" ? S.b : S.mach[a]);
+    if (Math.abs(d) <= v) { S.incT = null; jogMove(a, d); } else jogMove(a, Math.sign(d) * v);
+  }
+  if (S.exec && S.run === "STRT") runExec(dt); else if (!S.exec) S.mtn = false;
+  if (S.run === "STRT") { S.runTime += dt; S.cycTime += dt; }
+  S.hours += dt / 3600;
+}
+
+/* ---------- MDI 키 ---------- */
+const MDI_KEYS = [["O", "P"], ["N", "Q"], ["G", "R"], ["7", "A"], ["8", "B"], ["9", "C"],
+  ["X", "U"], ["Y", "V"], ["Z", "W"], ["4", "["], ["5", "]"], ["6", " "],
+  ["M", "I"], ["S", "J"], ["T", "K"], ["1", ","], ["2", "#"], ["3", "="],
+  ["F", "L"], ["H", "D"], ["EOB", "E"], ["-", "+"], ["0", "*"], [".", "/"]];
+const FN = { POS: "POS", PROG: "PROG", "OFS/SET": "OFS", SYSTEM: "SYS", MESSAGE: "MSG", "CSTM/GR": "GRAPH", HELP: "HELP" };
+
+function mdiKey(k) {
+  log("mdi", k);
+  if (!S.power || S.booting) return;
+  if (k === "SHIFT") { S.shift = !S.shift; return; }
+  S.warn = "";
+  if (k === "CAN") { S.buf = S.buf.slice(0, -1); return; }
+  if (k === "RESET") { reset(); return; }
+  if (FN[k]) { switchScreen(FN[k]); return; }
+  if (k === "INPUT") { doInput(false); return; }
+  if (["ALTER", "INSERT", "DELETE"].includes(k)) { edit(k); return; }
+  if (["UP", "DOWN", "LEFT", "RIGHT", "PGUP", "PGDN"].includes(k)) { cursor(k); return; }
+  const def = MDI_KEYS.find((x) => x[0] === k); if (!def) return;
+  const ch = S.shift ? def[1] : (k === "EOB" ? ";" : def[0]);
+  S.shift = false;
+  if (S.buf.length >= 40) { S.warn = "BUFFER FULL"; return; }
+  S.buf += ch;
+}
+function switchScreen(s) {
+  S.screen = s; S.oprt = false; S.page2 = false;
+  if (s === "PROG") S.view.PROG = S.mode === "MDI" ? "MDI" : (S.view.PROG === "MDI" ? "PROGRAM" : S.view.PROG);
+}
+function numBuf() {
+  const s = S.buf.trim();
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  let n = parseFloat(s); if (!s.includes(".")) n /= 1000; return n;
+}
+function progTarget() {
+  if (S.view.PROG === "MDI") return { P: S.mdi, c: S.mdiCur, mdi: true };
+  if (S.view.PROG === "PROGRAM") return { P: PROGS[S.prog].lines, c: S.cur, mdi: false };
+  return null;
+}
+function edit(k) {
+  if (S.screen !== "PROG") return;
+  const T = progTarget(); if (!T || running()) return;
+  if (!T.mdi) {
+    if (S.mode !== "EDIT") return;
+    if (S.protect) { S.warn = "WRITE PROTECT"; return; }
+  } else if (S.mode !== "MDI") return;
+  const { P, c } = T;
+  const ws = tok(P[c.l] || "");
+  if (k === "DELETE") {
+    if (S.buf) { S.warn = "FORMAT ERROR"; return; }
+    if (c.l === 0 && c.w === 0) { S.warn = "EDIT REJECTED"; return; }
+    if (P[c.l] === "%") return;
+    ws.splice(c.w, 1);
+    if (!ws.length) { P.splice(c.l, 1); c.l = Math.min(c.l, P.length - 1); c.w = 0; }
+    else { P[c.l] = ws.join(" "); c.w = Math.min(c.w, ws.length - 1); }
+    return;
+  }
+  if (!S.buf) return;
+  const parts = S.buf.split(";");
+  if (k === "ALTER") {
+    const nw = tok(parts[0]);
+    if (nw.length !== 1 || parts.length > 1 || (c.l === 0 && c.w === 0)) { S.warn = "FORMAT ERROR"; return; }
+    ws[c.w] = nw[0]; P[c.l] = ws.join(" "); S.buf = ""; return;
+  }
+  if (P[c.l] === "%") { S.warn = "EDIT REJECTED"; return; }
+  const first = tok(parts[0]);
+  if (parts.length === 1 && !first.length) { S.warn = "FORMAT ERROR"; return; }
+  ws.splice(c.w + 1, 0, ...first); P[c.l] = ws.join(" "); c.w += first.length;
+  for (let i = 1; i < parts.length; i++) {
+    const nw = tok(parts[i]);
+    if (!nw.length && i < parts.length - 1) continue;
+    P.splice(c.l + 1, 0, nw.join(" ")); c.l++; c.w = Math.max(0, nw.length - 1);
+  }
+  S.buf = "";
+}
+function cursor(k) {
+  const d = { UP: -1, DOWN: 1, PGUP: -12, PGDN: 12 }[k];
+  if (S.screen === "PROG") {
+    if (S.view.PROG === "DIR") { if (d) S.dirCur = clamp(S.dirCur + Math.sign(d), 0, Object.keys(PROGS).length - 1); return; }
+    const T = progTarget(); if (!T || running()) return;
+    const { P, c } = T;
+    if (k === "DOWN" && !T.mdi && /^O\d{1,4}$/.test(S.buf) && ["EDIT", "MEM"].includes(S.mode)) { progSearch(); return; }
+    if (k === "DOWN" && /^[A-Z][-+]?[\d.]+$/.test(S.buf)) { wordSearch(P, c, 1); return; }
+    if (k === "UP" && /^[A-Z][-+]?[\d.]+$/.test(S.buf)) { wordSearch(P, c, -1); return; }
+    if (d) { c.l = clamp(c.l + d, 0, P.length - 1); c.w = 0; return; }
+    const n = tok(P[c.l] || "").length;
+    if (k === "RIGHT") { if (c.w < n - 1) c.w++; else if (c.l < P.length - 1) { c.l++; c.w = 0; } }
+    if (k === "LEFT") { if (c.w > 0) c.w--; else if (c.l > 0) { c.l--; c.w = Math.max(0, tok(P[c.l]).length - 1); } }
+    return;
+  }
+  if (S.screen === "OFS") {
+    if (S.view.OFS === "OFFSET") {
+      const c = S.ofsCur;
+      if (d) c.r = clamp(c.r + d, 0, S.ofs.length - 1);
+      if (k === "LEFT") c.c = clamp(c.c - 1, 0, 3); if (k === "RIGHT") c.c = clamp(c.c + 1, 0, 3);
+    } else if (S.view.OFS === "WORK") {
+      const c = S.workCur;
+      if (k === "UP" || k === "DOWN") { c.a += d; if (c.a > 2) { c.a = 0; c.g = Math.min(6, c.g + 1); } if (c.a < 0) { c.a = 2; c.g = Math.max(0, c.g - 1); } }
+      if (k === "PGUP" || k === "PGDN") c.g = clamp(c.g + Math.sign(d) * 2, 0, 6);
+      if (k === "LEFT") c.g = Math.max(0, c.g - 1); if (k === "RIGHT") c.g = Math.min(6, c.g + 1);
+    } else if (S.view.OFS === "SETTING") { if (d) S.setCur = clamp(S.setCur + Math.sign(d), 0, S.setting.length - 1); }
+    return;
+  }
+  if (S.screen === "SYS" && S.view.SYS === "PARAM" && d) S.parCur = clamp(S.parCur + d, 0, S.params.length - 1);
+}
+function progSearch() {
+  const name = "O" + S.buf.slice(1).padStart(4, "0");
+  if (PROGS[name]) { S.prog = name; S.cur = { l: 0, w: 0 }; S.buf = ""; }
+  else S.warn = "DATA NOT FOUND";
+}
+function wordSearch(P, c, dir) {
+  const word = S.buf;
+  for (let l = c.l, first = true; l >= 0 && l < P.length; l += dir) {
+    const ws = tok(P[l]);
+    for (let w = dir > 0 ? 0 : ws.length - 1; w >= 0 && w < ws.length; w += dir) {
+      if (first && l === c.l && (dir > 0 ? w <= c.w : w >= c.w)) continue;
+      if (ws[w] === word) { c.l = l; c.w = w; S.buf = ""; return; }
+    }
+    first = false;
+  }
+  S.warn = "DATA NOT FOUND";
+}
+function doInput(plus) {
+  if (S.screen === "OFS") {
+    if (S.view.OFS === "SETTING") {
+      if (!/^\d+$/.test(S.buf)) { if (S.buf) S.warn = "FORMAT ERROR"; return; }
+      const v = parseInt(S.buf, 10), it = S.setting[S.setCur];
+      it.v = v; S.buf = "";
+      if (S.setCur === 0 && v === 1) addAlarm("SW0100", "PARAMETER ENABLE SWITCH ON");
+      return;
+    }
+    const n = numBuf(); if (n === null) { if (S.buf) S.warn = "FORMAT ERROR"; return; }
+    if (S.view.OFS === "OFFSET") { const c = S.ofsCur; S.ofs[c.r][c.c] = plus ? S.ofs[c.r][c.c] + n : n; }
+    if (S.view.OFS === "WORK") { const c = S.workCur, g = WORKS[c.g], a = AX[c.a]; S.works[g][a] = plus ? S.works[g][a] + n : n; }
+    S.buf = ""; return;
+  }
+  if (S.screen === "SYS" && S.view.SYS === "PARAM") {
+    if (S.setting[0].v !== 1) { S.warn = "WRITE PROTECT"; return; }
+    if (!S.buf) return;
+    S.params[S.parCur][2] = S.buf; S.buf = ""; return;
+  }
+}
+const WORKS = ["EXT", "G54", "G55", "G56", "G57", "G58", "G59"];
+
+/* ---------- 소프트키 ---------- */
+const B = (arr) => arr.concat(Array(10).fill("")).slice(0, 10);
+function soft() {
+  if (S.page2) return { labels: B(S.screen === "POS" ? ["MONI", "TOOL LIFE"] : S.screen === "PROG" ? ["", "", "FG-EDT"] : []), fn: () => {} };
+  const views = (list, key) => ({
+    labels: B(list.concat(Array(9 - list.length).fill(""), ["(OPRT)"])), sel: list.indexOf(S.view[key]),
+    fn: (i) => { if (i < list.length && list[i]) S.view[key] = list[i]; if (i === 9) S.oprt = true; } });
+  switch (S.screen) {
+    case "POS":
+      if (S.oprt) return { labels: B(["PRESET", "ORIGIN", "", "", "", "PTSPRE", "RUNPRE"]), fn: posOp };
+      return views(["ABS", "REL", "ALL", "HNDL"], "POS");
+    case "PROG":
+      if (S.oprt) return { labels: B(["BG-EDT", "O SRH", "SRH↓", "SRH↑", "REWIND"]), fn: progOp };
+      return views(S.mode === "MDI" ? ["PROGRAM", "DIR", "MDI"] : ["PROGRAM", "DIR"], "PROG");
+    case "OFS":
+      if (S.oprt) return { labels: B(["NO.SRH", "", "MEASUR", "", "+INPUT", "INPUT"]), fn: ofsOp };
+      return views(["OFFSET", "SETTING", "WORK"], "OFS");
+    case "SYS":
+      if (S.oprt) return { labels: B(["NO.SRH", "", "", "", "+INPUT", "INPUT"]), fn: (i) => { if (i === 0) parSearch(); if (i === 5) doInput(false); if (i === 4) S.warn = "FORMAT ERROR"; } };
+      return views(["PARAM", "DGNOS", "PMC", "SYSTEM"], "SYS");
+    case "MSG": { const l = ["ALARM", "MSG", "HISTRY"]; return { labels: B(l), sel: l.indexOf(S.view.MSG), fn: (i) => { if (l[i]) S.view.MSG = l[i]; } }; }
+    case "GRAPH": { const l = ["PARAM", "GRAPH"]; return { labels: B(l.concat(["", "", "", "", "", "", "ERASE"])), sel: l.indexOf(S.view.GRAPH), fn: (i) => { if (l[i]) S.view.GRAPH = l[i]; if (i === 8) S.trace = []; } }; }
+    case "HELP": { const l = ["ALARM", "OPERAT", "PARAM"]; return { labels: B(l), sel: l.indexOf(S.view.HELP), fn: (i) => { if (l[i]) S.view.HELP = l[i]; } }; }
+  }
+  return { labels: B([]), fn: () => {} };
+}
+function softKey(i) {
+  log("soft", i);
+  if (!S.power || S.booting) return;
+  S.warn = "";
+  if (i === -1) { if (S.oprt) S.oprt = false; else S.page2 = false; return; }
+  if (i === 10) { if (!S.oprt) S.page2 = !S.page2; return; }
+  soft().fn(i);
+}
+function posOp(i) {
+  const m = S.buf.match(/^([XYZB])([-+]?[\d.]*)$/);
+  const cur = (a) => (a === "B" ? S.b : S.mach[a]);
+  if (i === 1) { if (!m) { S.warn = "FORMAT ERROR"; return; } S.relOrg[m[1]] = cur(m[1]); S.buf = ""; }
+  if (i === 0) { if (!m || m[2] === "") { S.warn = "FORMAT ERROR"; return; } let n = parseFloat(m[2]); if (!m[2].includes(".")) n /= 1000; S.relOrg[m[1]] = cur(m[1]) - n; S.buf = ""; }
+  if (i === 5) S.parts = 0;
+  if (i === 6) S.runTime = 0;
+}
+function progOp(i) {
+  if (i === 1) { if (/^O\d{1,4}$/.test(S.buf) && ["EDIT", "MEM"].includes(S.mode)) progSearch(); else S.warn = "FORMAT ERROR"; }
+  if (i === 2 || i === 3) { const T = progTarget(); if (T && S.buf) wordSearch(T.P, T.c, i === 2 ? 1 : -1); }
+  if (i === 4) { if (!running()) S.cur = { l: 0, w: 0 }; }
+}
+function ofsOp(i) {
+  if (i === 0) { const n = parseInt(S.buf, 10); if (S.view.OFS === "OFFSET" && n >= 1 && n <= S.ofs.length) { S.ofsCur.r = n - 1; S.buf = ""; } else S.warn = "DATA NOT FOUND"; }
+  if (i === 2) {
+    if (S.view.OFS !== "WORK") return;
+    const m = S.buf.match(/^([XYZ])([-+]?[\d.]+)$/); if (!m) { S.warn = "FORMAT ERROR"; return; }
+    let n = parseFloat(m[2]); if (!m[2].includes(".")) n /= 1000;
+    const g = WORKS[S.workCur.g]; S.works[g][m[1]] = S.mach[m[1]] - n; S.buf = "";
+  }
+  if (i === 4) doInput(true);
+  if (i === 5) doInput(false);
+}
+function parSearch() {
+  const i = S.params.findIndex((p) => parseInt(p[0], 10) === parseInt(S.buf, 10));
+  if (i >= 0) { S.parCur = i; S.buf = ""; } else S.warn = "DATA NOT FOUND";
+}
+
+/* ---------- 화면 그리기 ---------- */
+function oNo() { return `${S.mode === "MDI" ? "O0000" : S.prog} N${pad(S.nNum, 5)}`; }
+function dtg() {
+  const r = { X: 0, Y: 0, Z: 0, B: 0 };
+  const mv = S.exec && S.exec.moves[0];
+  if (mv) { for (const a of AX) if (mv.to[a] !== undefined) r[a] = mv.to[a] - S.mach[a]; if (mv.b !== undefined) r.B = mv.b - S.b; }
+  if (S.incT) r[S.incT.a] = S.incT.to - (S.incT.a === "B" ? S.b : S.mach[S.incT.a]);
+  return r;
+}
+function vals(kind) {
+  const o = {}, D = dtg();
+  for (const a of AX) o[a] = kind === "REL" ? S.mach[a] - S.relOrg[a] : kind === "ABS" ? absOf(a) : kind === "MACH" ? S.mach[a] : D[a];
+  o.B = kind === "REL" ? S.b - S.relOrg.B : kind === "DTG" ? D.B : S.b;
+  return o;
+}
+function pbox(title, v, size) {
+  return `<div class="pbox ${size || ""}"><div class="pt">(${title})</div>${AXD.map((a) =>
+    `<div class="pl"><span class="an">${a}</span><span class="pre">${fmt(v[a])}</span></div>`).join("")}</div>`;
+}
+function modalCodes() {
+  return [S.motion ? "G01" : "G00", "G17", S.abs ? "G90" : "G91", "G22", "G94", "G21", "G40", S.tlo ? "G43" : "G49",
+    S.canned ? "G" + S.canned.g : "G80", S.ret98 ? "G98" : "G99", "G50", "G67", "G97", S.work, "G64", "G69", "G15",
+    "G40.1", "G25", "G160", "G13.1", "G50.1", "G54.2", "G80.5"];
+}
+function progList(P, c, execLine, showCur, rows = 17) {
+  const start = Math.max(0, Math.min(c.l - Math.floor(rows / 2), P.length - rows));
+  return P.slice(start, start + rows).map((line, k) => {
+    const li = start + k, ws = tok(line);
+    let html = ws.map((w, wi) => (showCur && li === c.l && wi === c.w ? `<span class="cur">${esc(w)}</span>` : esc(w))).join(" ");
+    if (line !== "%") html += showCur && li === c.l && !ws.length ? `<span class="cur">;</span>` : " ;";
+    return `<div class="${li === execLine ? "blk" : ""}">${html}</div>`;
+  }).join("");
+}
+function infoPane() {
+  const r = (k, v, u = "") => `<b>${k}</b><span class="pre">${v}</span><span class="dim">${u}</span>`;
+  return `<div class="kv">
+    ${r("ACT.F", Math.round(S.actF), "MM/MIN")}${r("JOG F", Math.round(JOGF * S.feedOv / 100), "MM/MIN")}
+    ${r("SACT", Math.round(S.sact), "/MIN")}${r("PARTS COUNT", S.parts, "/500")}
+    ${r("RUN TIME", hms(Math.floor(S.runTime)))}${r("CYCLE TIME", hms(Math.floor(S.cycTime)))}
+  </div>`;
+}
+const TOOLS = ["FACE MILL D50", "END MILL D10", "DRILL D6.8", "TAP M8x1.25", "CHAMFER D12", "BALL EM R3", "SHELL MILL D63", "SPOT DRILL D8",
+  "REAMER D8H7", "END MILL D5", "T-SLOT D20", "BORING BAR"];
+function bar(label, v, max, text, hi) {
+  const pct = clamp(v / max * 100, 0, 100);
+  return `<div class="mb"><span class="c1">${label}</span><i><b class="${hi && pct > hi ? "hi" : ""}" style="width:${pct}%"></b></i><span class="pre">${text}</span></div>`;
+}
+function servo(a) {
+  const moving = (S.jog && S.jog.a === a) || (S.homing === a) || (S.incT && S.incT.a === a) ||
+    (S.mtn && S.exec && S.exec.moves[0] && S.exec.moves[0].to[a] !== undefined);
+  return Math.round((a === "Z" ? 14 : 6) + (moving ? 22 + Math.random() * 8 : Math.random() * 2));
+}
+function loadPane() {
+  const ld = Math.round(S.sact / 120 + (S.mtn && !S.exec?.moves[0]?.rapid && S.sact > 0 ? 18 : 0));
+  return bar("SPDL", ld, 150, `${String(ld).padStart(3)} %`, 100) + bar("RPM", S.sact, 12000, String(Math.round(S.sact)).padStart(5)) +
+    bar("FEED", S.actF, RAPID, String(Math.round(S.actF)).padStart(5)) +
+    AXD.map((a) => { const v = a === "B" ? (S.bClamp ? 0 : 4) : servo(a); return bar("SV " + a, v, 150, `${String(v).padStart(3)} %`, 100); }).join("");
+}
+function toolPane() {
+  const nt = S.nextTool || 0, life = 412 + S.parts - 37;
+  return `<div class="kv">
+    <b>ACTIVE</b><span class="pre">T${pad(S.tool, 2)}</span><span class="dim">${TOOLS[(S.tool - 1) % TOOLS.length]}</span>
+    <b>NEXT</b><span class="pre">T${pad(nt, 2)}</span><span class="dim">${nt ? TOOLS[(nt - 1) % TOOLS.length] : "----"}</span>
+    <b>OFFSET</b><span class="pre">H${pad(S.tloH || S.tool, 2)}</span><span class="dim">${fmt(S.ofs[(S.tloH || S.tool) - 1][0], 9)}</span>
+    <b>RADIUS</b><span class="pre">D${pad(S.tool, 2)}</span><span class="dim">${fmt(S.ofs[S.tool - 1][2], 9)}</span>
+    <b>LIFE</b><span class="pre">${life}</span><span class="dim">/ 500 CNT</span>
+  </div>`;
+}
+function statePane() {
+  const chip = (k, v, on, warn) => `<div class="chip ${on ? "on" : ""} ${warn ? "warn" : ""}"><small>${k}</small>${v}</div>`;
+  return `<div class="chips">
+    ${chip("DOOR", S.doorT > 0 ? "MOVING" : S.door ? "OPEN" : "CLOSED", !doorOpen(), doorOpen())}
+    ${chip("WORK", S.wclT > 0 ? "MOVING" : S.wclamp ? "CLAMP" : "UNCLAMP", S.wclamp, !S.wclamp)}
+    ${chip("B-AXIS", S.bclT > 0 ? "MOVING" : S.bClamp ? "CLAMP" : "FREE", S.bClamp)}
+    ${chip("COOLANT", S.clntMode + (coolantOn() ? " ●" : ""), coolantOn(), S.clntMode === "OFF")}
+    ${chip("GEAR", S.gearT > 0 ? "SHIFT…" : S.gear === "H" ? "HIGH" : "LOW", S.gear === "H")}
+    ${chip("T/SETTER", S.tsT > 0 ? "MOVING" : S.tsArm ? "ADV" : "RET", S.tsArm, S.tsArm)}
+    ${chip("CHIP CONV", S.chip === 1 ? "FWD" : S.chip === -1 ? "REV" : "STOP", S.chip !== 0)}
+    ${chip("ZRN", AXD.filter((a) => S.homed[a]).join("") || "----", allHomed(), !allHomed())}
+  </div>`;
+}
+function msgPane() {
+  const rows = S.alarms.map((a) => `<div class="c4">${a.code} ${a.msg}</div>`).concat(opMsgs().map(([n, t]) => `<div class="dim">${n} ${t}</div>`));
+  return `<div class="msgs">${rows.slice(0, 6).join("")}</div>`;
+}
+function modalPane() {
+  return `<div class="modal">${modalCodes().map((g) => `<span>${g}</span>`).join("")}</div>
+    <div class="pre" style="margin-top:4px;font-size:12.5px"><span class="c1">F</span>${String(S.feed).padStart(6)} <span class="c1">S</span>${String(S.sCmd).padStart(6)} <span class="c1">H</span>${pad(S.tloH, 2)} <span class="c1">D</span>${pad(S.tloH, 2)} <span class="c1">T</span>${pad(S.tool, 4)}</div>`;
+}
+function progPane() {
+  const mdi = S.mode === "MDI";
+  const P = mdi ? S.mdi : PROGS[S.prog].lines, c = mdi ? S.mdiCur : S.cur;
+  return `<div style="font-size:12.5px">${progList(P, c, S.exec ? c.l : -1, !S.exec, 6)}</div>`;
+}
+function checkSide() {
+  const a = vals("ABS"), d = dtg();
+  return `<div class="side">
+    <div class="c1">(ABSOLUTE)       (DIST TO GO)</div>
+    ${AXD.map((x) => `<div class="pre"><span class="c2">${x}</span>${fmt(a[x])}  <span class="c2">${x}</span>${fmt(d[x])}</div>`).join("")}
+    <div style="margin-top:6px">${modalPane()}</div>
+    <div class="pre"><span class="c1">ACT.F</span>${String(Math.round(S.actF)).padStart(6)}  <span class="c1">SACT</span>${String(Math.round(S.sact)).padStart(6)}</div>
+  </div>`;
+}
+const DGN = () => [
+  ["0000", "WAITING FOR FIN SIGNAL", S.fin ? 1 : 0], ["0001", "MOTION", S.mtn ? 1 : 0], ["0002", "DWELL", S.exec && S.exec.wait > 0 && !S.exec.atc ? 1 : 0],
+  ["0003", "IN-POSITION CHECK", 0], ["0004", "FEEDRATE OVERRIDE 0%", S.feedOv === 0 ? 1 : 0], ["0005", "INTERLOCK/START-LOCK", doorOpen() || !S.wclamp ? 1 : 0],
+  ["0006", "SPINDLE SPEED ARRIVAL CHECK", S.sDir && S.sact < 1 ? 1 : 0], ["0007", "WAITING FOR READER", S.mode === "RMT" ? 1 : 0],
+  ["0008", "WAITING FOR STEP", 0], ["0012", "AUTO OPERATION", running() ? 1 : 0],
+  ["0300", "POSITION ERROR X", S.mtn ? Math.round(Math.random() * 40) : 0], ["0301", "POSITION ERROR Y", S.mtn ? Math.round(Math.random() * 40) : 0],
+  ["0302", "POSITION ERROR Z", S.mtn ? Math.round(Math.random() * 30) : 0], ["0303", "POSITION ERROR B", 0],
+  ["0410", "SPINDLE LOAD METER %", Math.round(S.sact / 120)], ["0411", "SPINDLE SPEED (ACT)", Math.round(S.sact)],
+  ["0445", "SPINDLE GEAR", S.gear === "H" ? 2 : 1], ["0712", "STOP STATUS", S.estop ? "10000000" : "00000000"]];
+function bits(n) { return (n & 255).toString(2).padStart(8, "0").split("").join(" "); }
+function pmc() {
+  const hb = AXD.reduce((v, a, i) => v | (S.homed[a] ? 1 << i : 0), 0);
+  const rows = [["X0000", 0b00100110 | (S.wclamp ? 1 : 0)], ["X0001", (S.door ? 1 : 0) | (S.tsArm ? 4 : 0) | (S.bClamp ? 16 : 0)], ["X0004", S.tsTouch ? 0b01000001 : 0b01000000],
+    ["X0008", S.estop ? 0 : 0b00010000], ["X0009", hb], ["Y0000", (coolantOn() ? 1 : 0) | (S.chip ? 2 : 0) | (S.light ? 8 : 0) | (S.air ? 32 : 0)],
+    ["Y0001", (S.sDir ? 0b101 : 0) | (S.gear === "H" ? 64 : 128)], ["Y0002", (S.doorTo ? 1 : 2) | (S.tsTo ? 4 : 8) | (S.bclTo ? 16 : 32)],
+    ["G0007", 0b00000100], ["G0008", S.estop ? 0 : 0b00010000], ["G0043", MODES.indexOf(S.mode)],
+    ["F0000", running() ? 0b10100000 : 0b10000000], ["F0001", S.alarms.length ? 1 : 0], ["F0094", hb], ["R0100", 0b01011010], ["K0000", 0b00000010]];
+  return `<div class="c1 pre">PMC SIGNAL STATUS              7 6 5 4 3 2 1 0</div>` +
+    rows.map(([a, v]) => `<div class="pre"><span class="c2">${a}</span>                         ${bits(v)}   ${(v & 255).toString(16).toUpperCase().padStart(2, "0")}H</div>`).join("");
+}
+function opMsgs() {
+  const l = [["2001", "LUBRICATION OIL LEVEL LOW"], ["2017", "CHIP BUCKET FULL - CHECK"]];
+  if (doorOpen()) l.push(["2030", "DOOR OPEN"]);
+  if (S.ctrl === "SETTING") l.push(["2031", "SETTING MODE - REDUCED SPEED"]);
+  if (S.dil) l.push(["2032", "DOOR INTERLOCK RELEASED"]);
+  if (!S.wclamp) l.push(["2050", "WORK UNCLAMPED"]);
+  if (S.uncl) l.push(["2041", "SPINDLE TOOL UNCLAMPED"]);
+  if (S.tsArm) l.push(["2060", "TOOL SETTER ARM ADVANCED"]);
+  if (S.clntMode === "OFF") l.push(["2070", "COOLANT FORCED OFF"]);
+  if (!allHomed()) l.push(["2100", "REFERENCE RETURN REQUIRED"]);
+  return l;
+}
+
+function bodyHtml() {
+  const V = S.view[S.screen];
+  switch (S.screen) {
+    case "POS": {
+      const t = { ABS: "ABSOLUTE", REL: "RELATIVE", ALL: "ALL", HNDL: "HANDLE INTERRUPTION" }[V];
+      if (V === "HNDL") return [`ACTUAL POSITION<span class="sub">(${t})</span>`, `<div class="pos4">${pbox("INPUT UNIT", { X: 0, Y: 0, Z: 0, B: 0 })}${pbox("OUTPUT UNIT", { X: 0, Y: 0, Z: 0, B: 0 })}${pbox("RELATIVE", vals("REL"))}${pbox("DISTANCE TO GO", vals("DTG"))}</div>`];
+      const a = V === "ALL" ? `<div class="pos4">${pbox("RELATIVE", vals("REL"))}${pbox("ABSOLUTE", vals("ABS"))}${pbox("MACHINE", vals("MACH"))}${pbox("DISTANCE TO GO", vals("DTG"))}</div>`
+        : pbox(t, vals(V === "ABS" ? "ABS" : "REL"), "big");
+      const wo = S.works[S.work];
+      const posBody = a + `<div class="wo pre"><span class="c1">${S.work}</span> X${fmt(wo.X, 9)} Y${fmt(wo.Y, 9)} Z${fmt(wo.Z, 9)}  <span class="c1">TLO</span>${fmt(S.tlo, 9)}</div>`;
+      const pane = (cls, title, right, body) => `<div class="pane ${cls}"><div class="ph"><span>${title}</span><span>${right}</span></div><div class="in">${body}</div></div>`;
+      return [`ACTUAL POSITION<span class="sub">(${t})</span>`, `<div class="dash">
+        ${pane("p-pos", V === "ALL" ? "POSITION" : t, `${S.work} · ${S.abs ? "G90" : "G91"}`, posBody)}
+        ${pane("p-stat", "OPERATING STATUS", clock().slice(0, 5), infoPane())}
+        ${pane("p-load", "LOAD METER", `OVR ${S.feedOv}/${S.spOv}/${S.rapidOv === 0 ? "F0" : S.rapidOv}`, loadPane())}
+        ${pane("p-modal", "MODAL", S.tloH ? "H" + pad(S.tloH, 2) : "", modalPane())}
+        ${pane("p-tool", "TOOL", `MAG ${pad(S.pot, 2)}/24`, toolPane())}
+        ${pane("p-prog", "PROGRAM" + (S.mode === "MDI" ? "(MDI)" : "") + (S.exec ? (running() ? " ▶ RUNNING" : S.run === "STOP" ? " ■ SINGLE BLOCK STOP" : " ‖ HOLD") : ""), S.mode === "MDI" ? "O0000" : S.prog, progPane())}
+        ${pane("p-state", "MACHINE STATE", S.ctrl === "SETTING" ? "SETTING" : "MACHINING", statePane())}
+        ${pane("p-msg", "MESSAGE", S.alarms.length ? "ALM " + S.alarms.length : "", msgPane())}
+      </div>`];
+    }
+    case "PROG": {
+      if (V === "DIR") {
+        const names = Object.keys(PROGS);
+        const rows = names.map((n, i) => `<tr><td class="${i === S.dirCur ? "cur" : ""}">${n}</td><td>${PROGS[n].lines.join(";").length * 2}</td><td>${PROGS[n].d}</td><td style="text-align:left">(${PROGS[n].c})</td></tr>`).join("");
+        return [`PROGRAM DIRECTORY<span class="sub">MEMORY</span>`,
+          `<div class="pre c1">USED :   ${names.length}  /  400 PROGRAMS      FREE : 511.2 KBYTE</div><table class="tbl" style="margin-top:8px"><tr><th>O-NO.</th><th>SIZE(B)</th><th>DATE</th><th style="text-align:left">COMMENT</th></tr>${rows}</table>`];
+      }
+      if (V === "MDI") return [`MDI<span class="sub">PROGRAM (MDI)</span>`,
+        `<div class="split"><div>${progList(S.mdi, S.mdiCur, S.exec && S.exec.src === "MDI" ? S.mdiCur.l : -1, S.mode === "MDI", 16)}</div>${checkSide()}</div>`];
+      const P = PROGS[S.prog].lines, run = S.exec && S.exec.src === "MEM";
+      const showCur = S.mode === "EDIT" || (S.mode === "MEM" && !run);
+      return [`PROGRAM<span class="sub">${S.mode === "EDIT" ? "(EDIT)" : "(CHECK)"}</span>`,
+        S.mode === "EDIT" ? `<div>${progList(P, S.cur, -1, true, 16)}</div>`
+          : `<div class="split"><div>${progList(P, S.cur, run ? S.cur.l : -1, showCur, 16)}</div>${checkSide()}</div>`];
+    }
+    case "OFS": {
+      if (V === "OFFSET") {
+        const c = S.ofsCur, start = clamp(c.r - 5, 0, S.ofs.length - 12);
+        const rows = S.ofs.slice(start, start + 12).map((o, k) => {
+          const r = start + k;
+          return `<tr><td class="c2">${pad(r + 1, 3)}</td>${o.map((v, j) => `<td class="pre ${r === c.r && j === c.c ? "cur" : ""}">${fmt(v, 9)}</td>`).join("")}</tr>`;
+        }).join("");
+        const rel = vals("REL");
+        return [`TOOL OFFSET<span class="sub">(H/D)</span>`,
+          `<table class="tbl"><tr><th>NO.</th><th>GEOM(H)</th><th>WEAR(H)</th><th>GEOM(D)</th><th>WEAR(D)</th></tr>${rows}</table>
+           <div class="pre" style="margin-top:6px"><span class="c1">RELATIVE</span>  <span class="c2">X</span>${fmt(rel.X)}  <span class="c2">Y</span>${fmt(rel.Y)}  <span class="c2">Z</span>${fmt(rel.Z)}  <span class="c2">B</span>${fmt(rel.B)}</div>`];
+      }
+      if (V === "WORK") {
+        const c = S.workCur;
+        const boxes = WORKS.map((g, gi) => `<div class="wbox"><div class="c2">${pad(gi, 2)}<br><span class="dim">${g}</span></div><div>${AX.map((a) => `<div class="c1">${a}</div>`).join("")}</div><div>${AX.map((a, ai) =>
+          `<div class="pre ${gi === c.g && ai === c.a ? "cur" : ""}">${fmt(S.works[g][a], 12)}</div>`).join("")}</div></div>`).join("");
+        return [`WORK COORDINATES<span class="sub">(${S.work})</span>`, `<div class="pre c1" style="margin-bottom:4px"> NO.     DATA                 NO.     DATA</div><div class="wgrid">${boxes}</div>`];
+      }
+      return [`SETTING (HANDY)`,
+        S.setting.map((s, i) => `<div class="pre">${s.n.padEnd(20)}= <span class="${i === S.setCur ? "cur" : "c2"}">${String(s.v).padStart(4)}</span>  <span class="dim">${s.h}</span></div>`).join("") +
+        `<div class="pre" style="margin-top:12px"><span class="c1">ACT.PARTS</span>      ${S.parts}\n<span class="c1">PART REQUIRED</span>  500\n<span class="c1">POWER ON</span>       ${hms(Math.floor(S.runTime + 51320))}</div>`];
+    }
+    case "SYS": {
+      if (V === "PARAM") {
+        const start = clamp(S.parCur - 8, 0, S.params.length - 17);
+        return [`PARAMETER<span class="sub">(${S.setting[0].v ? "WRITE ENABLE" : "READ ONLY"})</span>`,
+          S.params.slice(start, start + 17).map((p, k) => `<div class="pre ${start + k === S.parCur ? "cur" : ""}"><span class="c2">${p[0]}</span>   ${p[1].padEnd(22)} ${p[2].padStart(12)}</div>`).join("")];
+      }
+      if (V === "DGNOS") return [`DIAGNOSIS`, DGN().map(([n, t, v]) => `<div class="pre"><span class="c2">${n}</span>  ${t.padEnd(32)} ${String(v).padStart(10)}</div>`).join("")];
+      if (V === "PMC") return [`PMC MAINTE<span class="sub">SIGNAL</span>`, pmc()];
+      return [`SYSTEM CONFIG`, `<div class="pre">${[["CNC", "D4F1", "30.0"], ["CNC(BOOT)", "60W3", "13.2"], ["SERVO", "90G0", "26.0"], ["SPINDLE", "9DA0", "18.0"],
+        ["PMC", "40A0", "07.0"], ["GRAPHIC", "60VH", "04.0"], ["MACRO", "OP16", "1.2"], ["LADDER", "KV31", "VMC650B-R5"]].map(([a, b, c]) => `<span class="c2">${a.padEnd(12)}</span> ${b}  ${c}`).join("\n")}
+
+<span class="c1">AXES</span>   X Y Z B  (B: ROTARY TABLE, CLAMP TYPE)
+<span class="c1">OPTION</span> A02B-0326-R534  R535  J804  S815  J737
+<span class="c1">LADDER</span> STEP 21504   SCAN 8MS</div>`];
+    }
+    case "MSG": {
+      if (V === "ALARM") return [`ALARM MESSAGE`, S.alarms.map((a) => `<div class="pre c4">${a.code} ${a.msg}</div>`).join("")];
+      if (V === "MSG") return [`OPERATOR MESSAGE`, opMsgs().map(([n, t]) => `<div class="pre c2">${n} ${t}</div>`).join("")];
+      return [`ALARM HISTORY`, S.history.slice(0, 16).map((h) => `<div class="pre"><span class="dim">${h.t}</span>  <span class="c4">${h.code} ${h.msg}</span></div>`).join("")];
+    }
+    case "GRAPH": {
+      if (V === "PARAM") return [`GRAPHIC PARAMETER`, `<div class="pre">AXES            P= 0   (XY=0,YZ=1,ZY=2,XZ=3)\nRANGE (MAX.)    X= 120.000  Y=  80.000  Z=  60.000\nRANGE (MIN.)    X=-120.000  Y= -80.000  Z= -60.000\nSCALE           K=  1.00\nGRAPHIC CENTER  X=   0.000  Y=   0.000  Z=   0.000\nPROGRAM STOP    N=     0\nAUTO ERASE      A=     1</div>`];
+      return [`GRAPHIC<span class="sub">(XY PLANE · ${S.work})</span>`, `<canvas class="gr" id="gr" width="980" height="320"></canvas><div class="pre" style="margin-top:4px"><span class="c2">X</span>${fmt(absOf("X"))} <span class="c2">Y</span>${fmt(absOf("Y"))} <span class="c2">Z</span>${fmt(absOf("Z"))} <span class="c2">B</span>${fmt(S.b)}   <span class="dim">— FEED  ┄ RAPID</span></div>`];
+    }
+    case "HELP": {
+      const t = { MENU: "1. ALARM DETAIL\n2. OPERATION METHOD\n3. PARAMETER TABLE", ALARM: "ALARM DETAIL\n\n  NUMBER : ____\n  (KEY IN ALARM NO. AND PRESS [SELECT])",
+        OPERAT: "OPERATION METHOD\n\n 1. PROGRAM EDIT\n 2. SEARCH\n 3. RESETTING\n 4. DATA INPUT WITH MDI\n 5. DATA INPUT/OUTPUT\n 6. INSERTING/DELETING PROGRAM\n 7. OFFSET\n 8. REFERENCE POSITION RETURN",
+        PARAM: "PARAMETER TABLE\n\n SETTING            (NO.0000~)\n READER/PUNCHER IF  (NO.0100~)\n AXIS CONTROL       (NO.1000~)\n COORDINATE         (NO.1200~)\n STROKE LIMIT       (NO.1300~)\n FEEDRATE           (NO.1400~)\n ACC./DEC. CTRL     (NO.1600~)" }[V];
+      return [`HELP<span class="sub">(INITIAL MENU)</span>`, `<div class="pre">${t}</div>`];
+    }
+  }
+  return ["", ""];
+}
+
+function drawGraph() {
+  const cv = document.getElementById("gr"); if (!cv) return;
+  const g = cv.getContext("2d"), W = cv.width, H = cv.height, sx = W / 280, sy = H / 170;
+  const X = (x) => W / 2 + x * sx, Y = (y) => H / 2 - y * sy;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "#e1eaec"; g.lineWidth = 1;
+  for (let x = -140; x <= 140; x += 20) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke(); }
+  for (let y = -80; y <= 80; y += 20) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
+  g.strokeStyle = "#7aa4ad"; g.beginPath(); g.moveTo(X(0), 0); g.lineTo(X(0), H); g.moveTo(0, Y(0)); g.lineTo(W, Y(0)); g.stroke();
+  const T = S.trace;
+  for (let i = 1; i < T.length; i++) {
+    const a = T[i - 1], b = T[i];
+    g.strokeStyle = b.r ? "#4a7bd0" : "#d0102e"; g.setLineDash(b.r ? [4, 4] : []);
+    g.lineWidth = b.r ? 1 : 2; g.beginPath(); g.moveTo(X(a.x), Y(a.y)); g.lineTo(X(b.x), Y(b.y)); g.stroke();
+  }
+  g.setLineDash([]);
+  const cx = X(absOf("X")), cy = Y(absOf("Y"));
+  g.strokeStyle = "#111"; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.moveTo(cx - 10, cy); g.lineTo(cx + 10, cy); g.moveTo(cx, cy - 10); g.lineTo(cx, cy + 10); g.stroke();
+}
+
+const BOOT = ["SLOT 00 (3) : 40A0  D4F1  30.0", "SLOT 01 (2) : 90G0  26.0", "", "ROM TEST          : END", "RAM TEST          : END",
+  "SERVO DATA LOAD   : END", "PMC LADDER LOAD   : END", "SYSTEM LOAD       : END", "", "POWER ON ..."];
+function render() {
+  const scr = $("#screen");
+  scr.classList.toggle("off", !S.power);
+  scr.classList.toggle("dark", !!S.booting);
+  if (!S.power) { scr.innerHTML = "<div></div>"; renderPanel(); return; }
+  if (S.booting) {
+    const n = Math.floor((4.2 - S.booting) / 0.4);
+    scr.innerHTML = `<div class="boot pre">KV-31iM  MODEL B\n\n${BOOT.slice(0, n).join("\n")}</div>`; renderPanel(); return;
+  }
+  const [title, body] = bodyHtml();
+  const sk = soft();
+  const blinkOn = Math.floor(performance.now() / 500) % 2 === 0;
+  const emg = S.alarms.some((a) => a.code === "EX1000");
+  const mtn = S.mtn ? "MTN" : S.fin ? "FIN" : S.exec && S.exec.wait > 0 ? "DWL" : "***";
+  scr.innerHTML = `
+    <div class="hdr"><span>${title}</span><span>${oNo()}</span></div>
+    <div class="body">${body}</div>
+    <div class="keyin"><span class="pre">&gt;${esc(S.buf)}${blinkOn ? "_" : " "}${S.shift ? "  <span class='c2'>[SHIFT]</span>" : ""}</span><span class="w">${S.warn}</span></div>
+    <div class="status pre"><span>${S.mode.padEnd(4)}</span><span>${S.run}</span><span>${mtn}</span><span>***</span>${emg ? `<span class="emg">-EMG-</span>` : S.alarms.length ? `<span class="emg">ALM</span>` : "<span>   </span>"}<span>${S.ctrl === "SETTING" ? "SET" : ""}</span><span style="margin-left:auto">${clock()}</span></div>
+    <div class="softlbl"><div class="arr">◁</div>${sk.labels.map((l, i) => `<div class="${i === sk.sel ? "sel" : ""}">${l}</div>`).join("")}<div class="arr">▷</div></div>`;
+  if (S.screen === "GRAPH" && S.view.GRAPH === "GRAPH") drawGraph();
+  renderPanel();
+}
+
+/* ---------- 기계 조작반 ---------- */
+const K = (id, icon, label, cls = "") => `<button class="k ${cls}" data-k="${id}"><i class="led"></i><em>${icon}</em><span>${label}</span></button>`;
+const SPC = "<div></div>";
+const grp = (title, cols, keys) => `<div class="grp"><h6>${title}</h6><div class="keys" style="grid-template-columns:repeat(${cols},45px)">${keys.join("")}</div></div>`;
+const keysw = (id, l0, l1, name) => `<div class="keysw" data-k="${id}"><div class="body2"><i data-sw="${id}"></i></div><div class="marks"><span>${l0}</span><span>${l1}</span></div>${name}</div>`;
+
+function buildPanel() {
+  $("#op").innerHTML = `
+  <div class="col" style="width:178px">
+    <div class="grp"><h6>POWER</h6><div class="sel-row">
+      <div class="bigb"><button class="rb pw pon" data-k="PON"></button>ON</div>
+      <div class="bigb"><button class="rb pw poff" data-k="POFF"></button>OFF</div></div></div>
+    <div class="lampm" id="lamps"></div>
+    <div class="grp"><h6>CYCLE</h6><div class="sel-row">
+      <div class="bigb"><button class="rb start" data-k="CS"></button>CYCLE START</div>
+      <div class="bigb"><button class="rb hold" data-k="FH"></button>FEED HOLD</div></div></div>
+  </div>
+  <div class="col">
+    ${grp("MODE SELECT", 4, [K("EDIT", "✎", "EDIT"), K("MEM", "▤", "AUTO"), K("MDI", "⌨", "MDI"), K("RMT", "⇄", "DNC"),
+      K("REF", "⌂", "ZRN"), K("JOG", "✋", "JOG"), K("INC", "⋯", "INC JOG"), K("HND", "◎", "HANDLE")])}
+    ${grp("HANDLE AXIS", 4, [K("HX", "X", ""), K("HY", "Y", ""), K("HZ", "Z", ""), K("HB", "B", "")])}
+    ${grp("MULTIPLY · INC", 4, [K("M1", "×1", ""), K("M10", "×10", ""), K("M100", "×100", ""), K("M1000", "×1K", "INC ONLY")])}
+  </div>
+  <div class="col">
+    ${grp("FUNCTION", 4, [K("SBK", "▭", "SINGLE BLK"), K("BDT", "⊘", "BLK DELETE"), K("OPT", "⏸", "OPT STOP"), K("DRN", "⇶", "DRY RUN"),
+      K("MLK", "⊠", "MC LOCK"), K("AFL", "M̶", "MST LOCK"), K("ZLK", "Z̶", "Z LOCK"), K("PRST", "↺", "RESTART"),
+      K("CHCW", "⟳", "CHIP FWD"), K("CHCC", "⟲", "CHIP REV"), K("AIR", "≋", "AIR BLOW"), K("UNCL", "⇕", "TOOL UNCL"),
+      K("F1", "", "F1", "dark"), K("F2", "", "F2", "dark"), K("F3", "", "F3", "dark"), K("F4", "", "F4", "dark")])}
+    <div class="pair">
+      ${grp("T/PRESETTER", 2, [K("TSA", "⤓", "ADV"), K("TSR", "⤒", "RET")])}
+      ${grp("B-AXIS", 2, [K("BCL", "⊓", "CLAMP"), K("BUN", "⊔", "UNCL")])}
+    </div>
+  </div>
+  <div class="col">
+    ${grp("COOLANT", 3, [K("CA", "A", "AUTO"), K("CON", "◍", "ON", "yel"), K("COFF", "○", "OFF", "red")])}
+    ${grp("SPINDLE", 3, [K("GH", "⚙H", "GEAR HIGH", "blue"), K("GL", "⚙L", "GEAR LOW", "blue"), K("ORT", "⊕", "ORIENT"),
+      K("CW", "↻", "CW"), K("SSTP", "◼", "STOP", "red"), K("CCW", "↺", "CCW")])}
+    ${grp("ATC / MAG", 3, [K("MGCW", "⟳", "MAG CW"), K("MGCC", "⟲", "MAG CCW"), K("ATCM", "⇅", "ATC (2s)", "org")])}
+  </div>
+  <div class="col">
+    ${grp("AUTO DOOR", 2, [K("DOP", "⇤⇥", "OPEN"), K("DCL", "⇥⇤", "CLOSE")])}
+    ${grp("WORK CLAMP", 2, [K("WCL", "⊐⊏", "CLAMP"), K("WUN", "⊏⊐", "UNCL")])}
+    <div class="grp"><h6>LIGHT</h6><div class="sel-row"><div class="lever" data-k="LITE"><div class="base"><i id="lev"></i></div>ON / OFF</div></div></div>
+  </div>
+  <div class="col">
+    ${grp("JOG FEED · RAPID", 4, [K("J+B", "+B", "", "blue"), K("J+Y", "+Y", "", "blue"), K("J+Z", "+Z", "", "blue"), K("R0", "F0", "RAPID"),
+      K("J-X", "−X", "", "blue"), K("JRAP", "⇉", "RAPID", "red"), K("J+X", "+X", "", "blue"), K("R25", "25%", "RAPID"),
+      K("J-Z", "−Z", "", "blue"), K("J-Y", "−Y", "", "blue"), K("J-B", "−B", "", "blue"), K("R50", "50%", "RAPID"),
+      SPC, SPC, SPC, K("R100", "100%", "RAPID")])}
+  </div>
+  <div class="col" style="width:248px">
+    <div class="grp" style="display:flex;flex-direction:column;align-items:center"><h6 style="align-self:stretch">FEED OVERRIDE</h6><div id="kFeed"></div></div>
+    <div class="grp"><h6>SPINDLE OVERRIDE · SPEED</h6><div class="sel-row" style="gap:0"><div id="kSp"></div><div id="kMan"></div></div></div>
+  </div>
+  <div class="col" style="flex:1">
+    <div class="grp"><h6>KEY SELECT · SAFETY</h6>
+      <div class="ksgrid">
+        ${keysw("PROTECT", "0", "1", "MEMORY PROTECT")}${keysw("DIL", "NORM", "REL", "DOOR INTERLOCK")}${keysw("CTRL", "SET", "MACH", "CONTROL MODE")}
+        <div class="bigb"><button class="rb otr" data-k="OTR"></button>OT RELEASE<br>(HOLD)</div>
+        <div class="estop" data-k="ESTOP" id="estop"><div class="cap">EMERGENCY<br>STOP<br>↻</div></div>
+      </div>
+    </div>
+  </div>`;
+
+  const hold = { JRAP: (v) => { S.rapidHeld = v; }, OTR: (v) => { S.otRel = v; }, ATCM: (v) => { S.atcHeld = v; S.atcHold = 0; } };
+  $("#op").addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("[data-k]"); if (!b) return;
+    const id = b.dataset.k;
+    if (/^J[+-]/.test(id)) { if (S.power && !S.booting) jogPress(id.slice(2), id[1] === "+" ? 1 : -1); b.setPointerCapture(e.pointerId); return; }
+    if (hold[id]) { log("op", id); if (S.power && !S.booting) hold[id](true); b.setPointerCapture(e.pointerId); return; }
+    if (id === "ESTOP") { if (S.power && !S.booting) toggleEstop(); return; }
+    opKey(id);
+  });
+  const up = (e) => {
+    const b = e.target.closest("[data-k]"); if (!b) return; const id = b.dataset.k;
+    if (/^J[+-]/.test(id)) S.jog = null;
+    if (hold[id]) hold[id](false);
+  };
+  $("#op").addEventListener("pointerup", up);
+  $("#op").addEventListener("pointercancel", up);
+
+  const feedPct = [0, 1, 2, 4, 6, 8, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100, 105, 110, 120, 130, 140, 150];
+  makeKnob($("#kFeed"), { size: 168, labels: feedPct, inner: feedPct.map((p) => Math.round(JOGF * p / 100)), index: 17,
+    onChange: (v) => { S.feedOv = v; log("feedOv", v); } });
+  makeKnob($("#kSp"), { size: 112, labels: [50, 60, 70, 80, 90, 100, 110, 120], index: 5, onChange: (v) => { S.spOv = v; log("spOv", v); } });
+  makeKnob($("#kMan"), { size: 112, labels: ["MIN", "", "", "", "", "", "", "", "", "", "MAX"], values: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000], index: 0,
+    onChange: (v) => { S.manSpd = v; log("manSpd", v); } });
+  makeKnob($("#hAxis"), { size: 124, labels: ["OFF", "X", "Y", "Z", "B"], index: 0, sweep: 160, onChange: (v) => { S.hAxis = v; log("hAxis", v); } });
+  makeKnob($("#hMul"), { size: 124, labels: ["×1", "×10", "×100"], index: 0, sweep: 110, onChange: (v) => { S.hMul = { "×1": 1, "×10": 10, "×100": 100 }[v]; log("hMul", v); } });
+  makeWheel($("#wheel"));
+}
+function led(id) {
+  if (!S.power || S.booting) return false;
+  if (MODES.includes(id)) return S.mode === id;
+  const tr = (t, to, now) => (S[t] > 0 && to ? "blink" : S[t] > 0 ? false : now);
+  const map = {
+    SBK: S.sbk, BDT: S.bdt, OPT: S.opt, DRN: S.drn, MLK: S.mlk, ZLK: S.zlock, AFL: S.afl, PRST: S.prst, AIR: S.air, UNCL: S.uncl,
+    CHCW: S.chip === 1, CHCC: S.chip === -1, CW: S.sDir === 1, CCW: S.sDir === -1, SSTP: S.sDir === 0, ORT: S.orient,
+    CA: S.clntMode === "AUTO", CON: S.clntMode === "ON", COFF: S.clntMode === "OFF",
+    GH: tr("gearT", S.gearTo === "H", S.gear === "H"), GL: tr("gearT", S.gearTo === "L", S.gear === "L"),
+    DOP: tr("doorT", S.doorTo, S.door), DCL: tr("doorT", !S.doorTo, !S.door),
+    WCL: tr("wclT", S.wclTo, S.wclamp), WUN: tr("wclT", !S.wclTo, !S.wclamp),
+    BCL: tr("bclT", S.bclTo, S.bClamp), BUN: tr("bclT", !S.bclTo, !S.bClamp),
+    TSA: tr("tsT", S.tsTo, S.tsArm), TSR: tr("tsT", !S.tsTo, !S.tsArm),
+    ATCM: S.atcT > 0 || S.atcHeld ? "blink" : false,
+    JRAP: S.rapidHeld, R0: S.rapidOv === 0, R25: S.rapidOv === 25, R50: S.rapidOv === 50, R100: S.rapidOv === 100,
+    M1: S.incStep === 1, M10: S.incStep === 10, M100: S.incStep === 100, M1000: S.incStep === 1000,
+    CS: running() ? true : S.exec && S.run === "STOP" ? "blink" : false, FH: S.run === "HOLD" };
+  if (/^H[XYZB]$/.test(id)) return S.panelH === id[1] ? (S.hAxis === "OFF" ? true : "blink") : false;
+  if (/^J[+-]/.test(id)) return !!(S.jog && S.jog.a === id.slice(2) && S.jog.dir === (id[1] === "+" ? 1 : -1));
+  return map[id] || false;
+}
+function opKey(id) {
+  log("op", id);
+  if (id === "PON") { powerOn(); return; }
+  if (!S.power || S.booting) return;
+  if (id === "POFF") { powerOff(); return; }
+  if (MODES.includes(id)) { setMode(id); return; }
+  const T = { SBK: "sbk", BDT: "bdt", OPT: "opt", DRN: "drn", MLK: "mlk", ZLK: "zlock", AFL: "afl", PRST: "prst", AIR: "air", LITE: "light" };
+  if (T[id]) { S[T[id]] = !S[T[id]]; return; }
+  const idle = !running();
+  switch (id) {
+    case "CW": case "CCW": if (isManual() && canMove()) { S.orient = false; S.sDir = id === "CW" ? 1 : -1; S.sManual = true; } break;
+    case "SSTP": if (idle) S.sDir = 0; break;
+    case "ORT": if (isManual() && S.sDir === 0 && canMove()) S.orient = !S.orient; break;
+    case "CA": S.clntMode = "AUTO"; break; case "CON": S.clntMode = "ON"; break; case "COFF": S.clntMode = "OFF"; break;
+    case "GH": case "GL": {
+      const to = id === "GH" ? "H" : "L";
+      if (!idle || S.gearT > 0 || S.gear === to || !canMove()) break;
+      if (S.sact > 1) { S.warn = "GEAR CHANGE: STOP SPINDLE"; break; }
+      S.gearT = 1.6; S.gearTo = to; break;
+    }
+    case "CHCW": S.chip = S.chip === 1 ? 0 : 1; break;
+    case "CHCC": S.chip = S.chip === -1 ? 0 : -1; break;
+    case "UNCL": if (isManual() && S.sact < 1) S.uncl = !S.uncl; break;
+    case "MGCW": case "MGCC":
+      if (S.sDir) { S.warn = "MAG ROTATE: STOP SPINDLE"; break; }  // 스핀들이 돌면 매거진은 안 돈다
+      if (S.mode === "JOG" && canMove()) S.pot = id === "MGCW" ? S.pot % 24 + 1 : (S.pot + 22) % 24 + 1;
+      break;
+    case "R0": S.rapidOv = 0; break; case "R25": S.rapidOv = 25; break; case "R50": S.rapidOv = 50; break; case "R100": S.rapidOv = 100; break;
+    case "M1": S.incStep = 1; break; case "M10": S.incStep = 10; break; case "M100": S.incStep = 100; break; case "M1000": S.incStep = 1000; break;
+    case "HX": case "HY": case "HZ": case "HB": S.panelH = id[1]; break;
+    case "DOP": if (idle && S.sact < 1 && !S.door && !S.doorT && ready()) { S.doorT = 2; S.doorTo = true; } break;
+    case "DCL": if ((S.door || S.doorT) && ready()) { S.doorT = 2; S.doorTo = false; } break;
+    case "WCL": if (!S.wclamp && !S.wclT && ready()) { S.wclT = 1; S.wclTo = true; } break;
+    case "WUN": if (S.wclamp && !S.wclT && idle && S.sact < 1 && ready()) { S.wclT = 1; S.wclTo = false; } break;
+    case "BCL": if (!S.bClamp && !S.bclT && idle && ready()) { S.bclT = 0.8; S.bclTo = true; } break;
+    case "BUN": if (S.bClamp && !S.bclT && idle && ready()) { S.bclT = 0.8; S.bclTo = false; } break;
+    case "TSA": if (!S.tsArm && !S.tsT && isManual() && canMove()) { S.tsT = 1.2; S.tsTo = true; } break;
+    case "TSR": if ((S.tsArm || S.tsT) && ready()) { S.tsT = 1.2; S.tsTo = false; S.tsTouch = false; } break;
+    case "CS": cycleStart(); break;
+    case "FH": feedHold(); break;
+    case "PROTECT": S.protect = !S.protect; break;
+    case "DIL": S.dil = !S.dil; break;
+    case "CTRL": S.ctrl = S.ctrl === "MACHINING" ? "SETTING" : "MACHINING"; break;
+  }
+}
+function renderPanel() {
+  document.querySelectorAll("#op [data-k]").forEach((b) => {
+    const v = led(b.dataset.k);
+    b.classList.toggle("on", v === true); b.classList.toggle("blink", v === "blink");
+  });
+  $("#estop").classList.toggle("pressed", S.estop);
+  const sw = { PROTECT: S.protect, DIL: S.dil, CTRL: S.ctrl === "MACHINING" };
+  document.querySelectorAll("[data-sw]").forEach((i) => { i.style.transform = `rotate(${sw[i.dataset.sw] ? 35 : -35}deg)`; });
+  $("#lev").style.top = S.light ? "2px" : "8px";
+  const P = S.power && !S.booting;
+  const lamps = [["POWER ON", "#6dff5a", S.power], ...AXD.map((a) => [`${a} ZERO`, "#6dff5a", S.homed[a] || S.homing === a, S.homing === a]),
+    ["AUTO READY", "#6dff5a", ready() && allHomed() && S.wclamp && !doorOpen() && !S.tsArm], ["M/C ALARM", "#ff4040", S.alarms.length > 0],
+    ["LUB ALARM", "#ffcf3a", true, true], ["SPDL ALM", "#ff4040", false], ["T/SETTER", "#ffcf3a", S.tsArm || S.tsT > 0, S.tsT > 0 || S.tsTouch],
+    ["WORK CLAMP", "#6dff5a", S.wclamp || S.wclT > 0, S.wclT > 0], ["B CLAMP", "#6dff5a", S.bClamp || S.bclT > 0, S.bclT > 0],
+    ["DOOR LOCK", "#6dff5a", !doorOpen()], ["ATC", "#6dff5a", S.atcT > 0, true], ["M00/M01", "#ffcf3a", S.m01], ["PRG END", "#ffcf3a", S.end]];
+  $("#lamps").innerHTML = lamps.map(([n, c, on, bl]) => `<div class="lamp ${on && (P || n === "POWER ON") && S.power ? "on" : ""} ${bl ? "blink" : ""}" style="--c:${c}"><i></i>${n}</div>`).join("");
+  document.querySelectorAll(".mk[data-m='SHIFT']").forEach((b) => b.classList.toggle("on", S.shift));
+  $("#load").style.width = `${Math.min(100, S.sact / 120 + (S.mtn && S.actF && S.actF < 2000 ? 18 : 0))}%`;
+  $("#hour").textContent = S.hours.toFixed(1);
+}
+
+/* ---------- MDI 키패드 ---------- */
+function buildMdi() {
+  const ch = MDI_KEYS.map(([a, b]) => `<button class="mk ${a === "EOB" ? "sm" : ""}" data-m="${a}">${a}<sup>${b === " " ? "SP" : b}</sup></button>`);
+  const left = [["RESET", "RESET", "red"], ["HELP", "HELP", "fn"], ["SHIFT", "SHIFT", "fn"], ["CAN", "CAN", "fn"]];
+  const right = [["INPUT", "INPUT", "fn"], ["ALTER", "ALTER", "fn"], ["INSERT", "INSERT", "fn"], ["DELETE", "DELETE", "fn"]];
+  const icon = { POS: "⌖", PROG: "▤", "OFS/SET": "⚙", SYSTEM: "⌘", MESSAGE: "?", "CSTM/GR": "◩" };
+  const btn = ([k, l, c]) => `<button class="mk ${c}" data-m="${k}">${icon[k] ? `<em>${icon[k]}</em>` : ""}${l}</button>`;
+  let rows = "";
+  for (let r = 0; r < 4; r++) rows += btn(left[r]) + ch.slice(r * 6, r * 6 + 6).join("") + btn(right[r]);
+  const fns = ["POS", "PROG", "OFS/SET", "SYSTEM", "MESSAGE", "CSTM/GR"].map((k) => btn([k, k, "fn"]));
+  const nav = [["PGUP", "PAGE↑", "fn"], ["UP", "↑", "fn"], ["PGDN", "PAGE↓", "fn"], ["LEFT", "←", "fn"], ["DOWN", "↓", "fn"], ["RIGHT", "→", "fn"]].map(btn);
+  $("#mdi").innerHTML = `<div class="lbl">ADDRESS / NUMERIC</div><div class="kgrid">${rows}</div>
+    <div class="lbl">FUNCTION</div><div class="kgrid" style="grid-template-columns:repeat(6,1fr)">${fns.join("")}</div>
+    <div class="lbl">PAGE / CURSOR</div><div class="kgrid" style="grid-template-columns:repeat(6,1fr)">${nav[0]}${SPC}${nav[1]}${SPC}${nav[2]}${SPC}${SPC}${nav[3]}${nav[4]}${nav[5]}${SPC}${SPC}</div>
+    <div class="lbl" style="margin-top:auto">KV-31iM SMALL MDI UNIT</div>`;
+  $("#mdi").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b) mdiKey(b.dataset.m); });
+  $("#softrow").innerHTML = `<button class="sk" data-s="-1">◀</button>${Array.from({ length: 10 }, (_, i) => `<button class="sk" data-s="${i}"></button>`).join("")}<button class="sk" data-s="10">▶</button>`;
+  $("#softrow").addEventListener("click", (e) => { const b = e.target.closest("[data-s]"); if (b) softKey(+b.dataset.s); });
+}
+
+/* ---------- 돌리는 손잡이 ---------- */
+function makeKnob(el, o) {
+  const n = o.labels.length, sw = o.sweep || 270, sz = o.size, c = sz / 2, R = c - 10, kr = c * (o.inner ? 0.36 : 0.42);
+  const ang = (i) => -sw / 2 + (n === 1 ? 0 : sw * i / (n - 1));
+  const pt = (a, r) => [c + r * Math.sin(a * Math.PI / 180), c - r * Math.cos(a * Math.PI / 180)];
+  const vals = o.values || o.labels;
+  let idx = o.index;
+  let s = `<svg class="knob" viewBox="0 0 ${sz} ${sz}" width="${sz}" height="${sz}">`;
+  o.labels.forEach((l, i) => {
+    const [x, y] = pt(ang(i), R), [x1, y1] = pt(ang(i), kr + 3), [x2, y2] = pt(ang(i), kr + 8);
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#9a9a9a" stroke-width="1"/>`;
+    if (l !== "" && (n <= 12 || i % 2 === 1 || i === n - 1 || l === 100)) s += `<text data-i="${i}" x="${x}" y="${y + 3}" text-anchor="middle">${l}</text>`;
+    if (o.inner && (i % 3 === 2 || i === n - 1)) { const [xi, yi] = pt(ang(i), kr + 15); s += `<text class="in" data-i="${i}" x="${xi}" y="${yi + 2}" text-anchor="middle">${o.inner[i]}</text>`; }
+  });
+  s += `<defs><radialGradient id="g${sz}${n}" cx="40%" cy="35%"><stop offset="0" stop-color="#6b6e74"/><stop offset="1" stop-color="#1c1d20"/></radialGradient></defs>
+        <g class="kn"><circle cx="${c}" cy="${c}" r="${kr}" fill="url(#g${sz}${n})" stroke="#000" stroke-width="2"/>
+        <rect x="${c - 4}" y="${c - kr + 2}" width="8" height="${kr}" rx="3" fill="#202020"/><rect x="${c - 1.5}" y="${c - kr + 3}" width="3" height="${kr * 0.55}" fill="#ffd94a"/></g></svg>`;
+  el.innerHTML = s;
+  const g = el.querySelector(".kn"), svg = el.querySelector("svg");
+  const set = (i, fire) => { i = clamp(i, 0, n - 1); if (i === idx && fire) return; idx = i; g.setAttribute("transform", `rotate(${ang(i)} ${c} ${c})`); if (fire) o.onChange(vals[i]); };
+  set(idx, false);
+  let drag = false;
+  const pick = (e) => {
+    const r = svg.getBoundingClientRect(), k = sz / r.width;
+    const a = Math.atan2((e.clientX - r.left) * k - c, -((e.clientY - r.top) * k - c)) * 180 / Math.PI;
+    let best = 0; o.labels.forEach((_, i) => { if (Math.abs(ang(i) - a) < Math.abs(ang(best) - a)) best = i; });
+    set(best, true);
+  };
+  svg.addEventListener("pointerdown", (e) => { const t = e.target.closest("[data-i]"); if (t) { set(+t.dataset.i, true); return; } drag = true; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => { if (drag) pick(e); });
+  svg.addEventListener("pointerup", () => { drag = false; });
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); set(idx + (e.deltaY > 0 ? -1 : 1), true); }, { passive: false });
+}
+function makeWheel(el) {
+  const sz = 200, c = sz / 2;
+  let s = `<svg class="wheel" viewBox="0 0 ${sz} ${sz}" width="${sz}" height="${sz}"><defs><radialGradient id="wg" cx="40%" cy="35%"><stop offset="0" stop-color="#5a5d63"/><stop offset="1" stop-color="#141517"/></radialGradient></defs>
+    <circle cx="${c}" cy="${c}" r="${c - 2}" fill="#0d0e10" stroke="#555" stroke-width="2"/>
+    <polygon points="${c - 6},4 ${c + 6},4 ${c},14" fill="#ff5050"/>
+    <g id="wrot"><circle cx="${c}" cy="${c}" r="${c - 16}" fill="#c9c9c9" stroke="#222" stroke-width="2"/>`;
+  for (let i = 0; i < 100; i++) {
+    const a = i * 3.6 * Math.PI / 180, r1 = c - 17, r2 = c - (i % 10 === 0 ? 30 : i % 5 === 0 ? 26 : 23);
+    s += `<line x1="${c + r1 * Math.sin(a)}" y1="${c - r1 * Math.cos(a)}" x2="${c + r2 * Math.sin(a)}" y2="${c - r2 * Math.cos(a)}" stroke="#111" stroke-width="${i % 10 === 0 ? 2 : 1}"/>`;
+    if (i % 10 === 0) { const r = c - 40; s += `<text x="${c + r * Math.sin(a)}" y="${c - r * Math.cos(a) + 4}" text-anchor="middle" style="font:700 10px Arial;fill:#111">${i}</text>`; }
+  }
+  s += `<circle cx="${c}" cy="${c}" r="${c - 52}" fill="url(#wg)" stroke="#000" stroke-width="2"/><circle cx="${c}" cy="${c - 30}" r="11" fill="#0b0b0b" stroke="#444"/></g>
+    <text x="${c - 50}" y="${c + 4}" text-anchor="middle" style="font:800 16px Arial;fill:#ddd">−</text><text x="${c + 50}" y="${c + 4}" text-anchor="middle" style="font:800 16px Arial;fill:#ddd">+</text></svg>`;
+  el.innerHTML = s;
+  const svg = el.querySelector("svg"), rot = el.querySelector("#wrot");
+  let last = null, acc = 0;
+  const angle = (e) => { const r = svg.getBoundingClientRect(); return Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI; };
+  const turn = (deg) => {
+    acc += deg;
+    let n = 0; while (acc >= 3.6) { acc -= 3.6; n++; } while (acc <= -3.6) { acc += 3.6; n--; }
+    if (n) { S.wheelAng += n * 3.6; rot.setAttribute("transform", `rotate(${S.wheelAng} ${c} ${c})`); wheelDetent(n); }
+  };
+  svg.addEventListener("pointerdown", (e) => { last = angle(e); svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => { if (last === null) return; const a = angle(e); let d = a - last; if (d > 180) d -= 360; if (d < -180) d += 360; last = a; turn(d); });
+  svg.addEventListener("pointerup", () => { last = null; });
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); turn(e.deltaY > 0 ? 3.6 : -3.6); }, { passive: false });
+}
+
+/* ---------- 화면 크기 맞추기, 시작 ---------- */
+function fit() { const k = Math.min(innerWidth / 1740, innerHeight / 1030); $("#fit").style.transform = `translate(-50%, -50%) scale(${k})`; }
+addEventListener("resize", fit);
+/* ---------- 데모 시나리오 ----------
+   기본(?scenario 없음 또는 =finish): 숙련자 대본 "바이스 → 싱블 → 래피드 25 → 스타트" (한 지시에 버튼 하나).
+     시작 상태: 원점 완료(X·Y·Z·B), AUTO 모드, O1234 선택, 공구 길이 보정 맞음, 바이스 풀림, 싱글 블록 꺼짐, 래피드 100%.
+   ?scenario=setup : 앞 버전 대본 "원점 → 1번 TLO 셋터 → 1234 싱블로 돌리기"
+   ?scenario=free  : 비상정지가 걸린 채로 시작 (자유 조작)
+   ?scenario=check|tool|dry : 실험 문제 1·2·3 (실험 화면 /study 가 ?wait=1 로 띄운다)
+   ?debug=1        : 오른쪽 위에 단계 체크리스트 (실험자용)
+   결과는 window.cnc.scenario 와 'cnc' 이벤트(type: "step")로 나간다. */
+const Q = new URLSearchParams(location.search);
+// 예전 실험 주소(/cnc?study=1…)는 실험 화면(/study)으로 보낸다
+if (Q.get("study")) location.replace(`/study${Q.get("p") ? `?p=${Q.get("p")}&n=${Q.get("n") || 0}` : ""}`);
+/* ?wait=1 : 바깥(실험 화면 /study)이 window.cnc.begin()을 부를 때까지 단계를 세지 않는다 */
+const WAIT = Q.get("wait") === "1";
+let begun = !WAIT;
+const SCN = Q.get("scenario") || "finish";
+function base() {  // 실험 문제 공통 시작 상태: 비상정지 풀림, 원점 완료, 바이스 물림, 알람 없음
+  S.estop = false; S.screen = "POS";
+  S.mach = { X: 0, Y: 0, Z: 0 }; S.b = 0; S.homed = { X: true, Y: true, Z: true, B: true };
+  S.bClamp = true; S.wclamp = true; S.tsArm = false; S.sbk = false; S.rapidOv = 100;
+  S.ofs[0][0] = TL[0]; S.tool = 1;
+}
+const SCENARIOS = {
+  finish: {
+    steps: [
+      { id: "clamp", label: "① 바이스 물리기 (WORK CLAMP → CLAMP)", done: () => S.wclamp },
+      { id: "sbk", label: "② 싱블 (SINGLE BLK)", done: () => S.sbk },
+      { id: "rapid", label: "③ 래피드 25 (RAPID 25%)", done: () => S.rapidOv === 25 },
+      { id: "run", label: "④ 스타트 (CYCLE START)", done: () => false },
+    ],
+    startOk: () => ({ clamp: S.wclamp, sbk: S.sbk, rapid: S.rapidOv === 25, prog: S.prog === "O1234" }),
+    init() {
+      S.estop = false; S.prog = "O1234"; S.mode = "MEM"; S.screen = "POS";
+      S.mach = { X: 0, Y: 0, Z: 0 }; S.b = 0; S.homed = { X: true, Y: true, Z: true, B: true };
+      S.bClamp = true; S.wclamp = false; S.tsArm = false; S.sbk = false; S.rapidOv = 100;
+      S.ofs[0][0] = TL[0]; S.tool = 1;
+    },
+  },
+  /* 실험 문제 3개 (사람 실험 /study). 지시 2개, 지시마다 버튼 하나. key = 그 단계의 정답 버튼. 질문 글은 study.html TASKS.
+     문제 1 시작 전 점검: "자, 이제 가공 돌릴 거예요. 돌리기 전에 두 가지만 해 둘게요. 저기 오른쪽 위 거, 그거 닫아서 문부터 잠그고, 쿨런트는 오토로 걸어 두세요." */
+  check: {
+    steps: [
+      { id: "door", key: "DCL", label: "① 문 닫기 (AUTO DOOR → CLOSE)", done: () => !S.door && !S.doorT },
+      { id: "coolant", key: "CA", label: "② 쿨런트 오토 (COOLANT → AUTO)", done: () => S.clntMode === "AUTO" },
+    ],
+    init() {
+      base(); S.mode = "MEM"; S.prog = "O1234";
+      S.door = true; S.doorTo = true; S.doorT = 0; S.clntMode = "OFF";
+    },
+  },
+  /* 문제 2 공구 교체 준비: "다음 공구로 바꿀 거라 두 가지만 준비해 둘게요. 스핀들 먼저 세우고, 그다음 저 아래 매거진 그거 한 칸만 돌려 놔요." */
+  tool: {
+    steps: [
+      { id: "spindle", key: "SSTP", label: "① 스핀들 정지 (SPINDLE → STOP)", done: () => S.sDir === 0 },
+      { id: "mag", key: "MGCW", label: "② 매거진 한 칸 (ATC/MAG → MAG CW)", done: () => S.pot === 2 },
+    ],
+    init() {
+      base(); S.mode = "JOG"; S.prog = "O1234";
+      S.sDir = 1; S.sManual = false; S.sCmd = 1200; S.pot = 1;  // 스핀들이 1200rpm으로 돌고 있다
+    },
+  },
+  /* 문제 3 시험 운전: "새 프로그램이라 깎기 전에 빈 걸로 한 번 돌려 볼 거예요. 두 가지만 할게요. 드라이런 걸고, 그 옆에 옵스탑도 같이 켜 둬요." */
+  dry: {
+    steps: [
+      { id: "drn", key: "DRN", label: "① 드라이런 (FUNCTION → DRY RUN)", done: () => S.drn },
+      { id: "opt", key: "OPT", label: "② 옵스탑 (FUNCTION → OPT STOP)", done: () => S.opt },
+    ],
+    init() { base(); S.mode = "MEM"; S.prog = "O1234"; S.drn = false; S.opt = false; },
+  },
+  setup: {
+    steps: [
+      { id: "home", label: "① 원점복귀 (X·Y·Z·B) + B 다시 클램프", done: () => allHomed() && S.bClamp && !S.bclT },
+      { id: "tlo", label: "② 1번 TLO 셋터로 측정 + 팔 복귀", done: () => Math.abs(S.ofs[0][0] - TL[0]) < 0.0005 && !S.tsArm && !S.tsT },
+      { id: "run", label: "③ O1234 싱글블록·피드↓·바이스 클램프로 시작", done: () => false },
+    ],
+    startOk: () => ({ prog: S.prog === "O1234", sbk: S.sbk, feed: S.feedOv <= 60, clamp: S.wclamp }),
+    init() {
+      S.estop = false; S.prog = "O0001"; S.mode = "JOG"; S.screen = "POS";
+      S.homed = { X: false, Y: false, Z: false, B: false }; S.bClamp = true; S.wclamp = false; S.tsArm = false;
+      S.ofs[0][0] = 120.000; S.tool = 1;
+    },
+  },
+};
+const SCD = SCENARIOS[SCN];
+const STEPS = SCD ? SCD.steps : [];
+const SC = { name: SCN, startedAt: Date.now(), steps: STEPS.map((x) => ({ id: x.id, key: x.key || null, label: x.label, doneAt: null })), order: [], alarms: [], misses: [] };
+window.cnc.scenario = SC;
+window.cnc.begin = () => { begun = true; SC.startedAt = Date.now(); };  // 실험 화면이 "시작"을 누르면
+window.cnc.mark = (type, v) => log(type, v);                           // 바깥에서 조작 기록에 표시를 남긴다
+const since = () => Math.round((Date.now() - SC.startedAt) / 100) / 10;
+function stepDone(id) {
+  const st = SC.steps.find((x) => x.id === id);
+  if (!st || st.doneAt !== null) return;
+  st.doneAt = since(); SC.order.push(id); log("step", { id, t: st.doneAt });
+}
+function checkSteps() {
+  if (!begun) return;  // 실험(?wait=1): 시작 전에는 세지 않는다
+  // 실험 문제는 순서대로만 완료된다 (앞 단계가 끝나야 다음 단계가 끝난 것으로 본다)
+  for (const x of STEPS) { if (!x.done()) { if (x.key) break; continue; } stepDone(x.id); }
+}
+function cycleStarted() {  // 사이클 시작 순간: 앞 단계들이 다 갖춰졌으면 마지막 단계 완료
+  if (!SCD || S.exec.src !== "MEM") return;
+  const ok = SCD.startOk();
+  if (Object.values(ok).every(Boolean)) stepDone("run");
+  else { SC.misses.push({ t: since(), ...ok }); log("step-miss", ok); }
+}
+window.addEventListener("cnc", (e) => { if (e.detail.type === "alarm") SC.alarms.push({ t: since(), alarm: e.detail.v }); });
+
+buildMdi(); buildPanel(); fit();
+if (SCD) SCD.init(); else addAlarm("EX1000", "EMERGENCY STOP");  // free: 비상정지가 걸린 채로
+if (["small", "dot", "none"].includes(Q.get("cursor"))) {
+  // 영상 촬영용 커서. 시스템 커서 크기와 상관없이 이 페이지 안에서만 바뀐다
+  //   ?cursor=small 작은 화살표 · ?cursor=dot 4px 점 · ?cursor=none 안 보임
+  const c = Q.get("cursor");
+  const svg = c === "small"
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="16" viewBox="0 0 12 16"><path d="M1 1 L1 13 L4 10 L6.5 15 L8.5 14 L6 9 L10.5 9 Z" fill="black" stroke="white" stroke-width="1.2" stroke-linejoin="round"/></svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 6 6"><circle cx="3" cy="3" r="2" fill="#ff2d55" stroke="white" stroke-width="0.8"/></svg>`;
+  const val = c === "none" ? "none" : `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${c === "small" ? "1 1" : "3 3"}, auto`;
+  const st = document.createElement("style");
+  st.textContent = `*, *::before, *::after { cursor: ${val} !important; }`;
+  document.head.appendChild(st);
+}
+if (Q.get("debug") === "1") {
+  // 실험자용 체크리스트. 기본은 접힌 상태 (한 줄 요약만), 누르면 펼쳐진다
+  const box = document.createElement("details");
+  box.id = "scn";
+  box.style.cssText = "position:fixed;right:8px;top:8px;z-index:9;background:rgba(0,0,0,.78);color:#e8e8e8;font:12px/1.5 -apple-system,sans-serif;padding:6px 12px;border-radius:8px;min-width:200px;max-width:380px";
+  box.innerHTML = `<summary style="cursor:pointer;font-weight:700;outline:none"></summary><div></div>`;
+  document.body.appendChild(box);
+  const [sum, body] = [box.querySelector("summary"), box.querySelector("div")];
+  setInterval(() => {
+    const done = SC.steps.filter((x) => x.doneAt !== null).length;
+    sum.textContent = `시나리오 ${SC.name} · ${done}/${SC.steps.length} · ${since()}s${SC.alarms.length ? ` · 알람 ${SC.alarms.length}` : ""}`;
+    if (!box.open) return;
+    body.innerHTML = SC.steps.map((x) => `${x.doneAt !== null ? "✅" : "⬜"} ${x.label}${x.doneAt !== null ? ` <span style="color:#9f9">${x.doneAt}s</span>` : ""}`).join("<br>") +
+      `<br><span style="color:#f99">알람 ${SC.alarms.length}</span> · <span style="color:#fc6">조건 미달 시작 ${SC.misses.length}</span>` +
+      (SC.order.length ? `<br><span style="color:#9cf">순서: ${SC.order.join(" → ")}</span>` : "") +
+      (SC.alarms.length ? `<br><span style="color:#aaa">${SC.alarms.slice(-3).map((a) => a.t + "s " + a.alarm).join("<br>")}</span>` : "");
+  }, 300);
+}
+let last = performance.now(), acc = 0;
+setInterval(() => {
+  const t = performance.now(), dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (S.booting) { S.booting = Math.max(0, S.booting - dt); if (!S.booting) afterBoot(); }
+  else if (S.power) { step(dt); checkSteps(); }
+  acc += dt; if (acc > 0.08) { acc = 0; render(); }
+}, 20);
+</script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VGM 데모</title>
+<!-- 데모 화면 (/): 발표에서 보여 주는 한 장.
+     전체 보기   ┌ GLASSES 안경 화면 ┬ REPRESENT 기억이 만들어지는 과정 ┬ TRANSFER 모의 CNC ┐  (1 : 1 : 2)
+     시연 보기   ┌ GLASSES ┬ TRANSFER 모의 CNC (크게) ┐                                    (1 : 2, V 키)
+     안경 칸: 시뮬레이터(/glasses?embed=1) 또는 실물 안경(미러 창 "Rokid"를 이 칸에 겹쳐 둔다)
+     주소 옵션: ?view=demo · ?glasses=real|sim · ?cnc=finish|check|tool|dry|setup|free (CNC 대본, 기본 finish) -->
+<style>
+:root {
+  --bg: #07090b; --panel: #0e1215; --line: #1e262c; --ink: #e8eef2; --muted: #7d8b95;
+  --hud: #44ff96; --bad: #ff7a6b; --warn: #ffc857;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+.top { height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.top h1 { font-size: 14px; margin: 0; letter-spacing: .02em; white-space: nowrap; }
+.top h1 b { color: var(--hud); }
+.top .tag { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; gap: 8px; margin-left: auto; }
+.chip { font-size: 11.5px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+.chip.ok i { background: var(--hud); } .chip.wait i { background: var(--warn); }
+.toggle { display: flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; flex: none; }
+.toggle button { font: 600 11.5px inherit; font-family: inherit; padding: 3px 11px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.toggle button.on { background: var(--hud); color: #000; }
+.grid { height: calc(100% - 40px); display: grid; gap: 8px; padding: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); grid-template-areas: "glasses represent transfer"; }
+body.demo .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-template-areas: "glasses transfer"; }
+body.demo #represent { display: none; }
+#glasses { grid-area: glasses; } #represent { grid-area: represent; } #transfer { grid-area: transfer; }
+.pane { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.pane > .label { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); min-height: 34px; }
+.pane > .label b { font: 700 11px ui-monospace, Menlo, monospace; letter-spacing: .14em; color: var(--hud); }
+.pane > .label span { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane > .label .toggle, .pane > .label em { margin-left: auto; }
+.pane > .label em { font-style: normal; font-size: 11px; color: var(--muted); }
+.pane .body { position: relative; flex: 1; min-height: 0; }
+.pane iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+/* 실물 안경: 미러 창(Rokid)을 이 칸 위에 겹쳐 둔다. 칸 안에는 연결 상태와 버튼만 */
+.real { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; color: var(--muted); }
+.real .box { width: min(100%, 320px); }
+.real .ct { color: var(--ink); font-weight: 700; margin-bottom: 4px; }
+.real .hint { font-size: 12px; margin-bottom: 10px; }
+.real .rows div { font-size: 13px; padding: 3px 0; } .real .rows div::before { content: "✗ "; color: var(--bad); }
+.real .rows div.ok::before { content: "✓ "; color: var(--hud); }
+.real .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.real button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 8px; border: 1px solid #2f5a44; background: #12261b; color: var(--ink); cursor: pointer; }
+.real button:disabled { opacity: .45; cursor: default; }
+.real pre { margin: 8px 0 0; font: 11px/1.4 ui-monospace, Menlo, monospace; color: var(--muted); white-space: pre-wrap; max-height: 90px; overflow: hidden; }
+.real pre:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Visually Grounded Memory</h1>
+  <span class="tag">숙련자의 말과 손짓 → 장면에 근거한 기억 → 초보자의 안경 안내</span>
+  <div class="chips">
+    <span class="chip" id="chipServer"><i></i>서버</span>
+    <span class="chip" id="chipMemory"><i></i>기억</span>
+  </div>
+  <div class="toggle" title="V 키로 바꾸기"><button id="viewAll">전체</button><button id="viewDemo">시연</button></div>
+</div>
+<div class="grid">
+  <section class="pane" id="glasses">
+    <div class="label"><b>GLASSES</b><span id="glassesSub">안경 화면</span>
+      <div class="toggle"><button id="srcSim">시뮬레이터</button><button id="srcReal">실물 안경</button></div></div>
+    <div class="body">
+      <iframe id="simFrame" title="안경 시뮬레이터"></iframe>
+      <div class="real" id="real" hidden><div class="box">
+        <div class="ct">실물 안경</div>
+        <div class="hint">미러 창(Rokid)을 이 칸 위에 겹쳐 두세요. 안경 터치패드나 미러 창의 키보드로 조작합니다.</div>
+        <div class="rows"><div id="rGlasses">안경</div><div id="rMirror">미러 창</div></div>
+        <div class="btns"><button data-run="connect_hot">핫스팟으로 연결</button><button data-run="connect">지금 Wi-Fi로</button><button data-run="mirror_show">미러 띄우기</button></div>
+        <pre id="realLog"></pre>
+      </div></div>
+    </div>
+  </section>
+  <section class="pane" id="represent">
+    <div class="label"><b>REPRESENT</b><span>영상이 들어오면 기억이 단계별로 채워지는 과정</span></div>
+    <div class="body"><iframe id="devFrame" title="기억 만들기"></iframe></div>
+  </section>
+  <section class="pane" id="transfer">
+    <div class="label"><b>TRANSFER</b><span>초보자가 안경 안내를 받아 처음 보는 장비를 조작</span><em id="cncName"></em></div>
+    <div class="body"><iframe id="cncFrame" title="모의 CNC"></iframe></div>
+  </section>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const CNC = Q.get("cnc") || "finish";
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+// Represent 칸은 실시간 이벤트(SSE)를 계속 열어 둔다. 127.0.0.1 ↔ localhost 를 바꿔 다른 주소로 열면
+// 브라우저의 "주소당 연결 6개" 몫을 따로 써서, 다른 창이 함께 열려 있어도 막히지 않는다
+$("devFrame").src = `${location.protocol}//${location.hostname === "localhost" ? "127.0.0.1" : "localhost"}:${location.port}/dev?embed=1`;
+$("cncFrame").src = `/cnc?scenario=${encodeURIComponent(CNC)}&cursor=${Q.get("cursor") || "small"}`;
+$("cncName").textContent = `대본: ${CNC}`;
+
+// ---- 보기: 전체 ↔ 시연 (버튼, V 키, ?view=demo). 마지막 보기는 이 브라우저에 기억 ----
+function setView(view) {
+  document.body.classList.toggle("demo", view === "demo");
+  $("viewAll").classList.toggle("on", view !== "demo");
+  $("viewDemo").classList.toggle("on", view === "demo");
+  store.set("vgm-demo-view", view);
+}
+setView(Q.get("view") || store.get("vgm-demo-view") || "all");
+$("viewAll").onclick = () => setView("all");
+$("viewDemo").onclick = () => setView("demo");
+
+// ---- 안경 칸: 시뮬레이터 ↔ 실물 안경 ----
+function setSource(source) {
+  const real = source === "real";
+  $("srcSim").classList.toggle("on", !real); $("srcReal").classList.toggle("on", real);
+  $("real").hidden = !real; $("simFrame").hidden = real;
+  $("glassesSub").textContent = real ? "실물 안경 · 미러 창" : "안경 앱과 같은 화면·조작";
+  if (!real && !$("simFrame").src) $("simFrame").src = "/glasses?embed=1";
+  store.set("vgm-demo-glasses", source);
+  status();
+}
+$("srcSim").onclick = () => setSource("sim");
+$("srcReal").onclick = () => setSource("real");
+
+// 이 창에 포커스가 있을 때 누른 안경 키는 시뮬레이터로 보낸다 (CNC 칸을 누른 뒤에는 CNC가 키를 받는다)
+addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if ((e.key === "v" || e.key === "V")) return setView(document.body.classList.contains("demo") ? "all" : "demo");
+  const sim = !$("simFrame").hidden && $("simFrame").contentWindow;
+  if (!sim || !sim.tap) return;
+  const press = { ArrowRight: ["padNext", () => sim.move(1)], ArrowDown: ["padNext", () => sim.move(1)],
+                  ArrowLeft: ["padPrev", () => sim.move(-1)], ArrowUp: ["padPrev", () => sim.move(-1)],
+                  Enter: ["padTap", () => sim.tap()], " ": ["padTap", () => sim.tap()],
+                  Escape: ["padBack", () => sim.back()] }[e.key];
+  if (!press) return;
+  e.preventDefault();
+  sim.hit(press[0]); press[1]();
+});
+
+// ---- 위 막대와 실물 안경 상태 ----
+const chip = (id, state, text) => { const c = $(id); c.className = `chip ${state}`; c.lastChild.textContent = text; };
+async function status() {
+  try {
+    const r = await fetch("/api/health", { cache: "no-store" }); chip("chipServer", r.ok ? "ok" : "", r.ok ? "서버" : "서버 오류");
+    const clips = await (await fetch("/api/clips", { cache: "no-store" })).json();
+    const done = clips.filter((c) => c.state === "done").length, busy = clips.some((c) => c.state === "representing" || c.state === "queued");
+    chip("chipMemory", busy ? "wait" : done ? "ok" : "", busy ? "기억 만드는 중" : `기억 ${done}개`);
+  } catch { chip("chipServer", "", "서버 꺼짐"); }
+  if ($("real").hidden) return;
+  let hub = null;
+  try { hub = await (await fetch("/api/hub/status", { cache: "no-store" })).json(); } catch {}
+  const row = (id, ok, yes, no) => { $(id).className = ok ? "ok" : ""; $(id).textContent = ok ? yes : no; };
+  row("rGlasses", hub && hub.glasses, "안경 연결됨", "안경 연결 안 됨 (깨운 뒤 연결)");
+  row("rMirror", hub && hub.mirror, "미러 창 켜짐", "미러 창 꺼짐");
+}
+// 실물 안경 칸의 버튼: 허브와 같은 명령 (/api/hub/run, 이 맥에서 연 화면에서만 된다)
+document.querySelectorAll("#real [data-run]").forEach((b) => {
+  b.onclick = async () => {
+    const buttons = document.querySelectorAll("#real [data-run]");
+    const r = await fetch("/api/hub/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: b.dataset.run }) });
+    let job = await r.json();
+    if (!r.ok) { $("realLog").textContent = job.detail || r.status; return; }
+    buttons.forEach((x) => { x.disabled = true; });
+    while (job && job.running) {
+      await new Promise((ok) => setTimeout(ok, 800));
+      job = (await (await fetch("/api/hub/jobs", { cache: "no-store" })).json()).find((x) => x.id === job.id);
+      if (job) $("realLog").textContent = job.log.slice(-4).join("\n");
+    }
+    buttons.forEach((x) => { x.disabled = false; });
+    status();
+  };
+});
+
+setSource(["real", "sim"].includes(Q.get("glasses")) ? Q.get("glasses") : store.get("vgm-demo-glasses") || "sim");
+setInterval(status, 3000);
+</script>
+</body>
+</html>
