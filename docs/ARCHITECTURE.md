@@ -263,10 +263,11 @@ sequenceDiagram
 - **음성 질문:** 녹음을 16kHz WAV로 바꿔 OpenAI 받아 적기 API(`gpt-4o-transcribe`, 약 1초)로 받아 적은 뒤, 글 질문과 똑같이 답합니다. API가 실패하면 로컬 Whisper로 받아 적습니다. 장면 기록은 단어 시각이 필요해서 늘 로컬 Whisper입니다.
 - **이벤트:** 단계마다 결과와 그 시점의 기억(`memory`)을 알리고, LLM 호출은 프롬프트와 응답을 `model` 이벤트로 남깁니다. 모델을 부르지 않은 단계는 `skipped`에 이유가 옵니다. 클립 하나의 기록은 `data/clips/<id>/trace.json`에 남습니다.
 - **화면:**
-  - `/stage`: 데모 무대. Capture(안경 화면: 미러 창 "Rokid"를 겹쳐 둔다) · Represent(`/dev?embed=1`) · Verify(실험 결과 + 지금 시연) · Transfer(`/cnc`) 네 칸. `scripts/start.sh`가 엽니다
+  - `/`: 데모 화면 (`web/demo.html`). Glasses(시뮬레이터 `/glasses?embed=1` 또는 실물 안경 미러 창 자리) · Represent(`/dev?embed=1`) · Transfer(`/cnc`) 세 칸, 시연 보기는 두 칸. `scripts/start.sh`가 엽니다
+  - `/stage`: 예전 네 칸 무대 (Verify 칸 포함)
   - `/dev`: ① 단계 정리, ② 후보 프레임 중 선택, ③ 사각형을 단계별로 보여 줍니다. 모델 응답과, 빈 기억에서 `memory.json`이 되기까지 기억 JSON의 변화도 함께 보여 줍니다. `?embed=1`은 무대용으로 진행 중인 단계만 따라갑니다
   - `/cnc`: 모의 CNC 조작반 (데모 대본, `?study=1` 사람 실험)
-  - `/`: 안경 시뮬레이터 (`web/glasses.html`). 안경 앱(`MainActivity.kt`)과 같은 네 메뉴·화면·조작을 웹으로 옮긴 것. 안경이 없을 때 쓴다
+  - `/glasses`: 안경 시뮬레이터 (`web/glasses.html`). 안경 앱(`MainActivity.kt`)과 같은 네 메뉴·화면·조작을 웹으로 옮긴 것. 안경이 없을 때 쓴다
 
 API 목록은 `server/` 맨 위 설명에 있습니다.
 

@@ -46,7 +46,7 @@ def references(memory: dict) -> list[dict]:
 
 def test_user_and_developer_pages_are_served(settings):
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        for path, marker in (("/", "안경 시뮬레이터"), ("/glasses", "조작 익히기"), ("/dev", "개발자 뷰")):
+        for path, marker in (("/", "REPRESENT"), ("/glasses", "조작 익히기"), ("/dev", "개발자 뷰")):
             page = client.get(path)
             assert page.headers["content-type"].startswith("text/html")
             assert page.headers["cache-control"] == "no-store"

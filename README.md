@@ -71,20 +71,20 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 ### 데모: 명령 하나
 
 ```bash
-scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 무대 창
+scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 화면 창
 scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로
 scripts/start.sh --no-glasses   # 안경 없이
 scripts/start.sh status         # 무엇이 켜져 있는지
 scripts/start.sh stop           # 모두 끄기
 ```
 
-단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 무대**(`/stage`)를 Chrome 앱 창으로 엽니다.
+단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 화면**(`/`)을 Chrome 앱 창으로 엽니다. 안경을 연결했으면 안경 칸이 실물 안경(미러 창 자리), `--no-glasses`면 안경 시뮬레이터입니다.
 
 ```
-전체 보기                                        시연 보기 (V 키, ?view=demo)
-┌ CAPTURE ┬ REPRESENT ┬ VERIFY    실험 결과 ┐   ┌ CAPTURE ┬ TRANSFER         ┐
-│ 안경 화면 │ 기억 만드는  ├ TRANSFER  모의 CNC  ┤   │ 안경 시점 │ 모의 CNC (크게)  │
-└ (미러)  ┴ 과정(토글)  ┴ (/cnc)              ┘   └  1/3    ┴  2/3             ┘
+전체 보기                                     시연 보기 (V 키, ?view=demo)
+┌ GLASSES ┬ REPRESENT  ┬ TRANSFER       ┐     ┌ GLASSES ┬ TRANSFER         ┐
+│ 시뮬레이터│ 기억 만드는   │ 모의 CNC        │     │ 시뮬레이터│ 모의 CNC (크게)  │
+└ /실물    ┴ 과정(토글)   ┴ (/cnc)         ┘     └  1/3    ┴  2/3             ┘
 ```
 
 ### 화면
@@ -92,11 +92,12 @@ scripts/start.sh stop           # 모두 끄기
 | 주소 | 화면 |
 | --- | --- |
 | `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 이 맥에서 연 경우에만 |
-| `/stage` | 데모 무대: 위 네 칸 (`?cnc=finish\|setup\|free`로 Transfer 칸 대본) |
+| `/` | 데모 화면: 위 세 칸. 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
+| `/glasses` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(데모·실험·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기, 웹캠으로 장면 기록 |
+| `/stage` | 예전 네 칸 무대 (실험 결과 VERIFY 칸 포함). 다음 정리에서 실험 화면으로 옮길 예정 |
 | `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
 | `/cnc?study=1` | 사람 실험: 참가자·세션 고르기 → 3분 타이머 → 기록 저장 (아래 "실험") |
 | `/cnc` | 모의 CNC 조작반. `?scenario=finish`(데모 대본, 기본) `setup` `free`, `?debug=1` 체크리스트, `?cursor=dot` 촬영용 커서 |
-| `/` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(데모·실험·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기, 웹캠으로 장면 기록 |
 
 ### 명령줄
 
@@ -148,7 +149,7 @@ Visually-Grounded-Memory/
 │   ├── providers/            llm.py (OpenAI 호환) · asr.py (Whisper, 받아 적기 API)
 │   ├── server/               FastAPI 서버: app.py(조립·화면) · clips.py(올리기·기억 만들기) · ask.py(질문) ·
 │   │                         study.py(실험) · events.py(실시간) · hub.py(허브 명령) · videos.py(ffmpeg)
-│   └── web/                  화면: glasses.html(/ 안경 시뮬레이터) · dev.html(/dev) · cnc.html(/cnc) · stage.html(/stage) · hub.html(/hub)
+│   └── web/                  화면: demo.html(/) · glasses.html(/glasses) · dev.html(/dev) · cnc.html(/cnc) · stage.html(/stage) · hub.html(/hub)
 ├── scripts/
 │   ├── start.sh              데모 한 번에 켜기 (준비물 확인 포함)
 │   └── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기

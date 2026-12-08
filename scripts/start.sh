@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# 데모를 한 번에 켠다: 준비물 확인 → VGM 서버 → 안경 연결(화면 미러 포함) → 데모 무대 창.
+# 데모를 한 번에 켠다: 준비물 확인 → VGM 서버 → 안경 연결(화면 미러 포함) → 데모 화면 창.
 # 단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춘다.
 #
 #   scripts/start.sh                 핫스팟으로 안경 연결 (rokid.sh --hot)
 #   scripts/start.sh --wifi          안경이 지금 붙어 있는 Wi-Fi 그대로 (rokid.sh)
-#   scripts/start.sh --no-glasses    안경 없이 (안경 시뮬레이터 / 가 안경을 대신한다)
+#   scripts/start.sh --no-glasses    안경 없이 (데모 화면의 안경 시뮬레이터가 대신한다)
 #   scripts/start.sh status          무엇이 켜져 있는지
 #   scripts/start.sh stop            미러·안경 연결·서버 끄기
 #
-# 데모 무대: http://127.0.0.1:8000/stage   (Capture · Represent · Verify · Transfer)
-# 실험:      http://127.0.0.1:8000/cnc?study=1     개발자: /dev     안경 시뮬레이터: /
+# 데모 화면: http://127.0.0.1:8000/   (안경 · 기억 만들기 과정 · 모의 CNC. 안경을 연결하면 안경 칸이 실물 안경)
+# 허브: /hub     실험: /cnc?study=1     개발자: /dev     안경 시뮬레이터: /glasses
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$(pwd)
@@ -62,7 +62,7 @@ fi
 step 2 "VGM 서버"
 if up "$SERVER/api/health"; then
   ok "이미 켜져 있습니다"
-  up "$SERVER/stage" || warn "켜져 있는 서버가 옛 코드입니다 → scripts/start.sh stop 후 다시 실행하세요"
+  up "$SERVER/glasses" || warn "켜져 있는 서버가 옛 코드입니다 → scripts/start.sh stop 후 다시 실행하세요"
 else
   if lsof -ti tcp:8000 -sTCP:LISTEN >/dev/null 2>&1; then
     die "8000번 포트를 다른 프로그램이 쓰고 있습니다." "lsof -i :8000 으로 확인 후 끄세요"
@@ -75,22 +75,23 @@ fi
 
 # ── 3. 안경 ────────────────────────────────────────────────────────────
 if [ "$GLASSES" = none ]; then
-  step 3 "안경"; warn "안경 없이 진행합니다 (안경 시뮬레이터 / 에서 똑같이 해 볼 수 있습니다)"
+  step 3 "안경"; warn "안경 없이 진행합니다 (데모 화면의 안경 칸이 시뮬레이터로 대신합니다)"
 else
   step 3 "안경 연결"
   if [ "$GLASSES" = wifi ]; then scripts/rokid.sh; else scripts/rokid.sh --hot; fi \
     || die "안경을 연결하지 못했습니다 (위의 ✗ 참고)." "고친 뒤 다시 실행하거나, 안경 없이: scripts/start.sh --no-glasses"
 fi
 
-# ── 4. 데모 무대 ─────────────────────────────────────────────────────────
-step 4 "데모 무대 창"
+# ── 4. 데모 화면 ─────────────────────────────────────────────────────────
+step 4 "데모 화면 창"
 CHROME="/Applications/Google Chrome.app"
+PAGE="$SERVER/?glasses=$([ "$GLASSES" = none ] && echo sim || echo real)"
 if [ -d "$CHROME" ]; then
-  open -na "$CHROME" --args --new-window --app="$SERVER/stage" --start-maximized
+  open -na "$CHROME" --args --new-window --app="$PAGE" --start-maximized
   ok "Chrome 앱 창으로 열었습니다 (전체 화면: ⌃⌘F)"
 else
-  open "$SERVER/stage"; ok "기본 브라우저로 열었습니다"
+  open "$PAGE"; ok "기본 브라우저로 열었습니다"
 fi
 
 printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n'
-printf '  허브 %s/hub · 데모 무대 %s/stage · 실험 %s/cnc?study=1 · 개발자 %s/dev · 안경 시뮬레이터 %s/\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"
+printf '  데모 %s/ · 허브 %s/hub · 실험 %s/cnc?study=1 · 개발자 %s/dev · 안경 시뮬레이터 %s/glasses\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"
