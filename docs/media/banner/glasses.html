@@ -3,14 +3,15 @@
 <!-- 배너용 안경 렌더 (docs/media/banner/glasses.png). render-glasses.mjs 가 띄운다.
      모델: "Glasses 2" by Dokono Kinokoda, https://sketchfab.com/3d-models/glasses-2-e009982029d84569b653614784e0457d (CC-BY 4.0)
      받은 glasses_2.glb 를 이 폴더에 model.glb 로 둔다 (저장소에는 올리지 않는다).
-     바꾼 것: 렌즈를 비치는 유리로, 테와 다리를 광택 검정으로, 스튜디오 조명(초록 림 라이트), 오른쪽 렌즈에 HUD 추가 --><style>html,body{margin:0;background:transparent}</style>
+     바꾼 것: 렌즈를 비치는 유리로, 테와 다리를 광택 검정으로, 스튜디오 조명(초록 림 라이트, 위·정면 하이라이트). 렌즈 HUD는 hs 로 크기 (0이면 없음)
+     주소 값: ay·ax 각도, dist 거리, key·rim·rim2·top·spot 조명 세기, env·rough·ccr 테 반사, exp 노출 --><style>html,body{margin:0;background:transparent}</style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script></head><body>
 <script>window.onerror=(m,u,l,c,e)=>{window.err=String(m)+" @"+l+":"+c; window.ready=true;}; window.addEventListener("unhandledrejection",e=>{window.err=String(e.reason); window.ready=true;});</script>
 <script type="module">
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-const W=1200,H=700, q=new URLSearchParams(location.search);
+const W=+(new URLSearchParams(location.search).get("w")||1500),H=+(new URLSearchParams(location.search).get("h")||560), q=new URLSearchParams(location.search);
 const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}); r.setSize(W,H); r.toneMapping=THREE.ACESFilmicToneMapping; r.outputColorSpace=THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
 const scene=new THREE.Scene(); scene.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.04).texture;
 const cam=new THREE.PerspectiveCamera(24,W/H,0.01,100);
@@ -23,16 +24,20 @@ new GLTFLoader().load("model.glb",(g)=>{
   cam.position.set(Math.sin(ay)*dist, Math.sin(ax)*dist, Math.cos(ay)*dist); cam.lookAt(0,0,0);
   const mats=[]; m.traverse(o=>{ if(o.isMesh) mats.push(o.material.name+':'+o.material.color.getHexString()+':o'+o.material.opacity+':r'+o.material.roughness+':m'+o.material.metalness); });
   window.info={size:[size.x,size.y,size.z].map(v=>v.toFixed(3)), mats:[...new Set(mats)]};
+  const L2=(k,d)=>+(q.get(k)||d);
   // 재질: 렌즈는 비치는 유리, 테와 다리는 광택 있는 검정
   m.traverse(o=>{ if(!o.isMesh) return; const n=o.material.name;
     if(n==="material_4") o.material=new THREE.MeshPhysicalMaterial({color:0x0f1a15,roughness:0.04,metalness:0,transparent:true,opacity:+(q.get("lens")||0.3),clearcoat:1,clearcoatRoughness:0.02,envMapIntensity:3});
     else if(n==="material_9") o.visible=false;
-    else if(["material_3","material_7"].includes(n)) o.material=new THREE.MeshPhysicalMaterial({color:0x111316,roughness:0.26,metalness:0.1,clearcoat:1,clearcoatRoughness:0.12,envMapIntensity:1.8});
+    else if(["material_3","material_7"].includes(n)) o.material=new THREE.MeshPhysicalMaterial({color:0x111316,roughness:L2("rough",0.26),metalness:0.1,clearcoat:1,clearcoatRoughness:L2("ccr",0.12),envMapIntensity:L2("env",1.8)});
   });
   r.toneMappingExposure=+(q.get("exp")||1.15);
-  const key=new THREE.DirectionalLight(0xffffff,3); key.position.set(-2,4,3); scene.add(key);
-  const rim=new THREE.DirectionalLight(0x8dffcf,5); rim.position.set(2.5,1.5,-3); scene.add(rim);
-  const rim2=new THREE.DirectionalLight(0xffffff,2); rim2.position.set(-3,1,-2); scene.add(rim2);
+  const L=(k,d)=>+(q.get(k)||d);
+  const key=new THREE.DirectionalLight(0xffffff,L("key",3)); key.position.set(-2,4,3); scene.add(key);
+  const rim=new THREE.DirectionalLight(0x8dffcf,L("rim",5)); rim.position.set(2.5,1.5,-3); scene.add(rim);
+  const rim2=new THREE.DirectionalLight(0xffffff,L("rim2",2)); rim2.position.set(-3,1,-2); scene.add(rim2);
+  const top=new THREE.DirectionalLight(0xffffff,L("top",0)); top.position.set(0,5,1.5); scene.add(top);
+  const front=new THREE.SpotLight(0xffffff,L("spot",0),0,0.35,0.9); front.position.set(-1.2,1.6,3.2); front.target.position.set(0,0.2,0); scene.add(front); scene.add(front.target);
   // HUD: 렌즈 앞에 초록 글자와 빨간 bounding box (도파관 디스플레이)
   const cv=document.createElement("canvas"); cv.width=512; cv.height=256; const hg=cv.getContext("2d");
   hg.fillStyle="rgba(68,255,150,1)"; hg.font="700 46px Menlo, monospace"; hg.fillText("1/3  MDI",40,100);
@@ -43,6 +48,12 @@ new GLTFLoader().load("model.glb",(g)=>{
   hud.scale.setScalar(+(q.get("hs")||0.78));
   hud.position.set(+(q.get("hx")||0.47), +(q.get("hy")||0.29), 0.07); m.add(hud);
   // m 의 자식 좌표는 원래 모델 좌표 (m.position 만 옮겼다)
-  r.render(scene,cam); window.ready=true;
+  r.render(scene,cam);
+  // 안경이 그려진 영역 (투명이 아닌 픽셀): 이 부분만 캡처해 배너 가운데에 맞춘다
+  const cv2=document.createElement("canvas"); cv2.width=W; cv2.height=H; const c2=cv2.getContext("2d"); c2.drawImage(r.domElement,0,0);
+  const px=c2.getImageData(0,0,W,H).data; let x0=W,y0=H,x1=0,y1=0;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(px[(y*W+x)*4+3]>20){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  window.crop={x:x0,y:y0,width:x1-x0+1,height:y1-y0+1};
+  window.ready=true;
 });
 </script></body></html>

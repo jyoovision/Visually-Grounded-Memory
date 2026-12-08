@@ -111,4 +111,4 @@ docs/                                        문서, README 그림
 
 ## 🙏 Credits
 
-- 배너의 안경 3D 모델: ["Glasses 2"](https://sketchfab.com/3d-models/glasses-2-e009982029d84569b653614784e0457d) by Dokono Kinokoda, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 재질·조명을 바꾸고 렌즈에 HUD를 더해 렌더링했습니다.
+- 배너의 안경 3D 모델: ["Glasses 2"](https://sketchfab.com/3d-models/glasses-2-e009982029d84569b653614784e0457d) by Dokono Kinokoda, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 재질과 조명을 바꿔 렌더링했습니다.
