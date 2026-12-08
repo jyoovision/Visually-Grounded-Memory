@@ -84,7 +84,6 @@ class Reference(BaseModel):
     """단계가 무언가를 가리킨 한 번. 조작할 대상이 먼저 오고, 결과를 확인할 곳이 뒤에 올 수 있다.
 
     said는 전사에서 오고, 나머지 칸은 프레임을 보고 채운다.
-    텍스트만 조건(text_only)은 said만 쓴다.
     """
 
     said: str | None  # 화자가 대상을 가리킨 말 그대로. 가리킨 말이 없으면 None
@@ -110,7 +109,7 @@ class ClipMemory(BaseModel):
     """Represent의 출력: 클립 하나의 절차 기억 (memories/<clip_id>/memory.json).
 
     단계마다 화자가 가리킨 말과, 프레임에서 찾은 물체·근거 프레임·위치가 함께 있다.
-    RQ1의 세 조건은 이 기억에서 보여 줄 것만 골라 만든다 (presentation.py).
+    안경에 보여 줄 안내 카드는 이 기억에서 규칙으로 만든다 (presentation.py).
     """
 
     clip_id: str
@@ -125,15 +124,11 @@ class ClipMemory(BaseModel):
         return [*self.steps, *self.cautions]
 
 
-# 실험에서 사람에게 정보를 보여 주는 방식 (memories/<clip_id>/conditions/<방식>.json).
-# 조건끼리의 차이는 기억에서 골라 보여 주는 정보의 차이뿐이고, 화면 내용은 규칙으로 만든다 (LLM 없음).
-# text_only: 단계별 텍스트만. 숙련자가 한 말에서 온 것 ("여기 이거 B쪽으로 돌린다")
-# image_only: 단계별 근거 이미지만 (박스 없음). 글은 없다
-# grounded: 단계별 텍스트(text_only와 같은 글) + 박스를 그린 근거 이미지   ← RQ1 C
-# grounded_text: 물체 이름을 밝힌 텍스트 + 박스를 그린 근거 이미지          ← RQ2 (동시, 점진)
-Presentation = Literal["text_only", "image_only", "grounded", "grounded_text"]
-PRESENTATIONS: tuple[Presentation, ...] = ("text_only", "image_only", "grounded", "grounded_text")
-RQ1_CONDITIONS: tuple[Presentation, ...] = ("text_only", "image_only", "grounded")
+# 안경에 보여 주는 안내 카드 (memories/<clip_id>/conditions/guide.json). 규칙으로 만든다 (LLM 없음).
+# guide: 물체 이름을 밝힌 글 + 박스를 그린 근거 이미지. 실험의 두 조건(이미지 동시 / 필요할 때)은 이 카드를
+#        언제 보여 주느냐만 다르다 (안경 앱이 정한다). 데모는 이 카드 위에 AI가 쓴 안내 문장(say)을 얹는다.
+Presentation = Literal["guide"]
+PRESENTATIONS: tuple[Presentation, ...] = ("guide",)
 
 
 class StepView(BaseModel):
@@ -141,9 +136,8 @@ class StepView(BaseModel):
 
     id: str
     order: int | None  # 주의사항은 None
-    lines: list[str]  # 첫 줄이 단계의 지시, 다음 줄부터 이유와 결과. image_only는 빈 목록
+    lines: list[str]  # 첫 줄이 단계의 지시, 다음 줄부터 이유와 결과
     # 단계가 가리킨 대상마다의 근거 이미지 (references와 같은 순서). 근거 프레임이 없는 대상은 None.
-    # text_only는 모두 None이다.
     images: list[str | None]
     say: str | None = None  # 데모에서만: 이 단계를 안내하는 자연스러운 한두 문장
 
@@ -156,12 +150,12 @@ class StepView(BaseModel):
 class PresentedProcedure(BaseModel):
     """한 방식으로 보여 주는 절차 전체 (memories/<clip_id>/conditions/<방식>.json).
 
-    실험 화면과 RQ1에서 VLM에게 주는 정보가 모두 이 파일에서 나온다.
+    안경의 실험 화면이 보여 주는 정보가 모두 이 파일에서 나온다.
     """
 
     clip_id: str
     presentation: Presentation
-    title: str | None  # 작업 이름. image_only는 글을 보여 주지 않으므로 None
+    title: str | None  # 작업 이름
     steps: list[StepView]  # 단계 다음 주의사항
 
 

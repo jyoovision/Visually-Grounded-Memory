@@ -52,7 +52,7 @@ class OpenAICompatibleLLM:
         content: list[dict] = [{"type": "text", "text": guide}]
         for label, path in images:
             encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-            if label:  # 라벨이 빈 이미지는 글 없이 이미지만 보낸다 (image_only 조건)
+            if label:  # 라벨이 빈 이미지는 글 없이 이미지만 보낸다
                 content.append({"type": "text", "text": label})
             content.append(
                 {

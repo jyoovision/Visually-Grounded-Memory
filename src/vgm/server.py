@@ -1,18 +1,22 @@
-"""HTTP 서버: 안경(지금은 사용자 페이지와 client/)이 영상과 질문을 보내는 입구.
+"""HTTP 서버: 안경이 영상과 질문을 보내는 입구이자, 데모·실험·개발자 화면.
 
-- GET  /           사용자 페이지: 웹캠으로 녹화해 보내고, 질문하면 HUD 모양으로 응답을 본다 (app.html)
-- GET  /device     모의 장비 (사람 실험용 초안, ?task=A&debug=1)
-- GET  /dev        개발자 페이지: 기억이 단계별로 채워지는 과정과 모델 응답을 본다 (dev.html)
-- POST /api/clips  영상 업로드 -> register_clip, 이어서 build_memories를 백그라운드로 실행
+- GET  /           웹 데모: 안경 화면과 같은 HUD로 질문·응답을 본다. 웹캠 녹화도 된다 (app.html)
+- GET  /dev        개발자 화면: 기억이 단계별로 채워지는 과정과 모델 응답, 클립 지우기 (dev.html)
+- GET  /cnc        모의 CNC 조작반 (cnc.html). ?study=1 사람 실험, ?scenario=finish 데모 대본
+- GET  /hub        허브: 안경 연결·라이브 버튼과 모든 화면 링크 (hub.html, hub.py. 명령은 이 맥에서만)
+- GET  /stage      데모 무대: Capture · Represent · Transfer · Verify 네 칸을 한 화면에 (stage.html)
+- POST /api/clips  영상 업로드 -> data/videos/expert/에 원본 보관 -> register_clip -> build_memories (백그라운드)
+- DELETE /api/clips/{id}  클립과 그 기억을 함께 지운다 (원본 영상은 data/videos/에 남는다)
 - POST /api/ask    질문 -> 실험: answer_question (AI는 고르기만), 데모(presentation="demo"): demo_answer
-- POST /api/ask/voice  음성 질문 -> Whisper -> /api/ask와 같음
-- GET  /demo       데모 페이지: 실험과 따로, AI가 자연스럽게 안내하고 답한다 (app.html의 데모 모드)
+- POST /api/ask/voice  음성 질문 -> 받아 적기 API -> /api/ask와 같음
+- POST /api/study/cnc-records  모의 CNC 실험 세션 기록 저장
+- GET  /api/study/results      실험 결과 요약 (RQ1, RQ2)
 - GET  /api/events 진행 상황, 모델 응답, 질문·응답을 실시간으로 흘려보낸다 (Server-Sent Events)
 
 단계의 진입 함수만 부른다. 모델 응답은 LLM을 감싸서(RecordingLLM) 기록하므로 단계 코드는 모른다.
 한 클립을 처리한 기록은 data/clips/<clip_id>/trace.json에 남겨, 서버를 다시 켜도 개발자 페이지에서 볼 수 있다.
 
-실행: vgm serve [--host 0.0.0.0] [--port 8000]
+실행: vgm serve [--host ::] [--port 8000]  (보통은 glasses/start.sh 가 켠다)
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -28,21 +33,22 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable, Literal, Sequence
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from vgm.capture import load_clip, register_clip
 from vgm.config import Settings, get_settings
 from vgm.ffmpeg import run_tool
+from vgm.hub import add_hub_routes
 from vgm.memory_store import load_condition, load_memory, load_scene
-from vgm.providers.asr import Transcriber, get_transcriber
+from vgm.providers.asr import Transcriber, get_question_transcriber
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
 from vgm.represent import build_memories
-from vgm.schemas import PRESENTATIONS, Clip, Presentation, Transcript
-from vgm.study.tasks import for_device, load_tasks, missing_answers, save_record
+from vgm.schemas import PRESENTATIONS, Clip, HudResponse, Presentation, Transcript
+from vgm.study.records import TASKS, save_record
 from vgm.transfer import answer_question, demo_answer
+from vgm.verify import study_results
 
 PAGES = Path(__file__).parent
 MAX_EVENTS = 5000  # 메모리에 남겨 두는 이벤트 수
@@ -138,19 +144,9 @@ class RecordingLLM:
 
 class AskBody(BaseModel):
     question: str
-    presentation: Presentation | Literal["demo"] = "grounded"  # demo면 데모 응답
+    presentation: Presentation | Literal["demo"] = "guide"  # demo면 데모 응답
     clip_id: str | None = None
     fresh: bool = False  # 데모: 저장해 둔 안내 문장 대신 새로 만든다
-
-
-class StudyRecord(BaseModel):
-    """장비 화면에서 제출한 기록. 질문마다 고른 답과 클릭 순서가 있고, 시간은 없다."""
-
-    participant: str
-    task: str
-    answers: list[dict[str, Any]]  # 질문마다 제출한 답
-    actions: list[dict[str, Any]] = []  # 클릭 순서 (참고용)
-    final_state: dict[str, Any] = {}
 
 
 def create_app(
@@ -249,7 +245,7 @@ def create_app(
         return job
 
     def conditions(clip_id: str) -> dict[str, Any]:
-        """클립의 RQ1 조건별 화면 내용 (memories/<clip_id>/conditions/)."""
+        """클립의 안내 카드 (memories/<clip_id>/conditions/)."""
         found = {p: load_condition(clip_id, p, settings) for p in PRESENTATIONS}
         return {p: c.model_dump() if c else None for p, c in found.items()}
 
@@ -264,40 +260,96 @@ def create_app(
 
     @app.get("/demo")
     def demo_page() -> FileResponse:
-        return page("app.html")  # 같은 페이지를 데모 모드로 띄운다 (주소로 구분)
+        return page("app.html")  # 예전 주소. / 와 같다
 
-    # 모의 장비가 쓰는 Three.js (0.160.0). 저장소에 넣어 두어 인터넷이 없어도 돌아간다
-    app.mount("/vendor/three", StaticFiles(directory=PAGES / "study" / "vendor" / "three"), name="three")
+    @app.get("/cnc")
+    def cnc_page() -> FileResponse:
+        return page("cnc.html")
 
-    @app.get("/device")
-    def device_page() -> FileResponse:
-        return FileResponse(
-            PAGES / "study" / "device.html", media_type="text/html",
-            headers={"Cache-Control": "no-store"},
-        )
-
-    @app.get("/api/study/tasks")
-    def study_tasks() -> list[dict[str, Any]]:
-        """과제 정의 목록. 정답 절차(procedure)는 장비 화면에 보내지 않는다."""
+    @app.post("/api/study/cnc-records")
+    def cnc_record(record: dict[str, Any] = Body(...)) -> dict[str, str]:
+        """모의 CNC 실험(/cnc?study=1)의 세션 기록 하나를 저장한다: data/study/records/<참가자>/cnc-<문제>-<시각>.json"""
         try:
-            return [for_device(t) for t in load_tasks(settings)]
-        except ValueError as error:
-            raise HTTPException(500, str(error)) from error
-
-    @app.post("/api/study/records")
-    def study_record(record: StudyRecord) -> dict[str, str]:
-        """장비 화면에서 제출한 기록을 저장한다. 과제의 질문에 모두 답했을 때만 받는다."""
-        try:
-            task = next((t for t in load_tasks(settings) if t["id"] == record.task), None)
-            if task is None:
-                raise ValueError(f"없는 과제입니다: {record.task}")
-            missing = missing_answers(task, record.answers)
-            if missing:
-                raise ValueError(f"답하지 않은 질문이 있습니다: {', '.join(missing)}")
-            path = save_record(record.model_dump(), settings)
+            path = save_record(record, settings)
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
+        events.publish("study", None, {k: record.get(k) for k in ("participant", "session", "task", "condition", "completed", "duration_s", "errors")})
         return {"file": str(path.relative_to(settings.data_dir))}
+
+    # 지금 진행 중인 실험 세션. 실험 화면(/cnc?study=1)이 세션을 열면 그 문제의 기억을 골라 두고,
+    # 안경 질문(clip_id 없이 오는 실험 B·C)은 그 기억 안에서만 답한다.
+    active: dict[str, Any] = {}
+
+    def study_clip(task: str) -> str | None:
+        """문제(check, tool, dry)의 기억: data/videos/study/study_<문제>.mov로 만든 클립 중 가장 최근 것."""
+        found = []
+        for folder in settings.memories_dir.glob(f"study_{task}-*"):
+            if load_memory(folder.name, settings) is None:
+                continue
+            try:
+                found.append((load_clip(folder.name, settings).created_at, folder.name))
+            except (FileNotFoundError, ValueError):
+                continue
+        return max(found)[1] if found else None
+
+    @app.post("/api/study/active")
+    def set_active(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        task = body.get("task")
+        if task not in TASKS:
+            raise HTTPException(400, f"문제는 {', '.join(TASKS)} 중 하나여야 합니다.")
+        clip_id = study_clip(task)
+        if clip_id is None:
+            raise HTTPException(404, f"문제 {task}의 기억이 없습니다. data/videos/study/study_{task}.mov를 서버에 올려 기억을 만드세요.")
+        now = {**{k: body.get(k) for k in ("participant", "session", "condition")}, "task": task, "clip_id": clip_id}
+        if now != active:  # 실험 화면은 3초마다 다시 알린다. 바뀐 때만 이벤트를 낸다
+            active.clear()
+            active.update(now)
+            events.publish("study_active", clip_id, dict(active))
+        return dict(active)
+
+    add_hub_routes(app, settings, active)
+
+    @app.get("/hub")
+    def hub_page() -> FileResponse:
+        return page("hub.html")
+
+    @app.get("/api/study/active")
+    def get_active() -> dict[str, Any]:
+        return dict(active)
+
+    @app.delete("/api/study/active")
+    def clear_active() -> dict[str, Any]:
+        """실험자가 참가자 표로 돌아가면 세션을 닫는다. 안경은 "실험 준비 중"에서 기다린다."""
+        active.clear()
+        events.publish("study_active", None, {})
+        return {}
+
+    @app.get("/api/study/video/{task}")
+    def study_video(task: str) -> FileResponse:
+        """문제의 숙련자 영상 (data/videos/study/study_<문제>.*). 브라우저가 재생할 수 있게 H.264 mp4로 바꿔 둔 것을 준다."""
+        if task not in TASKS:
+            raise HTTPException(404, "없는 문제입니다.")
+        folder = settings.videos_dir / "study"
+        sources = [p for p in folder.glob(f"study_{task}.*") if p.is_file()]
+        if not sources:
+            raise HTTPException(404, f"data/videos/study/study_{task}.mov가 없습니다.")
+        source = max(sources, key=lambda p: p.stat().st_mtime)
+        web = folder / ".web" / f"study_{task}.mp4"
+        if not web.exists() or web.stat().st_mtime < source.stat().st_mtime:
+            web.parent.mkdir(parents=True, exist_ok=True)
+            run_tool("ffmpeg", ["-y", "-loglevel", "error", "-i", str(source), "-vf", "scale=-2:1080",
+                                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+                                "-c:a", "aac", "-movflags", "+faststart", str(web)])
+        return FileResponse(web, media_type="video/mp4")
+
+    @app.get("/api/study/results")
+    def results() -> dict[str, Any]:
+        """실험 결과 요약 (verify/results.py). 데모 무대의 Verify 칸이 읽는다."""
+        return study_results(settings)
+
+    @app.get("/stage")
+    def stage_page() -> FileResponse:
+        return page("stage.html")
 
     @app.get("/dev")
     def developer_page() -> FileResponse:
@@ -339,7 +391,15 @@ def create_app(
                 else:
                     ready = Path(folder) / f"{stem}.mp4"
                     _to_mp4(received, ready)
-                clip = register_clip(ready, consent=True, settings=settings)
+                # 원본은 data/videos/ 에 모아 둔다 (안경 녹화는 demo/, 그 밖은 expert/).
+                # 안경 녹화는 세로 광각이라 조작반이 작게 찍힌다 → 가로 4:3으로 잘라 그것으로 기억을 만든다
+                portrait = _is_portrait(ready)
+                kept = keep_video(ready, settings.videos_dir / ("demo" if portrait or stem.startswith("glasses") else "expert"))
+                if portrait:
+                    cropped = kept.with_name(f"{kept.stem}-crop.mp4")
+                    _crop_portrait(kept, cropped, settings.capture_crop_y, settings.capture_zoom)
+                    kept = cropped
+                clip = register_clip(kept, consent=True, settings=settings)
             except (ValueError, RuntimeError) as error:
                 raise HTTPException(400, str(error)) from error
 
@@ -352,6 +412,29 @@ def create_app(
         events.publish("registered", clip.id, {"clip": clip.model_dump()})
         worker.submit(represent, clip, before)
         return {"clip": clip.model_dump(), "state": "queued", "event_id": before}
+
+    @app.delete("/api/clips/{clip_id}")
+    def delete_clip(clip_id: str) -> dict[str, Any]:
+        """클립과 그 기억(전사, 처리 기록, 기억, 근거 프레임, 안내 카드)을 함께 지운다.
+
+        원본 영상은 data/videos/에 따로 있으므로 남는다 (같은 영상으로 다시 만들 수 있다).
+        """
+        clip_dir = (settings.clips_dir / clip_id).resolve()
+        memory_dir = (settings.memories_dir / clip_id).resolve()
+        if clip_dir.parent != settings.clips_dir.resolve() or not clip_dir.is_dir():
+            raise HTTPException(404, f"없는 클립입니다: {clip_id}")
+        with jobs_lock:
+            busy = (jobs.get(clip_id) or {}).get("state") in ("queued", "representing")
+            if busy:
+                raise HTTPException(409, "기억을 만드는 중인 클립은 지울 수 없습니다. 끝난 뒤 지우세요.")
+            jobs.pop(clip_id, None)
+        removed = []
+        for folder in (clip_dir, memory_dir):
+            if folder.is_dir() and folder.parent in (settings.clips_dir.resolve(), settings.memories_dir.resolve()):
+                shutil.rmtree(folder)
+                removed.append(str(folder.relative_to(settings.data_dir.resolve())))
+        events.publish("deleted", clip_id, {"removed": removed})
+        return {"deleted": clip_id, "removed": removed}
 
     @app.get("/api/clips")
     def list_clips() -> list[dict[str, Any]]:
@@ -395,8 +478,30 @@ def create_app(
             return []
         return json.loads(path.read_text(encoding="utf-8"))
 
+    def latest_demo_clip() -> str | None:
+        """데모에 쓸 기억: study_ 가 아닌 클립 중 가장 최근에 등록된 것 (기억이 다 만들어진 것)."""
+        found = []
+        for folder in settings.memories_dir.iterdir() if settings.memories_dir.exists() else []:
+            if folder.name.startswith("study_") or load_memory(folder.name, settings) is None:
+                continue
+            try:
+                found.append((load_clip(folder.name, settings).created_at, folder.name))
+            except (FileNotFoundError, ValueError):
+                continue
+        return max(found)[1] if found else None
+
     def ask_and_publish(body: AskBody, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         """질문에 답한다. 안경에 보낼 HudResponse에, 근거 이미지를 받을 주소를 붙인다."""
+        if body.presentation != "demo" and body.clip_id is None and active:
+            body = body.model_copy(update={"clip_id": active["clip_id"]})  # 실험 세션의 기억으로 답한다
+        if body.presentation == "demo" and body.clip_id is None:
+            # 데모는 무조건 마지막으로 찍은 클립 하나 (실험 study_ 기억과 예전 데모는 쓰지 않는다)
+            latest = latest_demo_clip()
+            if latest is None:
+                nothing = HudResponse(kind="none", presentation="demo", clip_id=None, title=None, steps=[],
+                                      lines=["아직 찍은 장면이 없습니다.", "먼저 '장면 기록하기'로 시연을 찍어 주세요."])
+                return {**nothing.model_dump(), "image_url": None, "question": body.question}
+            body = body.model_copy(update={"clip_id": latest})
         asked = events.publish("asked", body.clip_id, {**body.model_dump(), **(extra or {})})
         calls: list[dict[str, Any]] = []
         recorded = recording(llm, settings.llm_model, None, calls)
@@ -432,12 +537,12 @@ def create_app(
     def ask(body: AskBody) -> dict[str, Any]:
         return ask_and_publish(body)
 
-    speech: list[Transcriber] = []  # 음성 질문용 Whisper. 처음 쓸 때 불러온다
+    speech: list[Transcriber] = []  # 음성 질문용 받아 적기 (API, 실패하면 로컬). 처음 쓸 때 만든다
 
     @app.post("/api/ask/voice")
     def ask_voice(
         audio: UploadFile = File(...),
-        presentation: str = Form("grounded"),
+        presentation: str = Form("guide"),
         clip_id: str | None = Form(None),
     ) -> dict[str, Any]:
         """녹음한 질문을 글로 받아 적은 뒤 /api/ask와 같이 답한다. 받아 적은 질문은 응답의 question에 있다."""
@@ -453,7 +558,7 @@ def create_app(
             except RuntimeError as error:
                 raise HTTPException(400, f"녹음을 읽을 수 없습니다: {error}") from error
             if not speech:
-                speech.append(transcriber or get_transcriber(settings))
+                speech.append(transcriber or get_question_transcriber(settings))
             text = " ".join(s.text for s in speech[0].transcribe(wav).segments).strip()
         if not text:
             raise HTTPException(400, "질문을 알아듣지 못했습니다. 다시 말해 주세요.")
@@ -518,6 +623,40 @@ def create_app(
     return app
 
 
+def keep_video(source: Path, folder: Path) -> Path:
+    """영상을 folder에 보관한다. 같은 이름이 있으면 시각을 붙인다."""
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / source.name
+    if target.exists():
+        target = folder / f"{source.stem}-{time.strftime('%Y%m%d-%H%M%S')}{source.suffix}"
+    shutil.copyfile(source, target)
+    return target
+
+
+def _is_portrait(video: Path) -> bool:
+    """세로 영상인가 (회전 정보를 반영한 크기로 본다)."""
+    out = run_tool("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries",
+                               "stream=width,height:stream_side_data=rotation", "-of", "json", str(video)])
+    stream = (json.loads(out).get("streams") or [{}])[0]
+    w, h = stream.get("width", 0), stream.get("height", 0)
+    rotation = next((abs(int(d.get("rotation", 0))) for d in stream.get("side_data_list", []) if "rotation" in d), 0)
+    if rotation in (90, 270):
+        w, h = h, w
+    return h > w
+
+
+def _crop_portrait(source: Path, target: Path, crop_y: float, zoom: float) -> None:
+    """세로 영상에서 가로 4:3 부분을 잘라낸다. 폭은 전체의 1/zoom, 세로 위치는 crop_y (0 위 ~ 1 아래)."""
+    zoom = max(1.0, zoom)
+    crop_y = min(1.0, max(0.0, crop_y))
+    w = f"trunc(iw/{zoom}/2)*2"
+    h = f"trunc(iw/{zoom}*3/4/2)*2"
+    run_tool("ffmpeg", ["-y", "-loglevel", "error", "-i", str(source),
+                        "-vf", f"crop={w}:{h}:(iw-{w})/2:(ih-{h})*{crop_y}",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-movflags", "+faststart", str(target)])
+
+
 def _to_mp4(source: Path, target: Path) -> None:
     """브라우저가 녹화한 영상을 H.264/AAC mp4로 바꾼다. 길이 정보가 채워지고 프레임을 정확히 꺼낼 수 있다."""
     run_tool(
@@ -539,4 +678,16 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn  # 서버를 켤 때만 필요하다
 
     # 열린 실시간 연결(/api/events)이 있어도 Ctrl+C로 바로 꺼지게 기다리는 시간을 짧게 둔다.
-    uvicorn.run(create_app(), host=host, port=port, timeout_graceful_shutdown=1)
+    if host != "::":
+        uvicorn.run(create_app(), host=host, port=port, timeout_graceful_shutdown=1)
+        return
+    # "::" = IPv6와 IPv4 둘 다 받기. 아이폰 핫스팟은 기기끼리 IPv6로만 통하고(안경),
+    # 에뮬레이터와 브라우저는 127.0.0.1(IPv4)로 온다. 기본 설정은 IPv6만 받으므로 소켓을 직접 만든다.
+    import socket
+
+    sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    sock.bind(("::", port))
+    config = uvicorn.Config(create_app(), timeout_graceful_shutdown=1)
+    uvicorn.Server(config).run(sockets=[sock])

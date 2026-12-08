@@ -111,12 +111,20 @@ def locate_objects(
         return list(pool.map(locate, targets))
 
 
+# 상자 색. 안경 화면은 초록 단색이라 초록 상자는 장면 속 밝은 곳에 묻힌다.
+# 빨강은 안경이 내지 못하는 색이라 상자가 어둡게(빈 선으로) 빠져 보여서 오히려 눈에 띈다.
+BOX_COLOR = "red"
+BOX_THICKNESS = 18  # 픽셀 (1280×720 기준). 안경에서 줄여 보여도 보이게 굵게
+
+
 def draw_box(source: Path, box: Box, target: Path) -> None:
     """source 이미지에 사각형을 그려 target에 저장한다."""
     target.parent.mkdir(parents=True, exist_ok=True)
+    # drawbox는 선을 사각형 안쪽으로 그려서, 굵은 선이 대상을 가리지 않게 선 굵기만큼 바깥으로 넓힌다
+    t = BOX_THICKNESS
     shape = (
-        f"x=iw*{box.left}:y=ih*{box.top}"
-        f":w=iw*{box.right - box.left}:h=ih*{box.bottom - box.top}"
+        f"x=iw*{box.left}-{t}:y=ih*{box.top}-{t}"
+        f":w=iw*{box.right - box.left}+{2 * t}:h=ih*{box.bottom - box.top}+{2 * t}"
     )
     run_tool(
         "ffmpeg",
@@ -127,7 +135,7 @@ def draw_box(source: Path, box: Box, target: Path) -> None:
             "-i",
             str(source),
             "-vf",
-            f"drawbox={shape}:color=lime:t=6",
+            f"drawbox={shape}:color={BOX_COLOR}:t={t}",
             "-q:v",
             "3",
             str(target),

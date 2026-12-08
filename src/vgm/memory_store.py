@@ -1,11 +1,10 @@
-"""기억 저장소. Represent가 쓰고 Transfer와 Verify가 읽는다.
+"""기억 저장소. Represent가 쓰고 Transfer가 읽는다.
 
 클립마다 폴더 하나: memories/<clip_id>/
 - memory.json           기억 원본 (ClipMemory)
 - scene.json            프레임에서 찾은 물체 목록
 - frames/               근거 프레임 (s1-0.jpg)과 물체에 사각형을 그린 것 (s1-0.box.jpg)
-- conditions/           실험 조건(보여 주는 방식)마다 사람에게 보여 줄 내용
-                        (text_only.json, image_only.json, grounded.json, grounded_text.json)
+- conditions/guide.json 안경에 보여 줄 안내 카드 (presentation.py)
 - demo.json             데모에서 쓰는 자연스러운 안내 문장 (처음 쓸 때 만들어 둔다)
 
 클립 폴더를 옮기거나 지우면 그 클립의 기억이 통째로 옮겨지거나 지워진다.

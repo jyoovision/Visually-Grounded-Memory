@@ -53,57 +53,43 @@ label.consent input { margin-top: 3px; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .remembered { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 
-/* ---- HUD ---- */
-.hud { position: relative; aspect-ratio: 16 / 9; border-radius: 28px; overflow: hidden;
-  background: radial-gradient(120% 120% at 50% 40%, #0b1a12 0%, #040806 60%, #000 100%);
-  box-shadow: inset 0 0 0 2px #1d2a22, inset 0 0 60px rgba(68,255,150,.06);
-  color: var(--hud); font-family: "SF Mono", ui-monospace, Menlo, "D2Coding", monospace;
-  text-shadow: 0 0 6px rgba(68,255,150,.45); }
-.hud::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px); }
-.hud .bar { position: absolute; top: 4.5%; left: 5%; right: 5%; display: flex; justify-content: space-between; font-size: clamp(10px, 1.3vw, 13px); color: var(--hud-dim); letter-spacing: .08em; }
-.hud .body { position: absolute; top: 14%; bottom: 9%; left: 5%; right: 5%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4%; align-items: center; }
-.hud .body.textonly { grid-template-columns: 1fr; }
-.hud .body.imageonly { grid-template-columns: auto minmax(0, 1fr); }
-.hud .lines { display: flex; flex-direction: column; gap: .5em; font-size: clamp(14px, 2.1vw, 22px); line-height: 1.35; }
-.hud .lines .line { opacity: 0; transform: translateY(4px); animation: in .35s forwards; }
+/* ---- HUD: 안경 화면(Hud.kt)과 같은 모양. 정사각형, 위 막대 → 줄들 → 근거 장면(가로 꽉) → 조작 안내 ---- */
+.hudwrap { display: grid; place-items: center; }
+.hud { position: relative; width: min(100%, 560px); aspect-ratio: 1; container-type: inline-size; border-radius: 22px; overflow: hidden;
+  background: #000; box-shadow: inset 0 0 0 2px #1d2a22;
+  color: var(--hud); font-family: "SF Mono", ui-monospace, Menlo, "D2Coding", monospace; }
+.hud .in { position: absolute; inset: 0; padding: 2.9cqw; display: flex; flex-direction: column; }
+.hud .bar { display: flex; justify-content: space-between; font-size: 2.1cqw; color: var(--hud-dim); letter-spacing: .08em; }
+.hud .rows { margin-top: 2.5cqw; display: flex; flex-direction: column; flex: none; }
+.hud .row { line-height: 1.25; text-shadow: 0 0 6px rgba(68,255,150,.45); opacity: 0; transform: translateY(4px); animation: in .35s forwards; white-space: pre-line; }
 @keyframes in { to { opacity: 1; transform: none; } }
-.hud .evidence { position: relative; justify-self: center; max-height: 100%; }
-.hud .evidence img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; filter: saturate(.9) brightness(.95); }
-.hud .evidence .corner { position: absolute; width: 16px; height: 16px; border: 2px solid var(--hud); }
-.hud .evidence .tl { top: -6px; left: -6px; border-right: 0; border-bottom: 0; }
-.hud .evidence .tr { top: -6px; right: -6px; border-left: 0; border-bottom: 0; }
-.hud .evidence .bl { bottom: -6px; left: -6px; border-right: 0; border-top: 0; }
-.hud .evidence .br { bottom: -6px; right: -6px; border-left: 0; border-top: 0; }
-.hud .evidence .cap { position: absolute; left: 0; right: 0; bottom: -1.8em; text-align: center; font-size: clamp(9px, 1.1vw, 12px); color: var(--hud-dim); }
-.hud .idle { color: var(--hud-dim); font-size: clamp(13px, 1.8vw, 18px); }
-.hud .thinking::after { content: "▍"; animation: blink .8s infinite; }
-.ask { display: flex; gap: 10px; margin-top: 16px; }
+.hud .row + .row { margin-top: 1.25cqw; }
+.hud .row.title { font-size: 3.5cqw; margin-bottom: .8cqw; }
+.hud .row.line, .hud .row.say, .hud .row.caution, .hud .row.thinking { font-size: 3.75cqw; }
+.hud .row.say { color: var(--ink); text-shadow: none; }
+.hud .row.sub, .hud .row.check { font-size: 2.8cqw; }
+.hud .row.sub, .hud .row.idle { color: var(--hud-dim); }
+.hud .row.idle { font-size: 3.2cqw; }
+.hud .row.item { font-size: 3.3cqw; padding: 1cqw 2cqw; border-radius: 2cqw; cursor: pointer; }
+.hud .row.item + .row.item { margin-top: .4cqw; }
+.hud .row.item.on { background: rgba(68,255,150,.12); box-shadow: inset 0 0 0 .3cqw var(--hud); }
+.hud .row.done { color: var(--hud-dim); }
+.hud .row .subline { display: block; font-size: .7em; color: var(--hud-dim); }
+.hud .row.thinking::after { content: "▍"; animation: blink .8s infinite; }
+.hud .pic { margin: 1.7cqw -2.9cqw 0; flex: 0 1 auto; min-height: 0; display: flex; justify-content: center; }
+.hud .pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.hud .spacer { flex: 1 1 0; min-height: 0; }
+.hud .foot { display: flex; align-items: center; gap: 2cqw; margin-top: 1.7cqw; font-size: 2.3cqw; color: var(--hud-dim); }
+.hud .foot .action { color: var(--hud); padding: .8cqw 2.5cqw; border-radius: 99px; background: rgba(68,255,150,.12); box-shadow: inset 0 0 0 .3cqw var(--hud); }
+.hud .foot .action.none { visibility: hidden; }
+.hud .foot .pager { flex: 1; text-align: center; color: var(--hud); }
+.pad { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+.pad button { font-size: 13px; padding: 7px 14px; }
+.pad .keys { width: 100%; text-align: center; color: var(--muted); font-size: 12px; }
+.ask { display: flex; gap: 10px; margin-top: 14px; }
 .ask input { flex: 1; min-width: 0; font: inherit; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: #0f1216; color: var(--ink); }
 .ask input:focus { outline: 2px solid rgba(61,255,138,.4); border-color: transparent; }
-.history { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
-.versions { display: flex; gap: 4px; background: #0f1216; border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-left: auto; }
-.versions button { border: 0; background: none; color: var(--muted); padding: 5px 12px; font-size: 13px; border-radius: 8px; }
-.versions button.on { background: #262d37; color: var(--ink); }
-.versions .group { align-self: center; font-size: 11px; letter-spacing: .06em; color: var(--muted); padding: 0 4px 0 8px; }
-.versions .group + button { margin-left: 0; }
-.versions .sep { width: 1px; background: var(--line); margin: 4px 6px; }
-.hud .lines .line.say { color: var(--ink); text-shadow: none; }
-.hud .list { display: flex; flex-direction: column; gap: .35em; font-size: clamp(12px, 1.7vw, 18px); line-height: 1.3; }
-.hud .list .title { color: var(--hud); font-size: 1.1em; margin-bottom: .2em; }
-.hud .list .item { cursor: pointer; opacity: 0; animation: in .3s forwards; }
-.hud .list .item:hover { text-decoration: underline; }
-.hud .list .item.done { color: var(--hud-dim); }
-.hud .list .item.caution { color: var(--warn); text-shadow: 0 0 6px rgba(255,181,71,.4); }
-.hud .lines .line.sub { font-size: .75em; color: var(--hud-dim); }
-.hud .lines .line.caution { color: var(--warn); text-shadow: 0 0 6px rgba(255,181,71,.4); }
-.hud .lines .check { font-size: .75em; color: var(--hud); }
-.hud .peek { justify-self: center; align-self: center; border: 1px dashed var(--hud-dim); border-radius: 8px; padding: 2em 1.5em; color: var(--hud-dim); font-size: clamp(11px, 1.3vw, 14px); text-align: center; }
-.nav { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.nav button { font-size: 13px; padding: 7px 12px; }
-.nav button.on { border-color: var(--accent); color: var(--accent); }
-.ask .mic { padding: 9px 13px; }
-.ask .mic.on { background: var(--rec); border-color: var(--rec); color: #fff; }
+.history { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
 .history button { font-size: 12px; padding: 4px 10px; border-radius: 99px; color: var(--muted); }
 </style>
 </head>
@@ -111,9 +97,8 @@ label.consent input { margin-top: 3px; }
 <div class="wrap">
   <header>
     <h1>Visually Grounded Memory</h1>
-    <span class="sub">숙련자의 시연을 단계별 기억으로</span>
-    <div class="versions" id="versions"></div>
-    <a href="/dev" style="margin-left:12px">개발자 페이지 →</a>
+    <span class="sub">데모 · 안경 화면과 같은 HUD</span>
+    <a href="/dev">개발자 화면 →</a>
   </header>
 
   <div class="grid">
@@ -143,25 +128,24 @@ label.consent input { margin-top: 3px; }
       <ul class="remembered" id="remembered" hidden></ul>
     </section>
 
-    <!-- 2. 질문하고 HUD로 받기 (Transfer) -->
-    <div>
+    <!-- 2. 질문하고 안경 화면으로 받기 (Transfer). 안경 앱의 데모 모드와 같은 화면·같은 조작 -->
     <section class="card">
       <h2>기억에 묻기</h2>
-      <p class="hint" id="versionHint"></p>
-      <div class="hud" id="hud">
-        <div class="bar"><span id="hudLeft">MEMORY</span><span id="hudMeta">READY</span></div>
-        <div class="body textonly" id="hudBody"><div class="idle">무엇을 기억해 낼까요?</div></div>
+      <p class="hint">안경과 같은 데모 화면입니다. AI가 기억을 보고 자연스럽게 안내하고 답합니다. ‘다음’, ‘했어’라고 말하면 다음 단계로 넘어갑니다.</p>
+      <div class="hudwrap"><div class="hud" id="hud"><div class="in" id="hudIn"></div></div></div>
+      <div class="pad">
+        <button type="button" id="padPrev">◀ 쓸기</button>
+        <button type="button" id="padTap">● 탭</button>
+        <button type="button" id="padNext">쓸기 ▶</button>
+        <button type="button" id="padBack">●● 뒤로</button>
+        <div class="keys">안경 터치패드와 같습니다 · 키보드: ← → 쓸기 · Enter 탭 · Esc 뒤로 (글 입력 칸 밖에서)</div>
       </div>
-      <div class="nav" id="nav" hidden></div>
       <form class="ask" id="askForm">
-        <button type="button" class="mic" id="micButton" title="말로 묻기">🎤</button>
-        <input id="question" placeholder="예: 실험 어떻게 시작하라고 했지?" autocomplete="off">
+        <input id="question" placeholder="글로 묻기. 예: 가공 어떻게 시작해?" autocomplete="off">
         <button class="primary" id="askButton">묻기</button>
       </form>
       <div class="history" id="history"></div>
     </section>
-
-    </div>
   </div>
 </div>
 <script>
@@ -338,256 +322,214 @@ function follow(clipId, after) {
   for (const type of ["step", "failed", "saved"]) source.addEventListener(type, handle);
 }
 
-// ================= 질문하고 HUD로 받기 =================
-// 화면 버전. 1~3은 RQ1(정보 제공 형태), 4~5는 RQ2(제공 방식)의 조건이다.
-// 실험 버전에서 AI는 무엇을 보여 줄지 고르기만 하고, 화면 내용은 그 조건의 파일 그대로다.
-// 3은 "단계별 텍스트(1과 같은 글) + 박스 이미지", 4·5는 "물체 이름을 밝힌 글 + 박스 이미지"다.
-// /demo 주소는 실험과 따로인 데모 모드: AI가 그라운딩 기억으로 자연스럽게 안내하고 답한다.
-const DEMO = location.pathname.startsWith("/demo");
-const VERSIONS = {
-  1: { rq: "RQ1", name: "텍스트만", presentation: "text_only", hint: "숙련자가 한 말에서 온 단계별 텍스트만 보입니다." },
-  2: { rq: "RQ1", name: "이미지만", presentation: "image_only", hint: "단계별 근거 이미지(박스 없음)만 보입니다. 글은 없습니다." },
-  3: { rq: "RQ1", name: "그라운딩", presentation: "grounded", hint: "1과 같은 단계별 텍스트에, 박스를 그린 근거 이미지를 함께 보여 줍니다." },
-  4: { rq: "RQ2", name: "동시", presentation: "grounded_text", hint: "물체 이름을 밝힌 글과 박스 이미지를 처음부터 함께 보여 줍니다." },
-  5: { rq: "RQ2", name: "점진", presentation: "grounded_text", progressive: true, hint: "물체 이름을 밝힌 글을 먼저 보여 주고, 이미지는 ‘이미지 보기’를 누를 때 보여 줍니다." },
-  demo: { rq: "데모", name: "데모", presentation: "demo", hint: "AI가 그라운딩 기억을 보고 자연스럽게 안내하고 답합니다. 실험과는 따로입니다. ‘다음’, ‘했어’라고 말하면 다음 단계로 넘어갑니다." },
-};
-let version = DEMO ? "demo" : Number(new URLSearchParams(location.search).get("v")) || 3;
-if (!VERSIONS[version]) version = 3;
-
+// ================= 질문하고 안경 화면으로 받기 =================
+// 안경 앱(glasses/.../MainActivity.kt, Hud.kt)의 데모 모드와 같은 화면, 같은 조작(탭·쓸기·뒤로).
+// 화면(screen)이 바뀌면 render()가 위 막대·줄들·근거 장면·조작 안내를 다시 그린다.
+const LIST_ROWS = 4;  // 단계 목록에 한 번에 보이는 항목 수 (안경과 같다)
+let screen = { t: "idle" };
+let reply = null;         // 마지막 응답 (HudResponse + question)
+const done = new Set();   // 완료한 단계 id ("다음", "했어"로 넘어가면 완료)
+let online = null;
+let asking = 0;           // 늦게 오는 응답을 버리기 위한 번호
 const asked = [];
-let hud = null;          // 마지막 응답
-let view = "idle";       // idle | list | step
-let index = 0;           // step 보기에서 지금 단계 (hud.steps의 번호)
-let peeked = new Set();  // 점진 방식에서 이미지를 열어 본 단계
-const done = new Set();  // 완료 체크한 단계 id
 
-function renderVersions() {
-  const v = VERSIONS[version];
-  // 버전 막대는 실험과 데모 모두에 보인다. 실험과 데모는 주소가 달라서, 서로 넘어갈 때는 페이지를 옮긴다.
-  const items = [];
-  let group = null;
-  for (const [key, item] of Object.entries(VERSIONS)) {
-    if (key === "demo") continue;
-    if (item.rq !== group) {
-      if (group) items.push(el("span", { class: "sep" }));
-      items.push(el("span", { class: "group" }, item.rq));
-      group = item.rq;
-    }
-    const go = DEMO ? () => { location.href = `/?v=${key}`; } : () => setVersion(Number(key));
-    items.push(el("button", { class: !DEMO && Number(key) === version ? "on" : "", onclick: go }, `${key} ${item.name}`));
+const show = (s) => { screen = s; render(); };
+const ready = () => (online === true ? "READY" : online === false ? "OFFLINE" : "…");
+fetch("/api/health").then((r) => { online = r.ok; render(); }).catch(() => { online = false; render(); });
+
+// 한 줄: [글, 모양, {on, done, sub}]. 모양은 Hud.kt의 Style과 같다
+const row = (text, style = "line", opt = {}) => ({ text, style, ...opt });
+let shown = [];  // 이미 보인 줄 (다시 그려도 움직이지 않게)
+function draw(left, right, rows, foot, image) {
+  const keep = (r, i) => shown[i] && JSON.stringify(shown[i]) === JSON.stringify(r);
+  let appear = 0;
+  const lines = rows.map((r, i) => {
+    let text = r.style === "caution" ? `⚠ ${r.text}` : r.done ? `✓ ${r.text}` : r.text;
+    const node = el("div", { class: `row ${r.style} ${r.on ? "on" : ""} ${r.done ? "done" : ""}` }, text,
+      r.sub ? el("span", { class: "subline" }, r.sub) : null);
+    if (r.click) node.addEventListener("click", r.click);
+    if (keep(r, i)) { node.style.animation = "none"; node.style.opacity = 1; node.style.transform = "none"; }
+    else node.style.animationDelay = `${appear++ * 0.12}s`;
+    return node;
+  });
+  shown = rows;
+  $("hudIn").replaceChildren(...[
+    el("div", { class: "bar" }, el("span", {}, left), el("span", {}, right)),
+    el("div", { class: "rows" }, lines),
+    image ? el("div", { class: "pic" }, el("img", { src: image, alt: "근거 장면" })) : null,
+    el("div", { class: "spacer" }),
+    el("div", { class: "foot" },
+      el("span", { class: `action ${foot.action ? "" : "none"}`, onclick: tap }, `● ${foot.action || ""}`),
+      el("span", { class: "pager" }, foot.pager || ""),
+      foot.swipe ? el("span", {}, `⇆ ${foot.swipe}`) : null,
+      el("span", { onclick: back, style: "cursor:pointer" }, `●● ${foot.back || "뒤로"}`)),
+  ].filter(Boolean));
+}
+
+function render() {
+  const s = screen;
+  switch (s.t) {
+    case "idle": return draw("DEMO", ready(), [row("무엇을 기억해 낼까요?", "idle"),
+      row("‘다음’, ‘했어’라고 말하면 다음 단계로 넘어갑니다.", "sub")], { action: "말로 묻기" });
+    case "listening": return draw("DEMO", "LISTENING", [row("말씀하세요", "thinking")], { action: "다 말했어요", back: "취소" });
+    case "thinking": return draw("DEMO", "SEARCHING", [row(s.text, "thinking")], { action: null, back: "취소" });
+    case "message": return draw("DEMO", s.meta, s.lines.filter(Boolean).map((l, i) => row(l, i ? "sub" : "line")), { action: "다시 묻기" });
+    case "list": return drawList(s);
+    case "step": return drawStep(s);
+    case "answer": return drawAnswer();
   }
-  items.push(el("span", { class: "sep" }),
-    el("button", { class: DEMO ? "on" : "", onclick: () => { if (!DEMO) location.href = "/demo"; } }, "데모"));
-  $("versions").replaceChildren(...items);
-  if (DEMO) {
-    $("versionHint").textContent = `데모 · ${v.hint} 저장된 모든 기억에서 찾습니다.`;
-    $("hudLeft").textContent = "DEMO";
-    return;
-  }
-  $("versionHint").textContent = `버전 ${version} (${v.rq} · ${v.name}) · ${v.hint} 저장된 모든 기억에서 찾습니다.`;
-  $("hudLeft").textContent = `V${version} ${v.name}`;
 }
-function setVersion(v) {
-  version = v;
-  history.replaceState(null, "", `?v=${v}`);
-  renderVersions();
-  // 같은 질문을 이 버전의 모양으로 다시 받는다
-  if (hud && hud.question) ask(hud.question);
-}
-renderVersions();
+const head = (card) => card.lines[0] || (card.order ? `${card.order}단계` : "주의");
 
-function hudMeta(text) { $("hudMeta").textContent = text; }
-function thinking(text) {
-  hudMeta("SEARCHING");
-  $("hudBody").className = "body textonly";
-  $("hudBody").replaceChildren(el("div", { class: "lines" }, el("div", { class: "line thinking" }, text)));
-  $("nav").hidden = true;
-}
-function failed(message) {
-  hudMeta("ERROR");
-  $("hudBody").className = "body textonly";
-  $("hudBody").replaceChildren(el("div", { class: "lines" }, el("div", { class: "line" }, "응답을 받지 못했습니다."), el("div", { class: "line sub" }, message)));
+function drawList(s) {
+  const cards = reply.steps;
+  const from = Math.max(0, Math.min(s.selected - 2, cards.length - LIST_ROWS));
+  const rows = [row(reply.title || "절차", "title")];
+  if (reply.lines[0]) rows.push(row(reply.lines[0], "say"));
+  if (from > 0) rows.push(row(`⋯ 위에 ${from}개`, "sub"));
+  cards.slice(from, from + LIST_ROWS).forEach((card, k) => {
+    const i = from + k;
+    rows.push(row(card.order == null ? `⚠ ${head(card)}` : head(card), "item",
+      { on: i === s.selected, done: done.has(card.id), click: () => show({ t: "step", index: i }) }));
+  });
+  const rest = cards.length - from - LIST_ROWS;
+  if (rest > 0) rows.push(row(`⋯ 아래에 ${rest}개`, "sub"));
+  draw("DEMO", `${cards.filter((c) => c.order).length} STEPS`, rows, { action: "안내 보기", swipe: "고르기" });
 }
 
-$("askForm").addEventListener("submit", async (submit) => {
-  submit.preventDefault();
-  const question = $("question").value.trim();
-  if (!question) return;
-  await ask(question);
+function dots(i, n) { return n > 9 ? `‹ ${i + 1} / ${n} ›` : Array.from({ length: n }, (_, k) => (k === i ? "●" : "○")).join(" "); }
+
+function drawStep(s) {
+  const cards = reply.steps, card = cards[s.index];
+  const rows = [];
+  if (card.say) rows.push(row(card.say, "say"));
+  card.lines.forEach((line, i) => rows.push(row(line, i > 0 || card.say ? "sub" : card.order == null ? "caution" : "line")));
+  if (done.has(card.id)) rows.push(row("✓ 완료", "check"));
+  draw("DEMO", `${s.index + 1}/${cards.length}`, rows, { action: "말하기", pager: dots(s.index, cards.length), swipe: "이전·다음" }, card.image_url);
+}
+
+function drawAnswer() {
+  const r = reply;
+  // 근거 장면이 보이면 화면이 좁아서, 질문을 되풀이하는 줄은 뺀다 (안경과 같다)
+  const rows = r.image_url ? [] : [row(`“${r.question}”`, "sub")];
+  r.lines.forEach((l) => rows.push(row(l, "say")));
+  const pager = !r.steps.length ? null : r.step_id ? "‹ 목록·단계 ›" : "‹ 목록 ›";
+  draw("DEMO", "ANSWER", rows, { action: "말하기", pager, swipe: pager ? "이동" : null }, r.image_url);
+}
+
+// ---- 조작: 안경 터치패드와 같다 ----
+function tap() {
+  const s = screen;
+  if (s.t === "idle" || s.t === "message" || s.t === "step" || s.t === "answer") listen(s);
+  else if (s.t === "listening") finishListening();
+  else if (s.t === "list") show({ t: "step", index: s.selected });
+}
+function move(by) {
+  const s = screen;
+  if (s.t === "list") show({ ...s, selected: Math.max(0, Math.min(reply.steps.length - 1, s.selected + by)) });
+  else if (s.t === "step") { const next = Math.max(0, Math.min(reply.steps.length - 1, s.index + by)); if (next !== s.index) show({ t: "step", index: next }); }
+  else if (s.t === "answer" && reply.steps.length) { if (by > 0) openAnswerStep(); else show({ t: "list", selected: 0 }); }
+}
+function back() {
+  const s = screen;
+  if (s.t === "listening") { stopMic(true); show(s.before); }
+  else if (s.t === "thinking") { asking++; show({ t: "idle" }); }
+  else if (s.t === "step") show({ t: "list", selected: s.index });
+  else if (s.t === "list" || s.t === "answer" || s.t === "message") show({ t: "idle" });
+}
+function openAnswerStep() {
+  const at = reply.steps.findIndex((c) => c.id === reply.step_id);
+  show({ t: "step", index: Math.max(0, at) });
+}
+$("padTap").onclick = tap; $("padPrev").onclick = () => move(-1); $("padNext").onclick = () => move(1); $("padBack").onclick = back;
+addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea")) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); move(1); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); }
+  else if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); }
 });
 
-async function ask(question) {
-  $("askButton").disabled = true;
-  thinking("기억을 찾는 중");
+// ---- 묻기: 글 또는 말 ----
+$("askForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const question = $("question").value.trim();
+  if (question) ask(question, screen.t === "thinking" || screen.t === "listening" ? { t: "idle" } : screen);
+});
+async function request(url, init, before) {
+  const mine = ++asking;
   try {
-    const response = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, presentation: VERSIONS[version].presentation }) });
+    const response = await fetch(url, init);
     const body = await response.json();
+    if (mine !== asking) return;
     if (!response.ok) throw new Error(body.detail || response.statusText);
-    showHud(body);
-    remember(body.question || question);
+    showReply(body, before);
+    remember(body.question);
   } catch (error) {
-    failed(error.message);
-  } finally {
-    $("askButton").disabled = false;
+    if (mine === asking) show({ t: "message", meta: "ERROR", lines: ["응답을 받지 못했습니다.", error.message] });
   }
 }
-
-// ---- 말로 묻기 ----
-let mic = null, micChunks = [];
-$("micButton").addEventListener("click", async () => {
-  if (mic && mic.state === "recording") { mic.stop(); return; }
-  let audio;
-  try { audio = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (error) { failed("마이크를 열 수 없습니다: " + error.message); return; }
+function ask(question, before) {
+  show({ t: "thinking", text: "기억을 찾는 중" });
+  request("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, presentation: "demo" }) }, before);
+}
+let mic = null, micChunks = [], micStream = null;
+async function listen(before) {
+  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (error) { show({ t: "message", meta: "ERROR", lines: ["마이크를 열 수 없습니다.", error.message] }); return; }
   micChunks = [];
-  mic = new MediaRecorder(audio);
+  mic = new MediaRecorder(micStream);
   mic.ondataavailable = (e) => e.data.size && micChunks.push(e.data);
-  mic.onstop = async () => {
-    audio.getTracks().forEach((t) => t.stop());
-    $("micButton").classList.remove("on");
+  mic.start();
+  show({ t: "listening", before });
+}
+function stopMic(discard) {
+  if (!mic) return;
+  if (discard) mic.onstop = null;
+  if (mic.state === "recording") mic.stop();
+  micStream && micStream.getTracks().forEach((t) => t.stop());
+}
+function finishListening() {
+  const before = screen.before;
+  mic.onstop = () => {
     const blob = new Blob(micChunks, { type: mic.mimeType || "audio/webm" });
     const form = new FormData();
     form.append("audio", blob, blob.type.includes("mp4") ? "question.m4a" : "question.webm");
-    form.append("presentation", VERSIONS[version].presentation);
-    thinking("말씀을 알아듣는 중");
-    try {
-      const response = await fetch("/api/ask/voice", { method: "POST", body: form });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.detail || response.statusText);
-      $("question").value = body.question;
-      showHud(body);
-      remember(body.question);
-    } catch (error) { failed(error.message); }
+    form.append("presentation", "demo");
+    show({ t: "thinking", text: "말씀을 알아듣는 중" });
+    request("/api/ask/voice", { method: "POST", body: form }, before);
   };
-  mic.start();
-  $("micButton").classList.add("on");
-  hudMeta("LISTENING");
-});
-
-// ---- HUD 그리기 ----
-function showHud(body) {
-  if (body.kind === "next") {
-    // "다음", "했어": 보고 있던 절차의 다음 단계로. 보고 있던 단계가 없으면 첫 단계부터
-    const at = view === "step" && hud && hud.clip_id === body.clip_id ? index + 1 : 0;
-    hud = body; openStep(Math.min(at, hud.steps.length - 1));
-    return;
+  stopMic(false);
+}
+function showReply(got, before) {
+  const last = reply;
+  if (!last || last.clip_id !== got.clip_id) done.clear();  // 다른 작업의 안내면 완료 표시를 새로
+  if (got.kind === "next") {
+    // "다음", "했어": 보고 있던 단계를 완료로 하고 다음 단계로. 보던 단계가 없으면 첫 단계부터
+    reply = got;
+    if (!got.steps.length) return show({ t: "message", meta: "NO MATCH", lines: ["이어서 볼 안내가 없습니다."] });
+    let at = 0;
+    if (before && before.t === "step" && last && last.clip_id === got.clip_id) {
+      const card = last.steps[before.index]; if (card) done.add(card.id);
+      at = before.index + 1;
+    }
+    return show({ t: "step", index: Math.min(at, got.steps.length - 1) });
   }
-  hud = body; peeked = new Set();
-  if (hud.kind === "procedure") { view = "list"; drawList(); }
-  else if (hud.kind === "answer") { view = "answer"; drawAnswer(); }
-  else { view = "idle"; hudMeta("NO MATCH"); drawLines(hud.lines); }
+  reply = got;
+  if (got.kind === "procedure") show({ t: "list", selected: 0 });
+  else if (got.kind === "answer") show({ t: "answer" });
+  else show({ t: "message", meta: "NO MATCH", lines: got.lines.length ? got.lines : ["관련된 기억을 찾지 못했습니다."] });
 }
-
-// 질문 답변: 그 버전의 기억만 보고 쓴 답과 근거 이미지. 점진 버전은 이미지를 요청할 때 보여 준다.
-function drawAnswer() {
-  const progressive = VERSIONS[version].progressive;
-  hudMeta("ANSWER");
-  const lines = el("div", { class: "lines" }, hud.lines.map((line, i) => el("div", { class: "line", style: `animation-delay:${i * 0.12}s` }, line)));
-  const showImage = hud.image_url && (!progressive || peeked.has("answer"));
-  if (showImage) {
-    $("hudBody").className = hud.lines.length ? "body" : "body imageonly";
-    $("hudBody").replaceChildren(lines, el("div", { class: "evidence" },
-      el("img", { src: hud.image_url, alt: "근거 장면" }),
-      el("span", { class: "corner tl" }), el("span", { class: "corner tr" }), el("span", { class: "corner bl" }), el("span", { class: "corner br" }),
-      el("div", { class: "cap" }, "근거 장면")));
-  } else if (hud.image_url && progressive) {
-    $("hudBody").className = "body";
-    $("hudBody").replaceChildren(lines, el("div", { class: "peek" }, "이미지가 필요하면", el("br"), "‘이미지 보기’"));
-  } else {
-    $("hudBody").className = "body textonly";
-    $("hudBody").replaceChildren(lines);
-  }
-  const buttons = [];
-  if (progressive && hud.image_url && !peeked.has("answer")) buttons.push(["이미지 보기", () => { peeked.add("answer"); drawAnswer(); }, true]);
-  const at = hud.steps.findIndex((s) => s.id === hud.step_id);
-  if (at >= 0) buttons.push(["이 단계 안내 보기", () => openStep(at), true]);
-  if (hud.steps.length) buttons.push(["단계 목록", () => { view = "list"; drawList(); }, true]);
-  nav(buttons);
-}
-
-// 단계별 안내 카드가 있는 응답 (단계별 안내, 그리고 단계 카드를 함께 받는 질문 답변)
-function hasGuide() { return !!hud && hud.steps.length > 0; }
-
-function drawLines(lines) {
-  $("hudBody").className = "body textonly";
-  $("hudBody").replaceChildren(el("div", { class: "lines" }, lines.map((line, i) => el("div", { class: "line", style: `animation-delay:${i * 0.12}s` }, line))));
-  $("nav").hidden = true;
-}
-
-function head(step) { return step.lines[0] || (step.order ? `${step.order}단계` : "주의"); }
-
-function drawList() {
-  hudMeta(`${hud.steps.filter((s) => s.order).length} STEPS`);
-  $("hudBody").className = "body textonly";
-  $("hudBody").replaceChildren(el("div", { class: "list" },
-    el("div", { class: "title" }, hud.title || "절차"),
-    DEMO && hud.lines[0] ? el("div", { class: "line say" }, hud.lines[0]) : null,
-    hud.steps.map((step, i) => el("div", {
-      class: `item ${step.order ? "" : "caution"} ${done.has(step.id) ? "done" : ""}`,
-      style: `animation-delay:${i * 0.08}s`,
-      onclick: () => openStep(i),
-    }, (done.has(step.id) ? "✓ " : "") + head(step)))));
-  nav([["단계별 안내 시작", () => openStep(0), true]]);
-}
-
-function openStep(i) { view = "step"; index = i; drawStep(); }
-
-function drawStep() {
-  const step = hud.steps[index];
-  const progressive = VERSIONS[version].progressive;
-  const total = hud.steps.length;
-  hudMeta(hasGuide() ? `${index + 1}/${total}` : new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-  const lines = el("div", { class: "lines" },
-    step.say ? el("div", { class: "line say" }, step.say) : null,
-    step.lines.map((line, i) => el("div", { class: `line ${i || step.say ? "sub" : ""} ${!i && !step.order ? "caution" : ""}`, style: `animation-delay:${i * 0.12}s` }, line)),
-    done.has(step.id) ? el("div", { class: "check" }, "✓ 완료") : null);
-  const showImage = step.image_url && (!progressive || peeked.has(step.id));
-  if (showImage) {
-    // 이미지만 버전은 글이 없으니 이미지를 크게 보여 준다
-    $("hudBody").className = step.lines.length || step.say ? "body" : "body imageonly";
-    $("hudBody").replaceChildren(lines, el("div", { class: "evidence" },
-      el("img", { src: step.image_url, alt: "근거 장면" }),
-      el("span", { class: "corner tl" }), el("span", { class: "corner tr" }), el("span", { class: "corner bl" }), el("span", { class: "corner br" }),
-      el("div", { class: "cap" }, "근거 장면")));
-  } else if (step.image_url && progressive) {
-    $("hudBody").className = "body";
-    $("hudBody").replaceChildren(lines, el("div", { class: "peek" }, "이미지가 필요하면", el("br"), "‘이미지 보기’"));
-  } else {
-    $("hudBody").className = "body textonly";
-    $("hudBody").replaceChildren(lines);
-  }
-  const buttons = [];
-  if (hasGuide()) buttons.push(["◀ 이전", () => openStep(index - 1), index > 0]);
-  if (progressive && step.image_url && !peeked.has(step.id)) buttons.push(["이미지 보기", () => { peeked.add(step.id); drawStep(); }, true]);
-  buttons.push([done.has(step.id) ? "✓ 완료됨" : "완료", () => toggleDone(step), true, done.has(step.id)]);
-  if (hasGuide()) {
-    buttons.push(["다음 ▶", () => openStep(index + 1), index < total - 1]);
-    buttons.push(["목록", () => { view = "list"; drawList(); }, true]);
-  }
-  nav(buttons);
-}
-
-function toggleDone(step) {
-  if (done.has(step.id)) done.delete(step.id); else done.add(step.id);
-  // 완료하면 다음 단계로 넘어간다
-  if (done.has(step.id) && hasGuide() && index < hud.steps.length - 1) openStep(index + 1);
-  else drawStep();
-}
-
-function nav(buttons) {
-  $("nav").hidden = !buttons.length;
-  $("nav").replaceChildren(...buttons.map(([label, action, enabled, on]) =>
-    el("button", { type: "button", class: on ? "on" : "", disabled: !enabled, onclick: action }, label)));
-}
-
 function remember(question) {
   if (!question || asked.includes(question)) return;
   asked.unshift(question);
-  $("history").replaceChildren(...asked.slice(0, 6).map((q) => el("button", { type: "button", onclick: () => { $("question").value = q; ask(q); } }, q)));
+  $("history").replaceChildren(...asked.slice(0, 6).map((q) => el("button", { type: "button", onclick: () => { $("question").value = q; ask(q, { t: "idle" }); } }, q)));
 }
-
+render();
+// ?ask=질문 : 열자마자 그 질문을 한다 (확인용, 데모 무대에서 미리 띄울 때)
+const preset = new URLSearchParams(location.search).get("ask");
+if (preset) { $("question").value = preset; ask(preset, { t: "idle" }); }
 </script>
 </body>
 </html>

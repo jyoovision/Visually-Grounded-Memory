@@ -37,6 +37,11 @@ header a { color: var(--muted); font-size: 12px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .panel h2 { font-size: 12px; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
 .clips { display: flex; flex-direction: column; gap: 6px; }
+.clip-row { display: flex; gap: 4px; align-items: stretch; }
+.clip-row .clip-item { flex: 1; min-width: 0; }
+.clip-del { flex: none; width: 28px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: transparent; color: #c0392b; cursor: pointer; font-size: 13px; }
+.clip-del:hover { background: rgba(192, 57, 43, .12); }
+.clip-del:disabled { opacity: .3; cursor: not-allowed; }
 .clip-item { text-align: left; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 8px; padding: 7px 9px; cursor: pointer; font: inherit; }
 .clip-item.active { border-color: var(--accent); background: var(--accent-soft); }
 .clip-item b { font-size: 12px; word-break: break-all; }
@@ -99,6 +104,18 @@ th { color: var(--muted); font-weight: 600; font-size: 11.5px; }
 .ask img { max-width: 100%; border-radius: 6px; margin-top: 6px; display: block; }
 .empty { color: var(--muted); padding: 40px 0; text-align: center; }
 label.follow { margin-left: auto; font-size: 12px; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+/* ?embed=1 : 데모 무대(/stage)의 Represent 칸. 머리말과 양옆 칸을 숨기고, 늘 가장 새 클립을 따라가며 진행 중인 단계로 내려간다 */
+body.embed header, body.embed aside { display: none; }
+body.embed .layout { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
+body.embed .stage { margin-bottom: 8px; padding: 10px 12px; }
+body.embed { font-size: 12.5px; }
+details.clip-toggle { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--panel); }
+details.clip-toggle > summary { cursor: pointer; padding: 10px 12px; display: flex; gap: 8px; align-items: center; list-style: none; }
+details.clip-toggle > summary::-webkit-details-marker { display: none; }
+details.clip-toggle > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+details.clip-toggle[open] > summary::before { transform: rotate(90deg); }
+details.clip-toggle[open] > summary { border-bottom: 1px solid var(--line); }
+details.clip-toggle > div { padding: 8px; }
 </style>
 </head>
 <body>
@@ -116,6 +133,8 @@ label.follow { margin-left: auto; font-size: 12px; color: var(--muted); display:
 </div>
 <script>
 "use strict";
+const EMBED = new URLSearchParams(location.search).get("embed") === "1";
+if (EMBED) document.body.classList.add("embed");
 const STEPS = [["registered", "등록"], ["transcribed", "음성 인식"], ["steps", "① 기본 구조"], ["frames", "후보 프레임"],
   ["grounded", "② 대상 찾기"], ["located", "③ 위치 찾기"], ["saved", "저장"]];
 const STAGE_OF = { _ProcedureAnswer: "s1", _GroundingAnswer: "s2", _LocateAnswer: "s3" };
@@ -258,18 +277,47 @@ function renderClips() {
   if (!items.length) return;
   $("clips").replaceChildren(...items.map((c) => {
     const state = runs[c.clip.id]?.state || c.state;
-    return el("button", { class: "clip-item" + (c.clip.id === selected ? " active" : ""), onclick: () => select(c.clip.id) },
-      el("b", {}, c.clip.id), el("div", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초 `, el("span", { class: "badge " + state }, state)));
+    const busy = state === "queued" || state === "representing";
+    return el("div", { class: "clip-row" },
+      el("button", { class: "clip-item" + (c.clip.id === selected ? " active" : ""), onclick: () => select(c.clip.id) },
+        el("b", {}, c.clip.id), el("div", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초 `, el("span", { class: "badge " + state }, state))),
+      el("button", { class: "clip-del", title: busy ? "기억을 만드는 중에는 지울 수 없습니다" : "클립과 기억을 함께 지우기 (원본 영상은 data/videos/에 남음)",
+        disabled: busy ? "" : null, onclick: () => removeClip(c.clip.id) }, "✕"));
   }));
 }
 
 function render() {
   const main = $("main");
-  const run = runs[selected];
-  const info = clips[selected];
-  if (!selected || !info) { main.replaceChildren(el("div", { class: "panel empty" }, "클립을 고르거나, 사용자 페이지에서 영상을 보내 보세요.")); return; }
-  if (!run) { main.replaceChildren(el("div", { class: "panel empty" }, "불러오는 중…")); return; }
-  if (run.finalOnly) { main.replaceChildren(finalOnly(info, run)); return; }
+  if (EMBED) { main.replaceChildren(embedList()); return; }
+  if (!selected || !clips[selected]) { main.replaceChildren(el("div", { class: "panel empty" }, "클립을 고르거나, 사용자 페이지에서 영상을 보내 보세요.")); return; }
+  main.replaceChildren(clipView(selected));
+}
+
+// 데모 무대(Represent 칸): 클립마다 접는 토글. 새로 들어온 클립은 열린 채로 맨 위에 온다
+const opened = new Set();
+function embedList() {
+  const items = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at));
+  if (!items.length) return el("div", { class: "panel empty" }, "아직 클립이 없습니다. 영상이 들어오면 여기서 기억이 만들어집니다.");
+  return el("div", {}, items.map((c) => {
+    const id = c.clip.id;
+    const state = runs[id]?.state || c.state;
+    const box = el("details", { class: "clip-toggle", open: opened.has(id) ? "" : null },
+      el("summary", {}, el("b", {}, id), el("span", { class: "badge " + state }, state),
+        el("span", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초`)),
+      opened.has(id) ? clipView(id) : null);
+    box.addEventListener("toggle", () => {
+      if (box.open === opened.has(id)) return;
+      if (box.open) { opened.add(id); select(id); } else { opened.delete(id); render(); }
+    });
+    return box;
+  }));
+}
+
+function clipView(id) {
+  const run = runs[id];
+  const info = clips[id];
+  if (!run) return el("div", { class: "panel empty" }, "불러오는 중…");
+  if (run.finalOnly) return finalOnly(info, run);
 
   const reached = stepIndex(run);
   const working = run.state === "representing" || run.state === "queued";
@@ -278,7 +326,7 @@ function render() {
   const objects = Object.fromEntries((run.s2.objects || []).map((o) => [o.id, `${o.name} (${o.description})`]));
   const clipId = info.clip.id;
 
-  main.replaceChildren(el("div", {},
+  return el("div", {},
     el("div", { class: "stage" },
       el("h3", {}, clipId, el("span", { class: "badge " + run.state }, run.state)),
       el("div", { class: "what" }, `${Number(info.clip.duration).toFixed(1)}초 · 등록 ${info.clip.created_at}`),
@@ -290,7 +338,7 @@ function render() {
         el("div", {}, el("span", { class: "muted small" }, `[${s.index}] ${s.start.toFixed(2)}–${s.end.toFixed(2)}  `), s.text),
         el("div", { class: "words" }, s.words.map((w) => el("span", {}, w.text, el("i", {}, w.start.toFixed(2))))))) : el("div", { class: "muted" }, "발화가 없습니다."))),
 
-    stage("1", "기본 구조 — 단계 정리", "전사만 보고 작업 이름과 목적, 순서 있는 단계(지시, 이유, 결과)와 주의사항, 대상을 가리킨 말(단어 번호)을 정합니다. 여기서 기억의 뼈대가 생기고, 물체·프레임·위치 칸은 비어 있습니다. 텍스트만 조건은 이 정보만 씁니다.",
+    stage("1", "기본 구조 — 단계 정리", "전사만 보고 작업 이름과 목적, 순서 있는 단계(지시, 이유, 결과)와 주의사항, 대상을 가리킨 말(단어 번호)을 정합니다. 여기서 기억의 뼈대가 생기고, 물체·프레임·위치 칸은 비어 있습니다.",
       at("steps"), now("steps"), run.s1.skipped,
       el("div", { class: "cols" },
         el("div", {}, el("div", { class: "sub" }, "모델 응답"), callView(run.s1.call, null, run.s1.skipped, !working)),
@@ -311,7 +359,7 @@ function render() {
       run.s3.calls.length ? run.s3.calls.map((c) => callView(c, `${c.schema} · ${base(c.images[0]?.path)}`))
         : callView(null, null, run.s3.skipped, !working),
       run.s3.memory ? [el("div", { class: "sub" }, "기억 JSON: ② → ③ (저장되는 memory.json)"), legend("②"), jsonDiff(run.s3.memory, run.s2.memory)] : null),
-  ));
+  );
 }
 
 function stepsTable(memory) {
@@ -394,6 +442,23 @@ function addAsk(event) {
       el("details", {}, el("summary", {}, "프롬프트"), el("pre", { class: "wrap" }, call.user))))));
 }
 
+// 클립 지우기: 클립 폴더(영상 연결, 전사, 처리 기록)와 기억 폴더를 함께 지운다. 원본 영상은 data/videos/에 남는다
+async function removeClip(clipId) {
+  if (!confirm(`${clipId}\n\n이 클립과 기억(전사, 처리 기록, 근거 프레임, 안내 카드)을 모두 지울까요?\n원본 영상은 data/videos/에 남습니다.`)) return;
+  try { await getJSON(`/api/clips/${encodeURIComponent(clipId)}`, { method: "DELETE" }); }
+  catch (error) { alert(`지우지 못했습니다: ${error.message}`); return; }
+  forget(clipId);
+}
+function forget(clipId) {
+  delete clips[clipId]; delete runs[clipId]; opened.delete(clipId);
+  if (selected === clipId) {
+    const next = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at))[0];
+    selected = null;
+    if (next) select(next.clip.id); else { $("clips").replaceChildren(el("div", { class: "small muted" }, "클립이 없습니다.")); render(); }
+  }
+  renderClips();
+}
+
 // ---------------- 불러오기와 실시간 ----------------
 async function select(clipId) {
   selected = clipId;
@@ -416,16 +481,24 @@ function onEvent(event, live) {
     return;
   }
   const id = event.clip_id;
+  if (event.type === "deleted") { if (live && clips[id]) forget(id); return; }  // 다른 창에서 지운 것
   if (!id || event.type === "asked" || gone(id)) return;
   if (event.type === "registered") {
     runs[id] = newRun();
     clips[id] = { clip: event.data.clip, state: "queued" };
-    if (live && $("follow").checked) selected = id;
+    if (live && (EMBED || $("follow").checked)) selected = id;
+    if (live && EMBED) { opened.clear(); opened.add(id); }
   }
   if (!runs[id] || runs[id].finalOnly) return;   // 이 페이지가 처음부터 보지 못한 처리 과정
   apply(runs[id], event);
   clips[id].state = runs[id].state;
-  if (live) { renderClips(); if (id === selected) render(); }
+  if (live) { renderClips(); if (EMBED ? opened.has(id) : id === selected) { render(); if (EMBED && id === selected) followStage(); } }
+}
+// 데모 무대: 진행 중인 단계(또는 마지막으로 끝난 단계)가 보이게 내려간다
+function followStage() {
+  const stages = [...document.querySelectorAll("#main details[open] .stage")];
+  const now = stages.find((x) => x.querySelector(".pending")) || stages.filter((x) => !x.classList.contains("waiting")).pop();
+  if (now) now.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function start() {
@@ -436,11 +509,12 @@ async function start() {
   for (const event of past) onEvent(event, false);
   renderClips();
   const first = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at))[0];
-  if (first) select(first.clip.id);
+  if (EMBED) render();
+  else if (first) select(first.clip.id);
   const source = new EventSource(`/api/events?after=${past.length ? past[past.length - 1].id : 0}`);
   source.onopen = () => { $("dot").classList.add("on"); $("conn").textContent = "실시간 연결됨"; };
   source.onerror = () => { $("dot").classList.remove("on"); $("conn").textContent = "연결 끊김, 다시 시도 중…"; };
-  for (const type of ["registered", "started", "model", "step", "saved", "failed", "asked", "answered", "ask_failed"]) {
+  for (const type of ["registered", "started", "model", "step", "saved", "failed", "asked", "answered", "ask_failed", "deleted"]) {
     source.addEventListener(type, (m) => onEvent(JSON.parse(m.data), true));
   }
 }

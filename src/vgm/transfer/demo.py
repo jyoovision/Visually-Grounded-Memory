@@ -35,6 +35,15 @@ class _Narration(BaseModel):
     steps: list[_Line] = Field(description="단계와 주의사항마다 하나씩, 주어진 순서대로")
 
 
+# 숙련자의 전문 용어와 업계 속어를 초보자가 알아듣게, 처음 나올 때 괄호로 바로 푼다 (방식 1).
+# 뜻 풀이는 모델이 아는 일반 지식으로 쓰되, 이 기계에서만 맞는 사실은 기억에 있는 것만 쓴다.
+_PLAIN_WORDS = """- 초보자가 모를 만한 전문 용어, 약어, 업계 속어(예: 싱블, 래피드, 오버라이드, 원점 복귀)는
+  처음 나올 때 바로 뒤 괄호에 쉬운 말로 뜻을 붙입니다. 예: "싱블(한 줄씩 멈추며 실행)을 켜세요"
+- 괄호 풀이는 열 자 안팎으로 짧게, 한 문장에 하나, 답 전체에서 두 개까지만 붙입니다.
+- 화면이나 버튼에 적힌 글자(예: SINGLE BLK)는 바꾸지 않고 그대로 씁니다. 풀이는 그 뒤 괄호에 둡니다.
+- 풀이는 그 말의 일반적인 뜻만 씁니다. 이 기계에서 어떻게 해야 하는지는 기억에 있는 것만 씁니다."""
+
+
 _NARRATION_SYSTEM = """\
 스마트 안경을 쓴 초보자에게, 숙련자가 예전에 알려 준 작업 절차를 옆에서 말로 안내하는 비서입니다.
 주어진 기억에 있는 사실만 씁니다. 대상, 동작, 방향, 횟수, 값은 기억에 적힌 그대로 씁니다."""
@@ -46,7 +55,8 @@ _NARRATION_USER = """\
 절차를 시작할 때의 첫마디와, 단계와 주의사항마다 안내 문장을 써 주세요.
 - 단계 안내는 한두 문장, 말하듯이 짧게 씁니다. 대상은 object의 이름으로 부릅니다.
 - 이유가 있으면 짧게 덧붙이고, 결과가 있으면 무엇을 확인하면 되는지 알려 줍니다.
-- 주의사항은 주의라는 것이 드러나게 씁니다."""
+- 주의사항은 주의라는 것이 드러나게 씁니다.
+""" + _PLAIN_WORDS
 
 
 class _Answer(BaseModel):
@@ -68,7 +78,10 @@ _ANSWER_USER = """\
 
 기억의 targets.image 번호는 이 글 뒤에 붙은 사진의 순서입니다 (1번부터).
 
-질문: {question}"""
+질문: {question}
+
+답을 쓸 때:
+""" + _PLAIN_WORDS
 
 
 def demo_answer(
@@ -125,9 +138,12 @@ def narrated(
     fresh: bool = False,
 ) -> tuple[PresentedProcedure, str]:
     """그라운딩 카드에 안내 문장을 붙인다. 문장은 저장해 둔 것을 쓰고, 기억이 바뀌었거나 fresh면 새로 만든다."""
-    shown = present(memory, scene, "grounded_text", settings)
+    shown = present(memory, scene, "guide", settings)
     path = memory_folder(memory.clip_id, settings) / DEMO_FILE
-    source = hashlib.sha1(memory.model_dump_json().encode()).hexdigest()
+    # 기억이나 안내 지시문이 바뀌면 새로 만든다
+    source = hashlib.sha1(
+        (memory.model_dump_json() + _NARRATION_SYSTEM + _NARRATION_USER).encode()
+    ).hexdigest()
     saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if fresh or saved.get("source") != source:
         text, _, _ = grounded_input(memory, scene, settings, with_images=False)

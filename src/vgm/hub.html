@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VGM 허브</title>
+<!-- 허브: ① 안경 연결 확인·명령 버튼 ② 발표·실험·촬영 화면 링크. 명령은 서버가 도는 맥에서 연 경우에만 실행된다 (hub.py) -->
+<style>
+:root {
+  --bg: #07090b; --panel: #0e1215; --line: #1e262c; --ink: #e8eef2; --muted: #7d8b95;
+  --hud: #44ff96; --bad: #ff7a6b; --warn: #ffc857;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Apple SD Gothic Neo", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 20px; margin: 0 0 4px; } h1 b { color: var(--hud); }
+.sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+h2 { font-size: 13px; letter-spacing: .12em; color: var(--hud); font-family: ui-monospace, Menlo, monospace; margin: 28px 0 10px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+.chip.ok { color: var(--ink); } .chip.ok i { background: var(--hud); } .chip.wait i { background: var(--warn); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 10px; border: 1px solid #2f5a44; background: #12261b; color: var(--ink); cursor: pointer; }
+button:hover { background: #1a3626; } button.main { background: #1f5a37; border-color: var(--hud); }
+button:disabled { opacity: .5; cursor: default; }
+.hint { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+pre { margin: 12px 0 0; max-height: 300px; overflow: auto; background: #050607; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; color: #c9d3d9; }
+pre:empty { display: none; }
+.job { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+a.card { display: block; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+a.card:hover { border-color: var(--hud); }
+a.card b { display: block; font-size: 15px; } a.card span { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+a.card code { font-size: 11.5px; color: #8fb; }
+.warn { color: var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Visually Grounded Memory · <b>허브</b></h1>
+  <div class="sub">안경 연결을 먼저 확인하고, 필요한 화면으로 이동하세요. 상태는 3초마다 새로 고칩니다.</div>
+
+  <h2>1 · 안경 연결</h2>
+  <div class="panel">
+    <div class="chips">
+      <span class="chip" id="cServer"><i></i>VGM 서버</span>
+      <span class="chip" id="cGlasses"><i></i>안경 (무선 adb)</span>
+      <span class="chip" id="cMirror"><i></i>화면 미러</span>
+      <span class="chip" id="cLive"><i></i>안경 시점 라이브</span>
+      <span class="chip" id="cMem"><i></i>기억</span>
+      <span class="chip" id="cStudy"><i></i>실험 세션</span>
+    </div>
+    <div class="buttons">
+      <button class="main" data-run="connect_hot">핫스팟으로 안경 연결</button>
+      <button data-run="connect">지금 Wi-Fi로 연결</button>
+      <button data-run="mirror_show">미러 띄우기</button>
+      <button class="main" data-run="live_show">라이브 켜기</button>
+      <button data-run="status">자세한 상태</button>
+      <button data-run="live_off">라이브 끄기</button>
+      <button data-run="glasses_stop">미러·중계 끄기</button>
+    </div>
+    <div class="hint">연결은 안경 찾기 → 무선 adb → 앱에 서버 주소 알려 주기 → 화면 미러("Rokid" 창)까지 한 번에 합니다. 안경을 못 찾으면 USB를 한 번 꽂고 다시 누르세요.
+      <br>미러 띄우기: 안경 화면을 맥에 띄우고 키보드로 조작 (Enter 탭 · ←→ 쓸기 · Esc 뒤로). 이미 떠 있으면 앞으로 꺼냅니다.
+      <br>라이브 켜기: 안경이 안 붙어 있으면 먼저 연결하고, 라이브 서버를 켜서 카메라 + 초록 안경 화면 창을 엽니다. 버튼 하나로 끝납니다.</div>
+    <div class="job" id="job"></div>
+    <pre id="log"></pre>
+  </div>
+
+  <h2>2 · 발표</h2>
+  <div class="grid">
+    <a class="card" href="/stage" target="_blank"><b>데모 무대 · 전체</b><span>Capture · Represent · Verify · Transfer 네 칸</span><code>/stage</code></a>
+    <a class="card" href="/stage?view=demo" target="_blank"><b>데모 무대 · 시연</b><span>안경 시점 1/3 + 모의 CNC 2/3 (V 키로 전환)</span><code>/stage?view=demo</code></a>
+    <a class="card" href="http://127.0.0.1:8090/" target="_blank"><b>안경 시점 라이브</b><span>카메라 + 초록 안경 화면 (F 전체 화면, H 조절판)</span><code>:8090</code></a>
+  </div>
+
+  <h2>3 · 실험</h2>
+  <div class="grid">
+    <a class="card" href="/cnc?study=1&cursor=small" target="_blank"><b>실험자 화면</b><span>참가자 표 → 학습 장면(영상 3개) → 퀴즈 3개. TEST 줄은 결과에 안 셈</span><code>/cnc?study=1</code></a>
+    <a class="card" href="/stage" target="_blank"><b>실험 결과</b><span>데모 무대 VERIFY 칸 (세션이 끝날 때마다 갱신)</span><code>/stage</code></a>
+  </div>
+
+  <h2>4 · 촬영 · 기억 만들기</h2>
+  <div class="grid">
+    <a class="card" href="/" target="_blank"><b>웹 데모 · 웹캠 녹화</b><span>안경과 같은 화면·조작. 웹캠으로 시연을 녹화해 올리기</span><code>/</code></a>
+    <a class="card" href="/cnc?scenario=check&cursor=dot" target="_blank"><b>촬영용 CNC · 시작 전 점검</b><span>숙련자 영상 촬영 (점 커서)</span><code>scenario=check</code></a>
+    <a class="card" href="/cnc?scenario=tool&cursor=dot" target="_blank"><b>촬영용 CNC · 공구 교체 준비</b><span>스핀들이 도는 상태에서 시작</span><code>scenario=tool</code></a>
+    <a class="card" href="/cnc?scenario=dry&cursor=dot" target="_blank"><b>촬영용 CNC · 시험 운전 준비</b><span>숙련자 영상 촬영 (점 커서)</span><code>scenario=dry</code></a>
+    <a class="card" href="/cnc?scenario=finish&cursor=dot" target="_blank"><b>촬영용 CNC · 데모 대본</b><span>바이스 → 싱블 → 래피드 25 → 스타트</span><code>scenario=finish</code></a>
+  </div>
+  <div class="hint">안경으로 촬영하려면 안경 메뉴의 "장면 기록하기"를 쓰세요. 올린 영상은 개발자 화면에서 기억이 되는 과정을 볼 수 있습니다.</div>
+
+  <h2>5 · 개발</h2>
+  <div class="grid">
+    <a class="card" href="/dev" target="_blank"><b>개발자 화면</b><span>기억이 단계별로 채워지는 과정, 모델 응답, 클립 지우기 ✕</span><code>/dev</code></a>
+    <a class="card" href="/cnc?scenario=free" target="_blank"><b>모의 CNC · 자유 조작</b><span>대본 없이 조작반만</span><code>scenario=free</code></a>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const chip = (id, state, text) => { const c = $(id); c.className = `chip ${state}`; c.lastChild.textContent = text; };
+let watching = null;  // 지금 기록을 보여 주는 명령 id
+
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/hub/status", { cache: "no-store" })).json();
+    chip("cServer", "ok", "VGM 서버");
+    chip("cGlasses", s.glasses ? "ok" : "", s.glasses ? "안경 연결됨" : "안경 연결 안 됨");
+    chip("cMirror", s.mirror ? "ok" : "", s.mirror ? "미러 켜짐" : "미러 꺼짐");
+    chip("cLive", s.live ? "ok" : "", s.live ? "라이브 켜짐" : "라이브 꺼짐");
+    chip("cMem", s.memories ? "ok" : "wait", `기억 ${s.memories}개`);
+    const st = s.study || {};
+    chip("cStudy", st.task ? "ok" : "wait", st.task ? `실험 ${st.participant} · 퀴즈 ${st.session} · ${st.condition}` : "실험 세션 없음");
+  } catch {
+    chip("cServer", "", "VGM 서버 꺼짐 (glasses/start.sh)");
+  }
+  setTimeout(refresh, 3000);
+}
+
+async function showJob() {
+  if (watching === null) return;
+  const jobs = await (await fetch("/api/hub/jobs", { cache: "no-store" })).json();
+  const job = jobs.find((j) => j.id === watching);
+  if (!job) return;
+  $("job").innerHTML = `${job.label} · ${job.running ? "실행 중…" : job.code === 0 ? "끝" : `<span class="warn">끝 (코드 ${job.code})</span>`}`;
+  $("log").textContent = job.log.join("\n");
+  $("log").scrollTop = $("log").scrollHeight;
+  document.querySelectorAll("[data-run]").forEach((b) => { b.disabled = job.running; });
+  if (job.running) setTimeout(showJob, 700);
+  else refresh();
+}
+
+document.querySelectorAll("[data-run]").forEach((button) => {
+  button.onclick = async () => {
+    const r = await fetch("/api/hub/run", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: button.dataset.run }) });
+    const j = await r.json();
+    if (!r.ok) { $("job").innerHTML = `<span class="warn">${j.detail || r.status}</span>`; $("log").textContent = ""; return; }
+    watching = j.id;
+    showJob();
+  };
+});
+refresh();
+</script>
+</body>
+</html>

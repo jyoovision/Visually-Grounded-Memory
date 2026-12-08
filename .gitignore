@@ -25,3 +25,7 @@ client/out/
 
 # 백업 폴더 (data/_backup/<날짜>/, docs/_backup/<날짜>/). 최신 코드와 다를 수 있어 저장소에 올리지 않는다
 _backup/
+
+# 녹화본 한곳 (사람이 찍혀 있다). 설명 파일만 올린다
+data/videos/**
+!data/videos/README.md

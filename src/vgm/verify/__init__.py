@@ -1,3 +1,3 @@
-from vgm.verify.rq1 import format_rq1, run_rq1
+from vgm.verify.results import format_results, study_results
 
-__all__ = ["format_rq1", "run_rq1"]
+__all__ = ["format_results", "study_results"]

@@ -86,7 +86,7 @@ def route_question(
 
 def answer_question(
     question: str,
-    presentation: Presentation = "grounded",
+    presentation: Presentation = "guide",
     *,
     clip_id: str | None = None,
     llm: MultimodalLLM | None = None,

@@ -119,9 +119,11 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         assert [r["box"] for r in second] == [None, None, None]
         assert [r["box"] is not None for r in third] == [True, False, True]
         assert snapshot["located"] == state["memory"]
-        # 클립 조회에 조건별로 보여 줄 내용도 함께 온다.
-        assert sorted(state["conditions"]) == ["grounded", "grounded_text", "image_only", "text_only"]
-        assert state["conditions"]["image_only"]["steps"][0]["lines"] == []
+        # 클립 조회에 안내 카드도 함께 온다.
+        assert sorted(state["conditions"]) == ["guide"]
+        assert state["conditions"]["guide"]["steps"][0]["lines"][0] == "1. 왼쪽 컵: 옮긴다"
+        # 업로드한 원본은 data/videos/expert/ 에 모인다
+        assert (settings.videos_dir / "expert" / "sample_clip.mp4").is_file()
 
         # 처리 기록은 클립 폴더에 남아, 서버를 다시 켜도 개발자 페이지에서 볼 수 있다.
         trace = client.get(f"/api/clips/{clip_id}/trace").json()
@@ -132,7 +134,7 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         # 질문하면 보여 주는 방식에 맞는 화면 내용과, 근거 이미지를 받을 주소, 그때의 모델 응답이 온다.
         llm.answers.append({"kind": "procedure", "clip_id": clip_id, "step_id": None, "target": None})
         hud = client.post(
-            "/api/ask", json={"question": "어떻게 하라고 했지?", "presentation": "grounded_text"}
+            "/api/ask", json={"question": "어떻게 하라고 했지?", "presentation": "guide"}
         ).json()
         assert (hud["kind"], hud["title"], hud["question"]) == ("procedure", "책상 정리", "어떻게 하라고 했지?")
         assert [s["lines"][0] for s in hud["steps"]] == ["1. 왼쪽 컵: 옮긴다", "주의: 파란 접시: 닦지 않는다"]
@@ -144,13 +146,13 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         last = client.get("/api/events/history", params={"after": events[-1]["id"]}).json()
         assert [e["type"] for e in last] == ["asked", "model", "answered"]
         answered = last[-1]["data"]
-        assert answered["presentation"] == "grounded_text" and answered["response"]["kind"] == "procedure"
+        assert answered["presentation"] == "guide" and answered["response"]["kind"] == "procedure"
         assert [c["schema"] for c in answered["model"]] == ["Route"]
 
         # 실험의 질문: AI는 단계와 대상을 고르기만 하고, 그 조건의 카드와 그 대상의 이미지가 온다.
         llm.answers.append({"kind": "question", "clip_id": clip_id, "step_id": f"{clip_id}-s1", "target": 2})
-        hud = client.post("/api/ask", json={"question": "어디로 옮겨?", "presentation": "image_only"}).json()
-        assert (hud["kind"], hud["lines"], hud["step_id"]) == ("answer", [], f"{clip_id}-s1")
+        hud = client.post("/api/ask", json={"question": "어디로 옮겨?"}).json()
+        assert (hud["kind"], hud["lines"][0], hud["step_id"]) == ("answer", "1. 왼쪽 컵: 옮긴다", f"{clip_id}-s1")
         assert hud["image_url"] == f"/files/memories/{clip_id}/frames/s1-1.jpg"
         assert client.get(hud["image_url"]).status_code == 200
         answered = client.get("/api/events/history", params={"after": last[-1]["id"]}).json()[-1]["data"]
@@ -175,10 +177,17 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
             hud = client.post(
                 "/api/ask/voice",
                 files={"audio": ("question.webm", file, "audio/webm")},
-                data={"presentation": "image_only"},
+                data={"presentation": "guide"},
             ).json()
         assert hud["question"] == "이거 저기로 옮기고 저건 닦아 주세요."  # 가짜 ASR의 전사
-        assert hud["kind"] == "none" and hud["presentation"] == "image_only"
+        assert hud["kind"] == "none" and hud["presentation"] == "guide"
+
+        # 클립을 지우면 그 기억도 함께 지워지고, 원본 영상은 남는다.
+        assert client.delete(f"/api/clips/{clip_id}").json()["deleted"] == clip_id
+        assert not (settings.clips_dir / clip_id).exists() and not (settings.memories_dir / clip_id).exists()
+        assert (settings.videos_dir / "expert" / "sample_clip.mp4").is_file()
+        assert client.delete(f"/api/clips/{clip_id}").status_code == 404
+        assert client.delete("/api/clips/..").status_code == 404
 
 
 @needs_ffmpeg
@@ -241,38 +250,99 @@ def test_files_serves_only_images_inside_data(settings, tmp_path):
         assert client.get("/files/..%2Fsecret.jpg").status_code == 404
 
 
-def test_device_page_and_tasks_are_served(settings):
-    folder = settings.data_dir / "study" / "tasks"
-    folder.mkdir(parents=True)
-    for task in (
-        {"id": "A", "rq": "RQ1", "theme": "kitchen", "place": "?", "story": "?", "mission": "?", "ask": "?", "objects": [], "questions": [{"id": "q1", "type": "pick", "choices": [], "answer": "x"}]},
-        {"id": "P", "rq": "practice", "theme": "office", "place": "?", "story": "?", "mission": "?", "ask": "?", "objects": [], "questions": []},
-    ):
-        (folder / f"{task['id']}.json").write_text(json.dumps(task), encoding="utf-8")
+def test_cnc_study_records_and_results(settings):
+    """모의 CNC 실험: 세션 기록을 참가자 폴더에 저장하고, 조건별로 요약한다 (같은 세션을 다시 하면 마지막 것)."""
+    def record(p, n, task, cond, done, dur, errors):
+        return {"participant": p, "session": n, "task": task, "condition": cond, "completed": done,
+                "duration_s": dur, "errors": errors, "limit_s": 180}
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        assert "모의 장비" in client.get("/device").text
-        # 연습 과제가 맨 앞에 온다.
-        listed = client.get("/api/study/tasks").json()
-        assert [t["id"] for t in listed] == ["P", "A"]
-        assert "answer" not in listed[1]["questions"][0]  # 정답은 장비 화면에 보내지 않는다
+        assert "CNC" in client.get("/cnc?study=1").text
+        for r in (record("P1", 1, "check", "A", False, 180, 4), record("P1", 1, "check", "A", True, 90, 2),
+                  record("P1", 2, "tool", "B", True, 40, 0), record("P2", 1, "tool", "C", True, 60, 1),
+                  record("TEST", 1, "check", "B", True, 5, 0)):
+            saved = client.post("/api/study/cnc-records", json=r).json()["file"]
+            assert saved.startswith(f"study/records/{r['participant']}/cnc-{r['task']}-")
+        assert client.post("/api/study/cnc-records", json=record("P1", 1, "nope", "A", True, 1, 0)).status_code == 400
+        assert client.post("/api/study/cnc-records", json=record("../", 1, "check", "A", True, 1, 0)).status_code == 400
+        res = client.get("/api/study/results").json()
+        assert (res["participants"], res["sessions"]) == (["P1", "P2"], 3)
+        assert res["conditions"]["A"] == {"label": "영상만", "n": 1, "completed": 1.0, "time": 90, "errors": 2}
+        assert res["rq1"]["glasses"]["n"] == 2 and res["rq1"]["glasses"]["time"] == 50
+        assert client.get("/stage").status_code == 200
 
-        # 제출한 기록은 참가자 폴더에 하나씩 저장되고, 다시 하면 새 파일로 남는다.
-        record = {"participant": "P01", "task": "A",
-                  "answers": [{"question": "q1", "type": "pick", "value": "jar2", "answer_text": "가운데 양념통"}],
-                  "actions": [{"object": "jar2", "action": "select", "value": "jar2"}], "final_state": {"q1": "jar2"}}
-        first = client.post("/api/study/records", json=record).json()["file"]
-        second = client.post("/api/study/records", json=record).json()["file"]
-        assert first != second and first.startswith("study/records/P01/A-")
-        saved = json.loads((settings.data_dir / first).read_text(encoding="utf-8"))
-        assert saved["answers"][0]["value"] == "jar2" and "saved_at" in saved
-        assert client.post("/api/study/records", json={**record, "participant": "../"}).status_code == 400
-        # 질문에 모두 답해야 저장된다
-        partial = {**record, "task": "P"}  # P의 질문은 비어 있어 통과, A는 q1이 있어야 한다
-        assert client.post("/api/study/records", json={**record, "answers": []}).status_code == 400
-        assert client.post("/api/study/records", json={**record, "task": "Z"}).status_code == 400
-        assert client.post("/api/study/records", json=partial).status_code == 200
-        # Three.js는 저장소에서 준다 (인터넷 없이)
-        assert client.get("/vendor/three/build/three.module.js").status_code == 200
-        assert client.get("/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js").status_code == 200
-        (folder / "B.json").write_text(json.dumps({"id": "B"}), encoding="utf-8")
-        assert client.get("/api/study/tasks").status_code == 500
+
+def test_study_session_picks_the_task_memory(video, settings, tmp_path):
+    """실험 화면이 세션을 열면 그 문제의 기억(study_<문제>-…)을 골라 두고, clip_id 없는 안경 질문을 그 기억으로 보낸다."""
+    import shutil
+
+    from vgm.capture import register_clip
+    from vgm.memory_store import save_memory
+    from vgm.schemas import ClipMemory, Scene
+
+    named = tmp_path / "study_check.mp4"
+    shutil.copy(video, named)
+    clip = register_clip(named, consent=True, settings=settings)
+    save_memory(ClipMemory(clip_id=clip.id, task="점검", goal=None, context="", steps=[], cautions=[]),
+                Scene(clip_id=clip.id, objects=[]), settings)
+    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
+        assert client.get("/api/study/active").json() == {}
+        assert client.post("/api/study/active", json={"task": "nope"}).status_code == 400
+        assert client.post("/api/study/active", json={"task": "tool"}).status_code == 404  # 기억이 없다
+        active = client.post("/api/study/active", json={"participant": "P1", "session": 1, "task": "check", "condition": "B"}).json()
+        assert active == {"participant": "P1", "session": 1, "condition": "B", "task": "check", "clip_id": clip.id}
+        assert client.get("/api/study/active").json() == active
+        client.post("/api/ask", json={"question": "문 어떻게 닫아?"})
+        # 데모는 study_ 기억을 쓰지 않는다: 찍은 장면이 없으면 먼저 찍으라고 한다
+        demo = client.post("/api/ask", json={"question": "데모", "presentation": "demo"}).json()
+        assert demo["kind"] == "none" and "장면 기록하기" in demo["lines"][1]
+        asked = [e for e in client.get("/api/events/history").json() if e["type"] == "asked"]
+        assert [e["clip_id"] for e in asked] == [clip.id]
+        assert client.delete("/api/study/active").json() == {} and client.get("/api/study/active").json() == {}
+        assert client.get("/api/study/video/nope").status_code == 404
+        assert client.get("/api/study/video/check").status_code == 404  # data/videos/study/에 영상이 없다
+
+
+def test_hub_page_status_and_commands(settings):
+    """허브: 페이지, 상태, 모르는 명령은 거절."""
+    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
+        assert "허브" in client.get("/hub").text
+        status = client.get("/api/hub/status").json()
+        assert set(status) == {"glasses", "relay", "mirror", "live", "study", "memories"}
+        assert client.post("/api/hub/run", json={"action": "rm -rf"}).status_code == 400
+        assert client.get("/api/hub/jobs").json() == []
+
+
+def test_demo_uses_only_the_latest_clip_and_portrait_is_cropped(video, settings, tmp_path):
+    """데모 질문은 마지막으로 찍은 클립 하나로만 답한다. 세로 영상은 가로 4:3으로 잘라 기억을 만든다."""
+    import shutil
+
+    from vgm.capture import register_clip
+    from vgm.memory_store import save_memory
+    from vgm.schemas import ClipMemory, Scene
+    from vgm.server import _crop_portrait, _is_portrait
+
+    def remember(name):
+        named = tmp_path / name
+        shutil.copy(video, named)
+        clip = register_clip(named, consent=True, settings=settings)
+        save_memory(ClipMemory(clip_id=clip.id, task="t", goal=None, context="", steps=[], cautions=[]),
+                    Scene(clip_id=clip.id, objects=[]), settings)
+        time.sleep(1.1)  # created_at은 초 단위
+        return clip.id
+
+    old, new = remember("old_demo.mp4"), remember("new_demo.mp4")
+    remember("study_check.mp4")  # 더 늦게 만들어도 실험 기억은 데모에 쓰지 않는다
+    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
+        client.post("/api/ask", json={"question": "어떻게 해?", "presentation": "demo"})
+        asked = [e for e in client.get("/api/events/history").json() if e["type"] == "asked"]
+        assert [e["clip_id"] for e in asked] == [new] and old != new
+
+    portrait = tmp_path / "portrait.mp4"
+    run_tool("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=360x480:rate=10",
+                        "-t", "1", "-pix_fmt", "yuv420p", str(portrait)])
+    assert _is_portrait(portrait) and not _is_portrait(video)
+    cropped = tmp_path / "cropped.mp4"
+    _crop_portrait(portrait, cropped, crop_y=0.5, zoom=1.0)
+    size = run_tool("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                                "-of", "csv=p=0", str(cropped)]).strip()
+    assert size == "360,270"

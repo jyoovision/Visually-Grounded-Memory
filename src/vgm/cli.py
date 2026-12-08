@@ -1,14 +1,11 @@
 """명령줄 진입점. 각 명령은 해당 단계의 진입 함수 하나를 부른다.
 
-vgm capture data/samples/test_sample00.MOV --consent
+vgm capture data/videos/expert/cnc_demo00.MOV --consent
 vgm represent <clip_id>
-vgm conditions [<clip_id>]
-vgm ask "질문" [--presentation text_only|image_only|grounded] [--clip <clip_id>]
-vgm verify rq1 [--cases data/eval/rq1] [--repeats 3] [--model ...]
-vgm ask "질문" --demo
-vgm serve [--host 0.0.0.0] [--port 8000]
-vgm study assign P01 [P02 ...]     사람 실험: 참가자마다 과제별 안경 조건 배정
-vgm study report                   사람 실험: 채점하고 결과 표 (RQ1, RQ2) 만들기
+vgm conditions [<clip_id>]         안내 카드(conditions/guide.json)만 다시 만들기
+vgm ask "질문" [--demo] [--clip <clip_id>]
+vgm results                        사람 실험(모의 CNC) 결과 요약 (RQ1, RQ2)
+vgm serve [--host ::] [--port 8000]
 """
 
 from __future__ import annotations
@@ -21,10 +18,8 @@ from vgm.config import get_settings
 from vgm.memory_store import load_memories, load_scene, save_condition
 from vgm.presentation import present_all
 from vgm.represent import build_memories
-from vgm.schemas import PRESENTATIONS
-from vgm.study.score import assign, build_report, format_assignment, format_report
 from vgm.transfer import answer_question, demo_answer
-from vgm.verify import format_rq1, run_rq1
+from vgm.verify import format_results, study_results
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,37 +36,22 @@ def main(argv: list[str] | None = None) -> int:
     represent.add_argument("clip_id")
 
     conditions = commands.add_parser(
-        "conditions", help="기억(memory.json)에서 조건별로 보여 줄 내용을 다시 만든다 (LLM 호출 없음)"
+        "conditions", help="기억(memory.json)에서 안내 카드를 다시 만든다 (LLM 호출 없음)"
     )
     conditions.add_argument("clip_id", nargs="?", help="비우면 모든 클립")
 
     ask = commands.add_parser("ask", help="저장된 기억에 질문")
     ask.add_argument("question")
-    ask.add_argument(
-        "--presentation", choices=PRESENTATIONS, default="grounded", help="화면에 보여 주는 방식"
-    )
     ask.add_argument("--clip", help="이 클립의 기억 안에서만 검색")
     ask.add_argument("--demo", action="store_true", help="데모: AI가 그라운딩 기억으로 자연스럽게 답함")
 
-    verify = commands.add_parser(
-        "verify", help="RQ1 VLM 평가: 조건별 화면 내용만 주고 VLM에 객관식 문제를 풀게 한다"
-    )
-    verify.add_argument("rq", choices=("rq1",))
-    verify.add_argument("--cases", help="클립별 객관식 문제 폴더 (기본: data/eval/rq1)")
-    verify.add_argument("--repeats", type=int, default=1, help="RQ1: 조건마다 같은 문제를 푸는 횟수")
-    verify.add_argument("--model", help="RQ1: 문제를 풀 모델 (기본: VGM_LLM_MODEL)")
+    commands.add_parser("results", help="사람 실험(모의 CNC) 결과 요약: 조건별 완료율·시간·오류 (RQ1, RQ2)")
 
-    study = commands.add_parser("study", help="사람 실험: 조건 배정과 채점")
-    study_commands = study.add_subparsers(dest="study_command", required=True)
-    study_assign = study_commands.add_parser("assign", help="참가자마다 과제별 안경 조건을 돌려 정한다")
-    study_assign.add_argument("participants", nargs="+", help="참가자 이름 (모의 장비에 적은 것과 같게)")
-    study_commands.add_parser("report", help="제출한 답을 채점하고 결과 표를 만든다 (data/study/report.md)")
-
-    serve = commands.add_parser("serve", help="안경(또는 client/)이 접속하는 HTTP 서버 실행")
+    serve = commands.add_parser("serve", help="안경이 접속하는 HTTP 서버 실행")
     serve.add_argument(
         "--host",
         default="127.0.0.1",
-        help="안경 같은 다른 기기에서 접속하려면 0.0.0.0 (기본: 이 컴퓨터에서만)",
+        help="안경 같은 다른 기기에서 접속하려면 0.0.0.0, 아이폰 핫스팟(IPv6)이면 :: (기본: 이 컴퓨터에서만)",
     )
     serve.add_argument("--port", type=int, default=8000)
 
@@ -105,27 +85,15 @@ def main(argv: list[str] | None = None) -> int:
                 scene = load_scene(memory.clip_id, settings)
                 for presented in present_all(memory, scene, settings).values():
                     save_condition(presented, settings)
-                print(f"{memory.clip_id}: 조건 파일 4개를 다시 만들었습니다.")
+                print(f"{memory.clip_id}: 안내 카드를 다시 만들었습니다.")
         elif args.command == "ask":
             if args.demo:
                 response = demo_answer(args.question, clip_id=args.clip)
             else:
-                response = answer_question(args.question, args.presentation, clip_id=args.clip)
+                response = answer_question(args.question, clip_id=args.clip)
             print(response.model_dump_json(indent=2))
-        elif args.command == "study":
-            settings = get_settings()
-            if args.study_command == "assign":
-                for participant in args.participants:
-                    print(format_assignment(participant, assign(participant, settings), settings))
-            else:
-                text = format_report(build_report(settings))
-                path = settings.data_dir / "study" / "report.md"
-                path.write_text("# 사람 실험 결과\n\n" + text, encoding="utf-8")
-                print(text)
-                print(f"저장했습니다: {path}", file=sys.stderr)
-        elif args.command == "verify":
-            cases = args.cases or get_settings().data_dir / "eval" / "rq1"
-            print(format_rq1(run_rq1(cases, repeats=args.repeats, model=args.model)))
+        elif args.command == "results":
+            print(format_results(study_results(get_settings())))
     except (FileNotFoundError, PermissionError, RuntimeError, ValueError) as error:
         print(f"오류: {error}", file=sys.stderr)
         return 1
