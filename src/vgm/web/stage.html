@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VGM 데모 무대</title>
 <!-- 데모 무대: 한 화면에 네 칸. scripts/start.sh 가 연다.
-     ┌ CAPTURE  안경 시점 실시간 (scripts/live_web.py, :8090) ┬ VERIFY   사람 실험 결과 + 지금 시연 ┐
+     ┌ CAPTURE  안경 화면: 미러 창(Rokid)을 이 칸 위에 둔다 ┬ VERIFY   사람 실험 결과 + 지금 시연 ┐
      └ REPRESENT 기억이 만들어지는 과정 (/dev?embed=1)        ┴ TRANSFER 모의 CNC 작업 (/cnc)      ┘
-     주소 옵션: ?cnc=finish|setup|free (Transfer 칸 대본, 기본 finish) · ?live=http://127.0.0.1:8090 -->
+     주소 옵션: ?cnc=finish|setup|free (Transfer 칸 대본, 기본 finish) -->
 <style>
 :root {
   --bg: #07090b; --panel: #0e1215; --line: #1e262c; --ink: #e8eef2; --muted: #7d8b95;
@@ -96,19 +96,18 @@ body.demo #represent, body.demo #verify { display: none; }
   <div class="views" title="V 키로 바꾸기"><button id="viewAll">전체</button><button id="viewDemo">시연</button></div>
   <div class="chips">
     <span class="chip" id="chipServer"><i></i>서버</span>
-    <span class="chip" id="chipGlasses"><i></i>안경 라이브</span>
+    <span class="chip" id="chipGlasses"><i></i>안경</span>
     <span class="chip" id="chipMemory"><i></i>기억</span>
   </div>
   <span class="clock" id="clock"></span>
 </div>
 <div class="grid">
   <section class="pane" id="capture">
-    <div class="label"><b>CAPTURE</b><span>안경 시점 · 카메라 + 안경 화면 실시간</span><em id="captureFps"></em></div>
-    <div class="body"><iframe id="liveFrame" title="안경 시점"></iframe>
-      <div class="off" id="liveOff" hidden><div class="connect">
-        <div class="ct">안경 시점 연결</div>
-        <div class="rows"><div id="rGlasses">안경</div><div id="rLive">라이브 서버</div><div id="rView">화면</div></div>
-        <div class="btns"><button data-run="connect_hot">핫스팟으로 연결</button><button data-run="connect">지금 Wi-Fi로</button><button data-run="live_on" id="bLive">라이브 켜기</button></div>
+    <div class="label"><b>CAPTURE</b><span>안경 화면 · 미러 창(Rokid)을 이 칸에 겹쳐 두세요</span></div>
+    <div class="body"><div class="off"><div class="connect">
+        <div class="ct">안경 화면</div>
+        <div class="rows"><div id="rGlasses">안경</div><div id="rMirror">미러 창</div></div>
+        <div class="btns"><button data-run="connect_hot">핫스팟으로 연결</button><button data-run="connect">지금 Wi-Fi로</button><button data-run="mirror_show">미러 띄우기</button></div>
         <pre id="cLog"></pre></div></div></div>
   </section>
   <section class="pane" id="represent">
@@ -142,13 +141,10 @@ body.demo #represent, body.demo #verify { display: none; }
 "use strict";
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
-const LIVE = Q.get("live") || "http://127.0.0.1:8090";
 const CNC = Q.get("cnc") || "finish";
-$("liveFrame").src = LIVE + "/";
 // Represent 칸은 실시간 이벤트(SSE)를 계속 열어 둔다. 127.0.0.1 ↔ localhost 를 바꿔 다른 주소로 열면
 // 브라우저의 "주소당 연결 6개" 몫을 따로 써서, 무대·실험·허브 창이 함께 열려 있어도 막히지 않는다
 $("devFrame").src = `${location.protocol}//${location.hostname === "localhost" ? "127.0.0.1" : "localhost"}:${location.port}/dev?embed=1`;
-let liveUp = true;  // 처음 연 iframe이 라이브 서버에 닿았다고 보고, 꺼져 있다가 켜지면 다시 연다
 $("cncFrame").src = `/cnc?scenario=${encodeURIComponent(CNC)}&cursor=${Q.get("cursor") || "small"}`;
 $("cncName").textContent = `대본: ${CNC}`;
 // ---- 보기: 전체 ↔ 시연 (버튼, V 키, ?view=demo). 마지막 보기는 이 브라우저에 기억 ----
@@ -177,26 +173,16 @@ async function status() {
     const done = clips.filter((c) => c.state === "done").length, busy = clips.some((c) => c.state === "representing" || c.state === "queued");
     chip("chipMemory", busy ? "wait" : done ? "ok" : "", busy ? "기억 만드는 중" : `기억 ${done}개`);
   } catch { chip("chipServer", "", "서버 꺼짐"); }
-  // CAPTURE: 보여 줄 것(카메라나 안경 화면)이 있으면 라이브, 없으면 칸 안에서 바로 연결하는 판
-  let s = null, hub = null;
-  try { s = await (await fetch(LIVE + "/state", { cache: "no-store" })).json(); } catch {}
+  // CAPTURE: 안경과 미러 창 상태 (허브와 같은 값)
+  let hub = null;
   try { hub = await (await fetch("/api/hub/status", { cache: "no-store" })).json(); } catch {}
-  if (s && !liveUp) $("liveFrame").src = LIVE + "/?t=" + Date.now();  // 라이브 서버가 (다시) 켜지면 칸을 새로 연다
-  liveUp = !!s;
-  const showing = s && s.connected && (s.camera_live || s.hud > 0);  // 안경에 붙어 있고 카메라나 안경 화면이 있다
-  const nocam = showing && !s.camera_live;
-  chip("chipGlasses", showing ? (nocam ? "wait" : "ok") : s ? "wait" : "",
-       showing ? (nocam ? "안경 화면만" : "안경 라이브") : s ? "안경 연결 중" : "안경 라이브 꺼짐");
-  $("captureFps").textContent = !showing ? "" : nocam ? "안경 화면만" : `${s.fps[0]}fps`;
-  $("liveOff").hidden = !!showing;
   const row = (id, state, text) => { $(id).className = state; $(id).textContent = text; };
   row("rGlasses", hub && hub.glasses ? "ok" : "", hub && hub.glasses ? "안경 연결됨" : "안경 연결 안 됨 (깨운 뒤 연결)");
-  row("rLive", s ? "ok" : "", s ? "라이브 서버 켜짐 (:8090)" : "라이브 서버 꺼짐");
-  row("rView", s && s.camera > 0 ? "ok" : s ? "wait" : "", s ? s.status : "—");
-  $("bLive").disabled = !!s;
+  row("rMirror", hub && hub.mirror ? "ok" : "", hub && hub.mirror ? "미러 창 켜짐" : "미러 창 꺼짐");
+  chip("chipGlasses", hub && hub.glasses ? (hub.mirror ? "ok" : "wait") : "", hub && hub.glasses ? (hub.mirror ? "안경 · 미러" : "안경 연결됨") : "안경 연결 안 됨");
 }
-// 칸 안의 연결 버튼: 허브와 같은 명령 (/api/hub/run, 이 맥에서 연 무대에서만 된다). 연결이 끝나면 라이브도 켠다
-document.querySelectorAll("#liveOff [data-run]").forEach((b) => {
+// 칸 안의 버튼: 허브와 같은 명령 (/api/hub/run, 이 맥에서 연 무대에서만 된다)
+document.querySelectorAll("#capture [data-run]").forEach((b) => {
   b.onclick = async () => {
     const run = async (action) => {
       const r = await fetch("/api/hub/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
@@ -206,16 +192,13 @@ document.querySelectorAll("#liveOff [data-run]").forEach((b) => {
     };
     let job = await run(b.dataset.run);
     if (!job) return;
-    document.querySelectorAll("#liveOff [data-run]").forEach((x) => { x.disabled = true; });
+    document.querySelectorAll("#capture [data-run]").forEach((x) => { x.disabled = true; });
     while (job && job.running) {
       await new Promise((ok) => setTimeout(ok, 800));
       job = (await (await fetch("/api/hub/jobs", { cache: "no-store" })).json()).find((x) => x.id === job.id);
       if (job) $("cLog").textContent = job.log.slice(-4).join("\n");
     }
-    if (b.dataset.run !== "live_on" && job && job.code === 0) {
-      try { await fetch(LIVE + "/state"); } catch { await run("live_on"); }
-    }
-    document.querySelectorAll("#liveOff [data-run]").forEach((x) => { x.disabled = false; });
+    document.querySelectorAll("#capture [data-run]").forEach((x) => { x.disabled = false; });
     status();
   };
 });

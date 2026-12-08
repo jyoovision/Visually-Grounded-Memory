@@ -71,7 +71,7 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 ### 데모: 명령 하나
 
 ```bash
-scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결 → 안경 시점 라이브 → 데모 무대 창
+scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 무대 창
 scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로
 scripts/start.sh --no-glasses   # 안경 없이
 scripts/start.sh status         # 무엇이 켜져 있는지
@@ -83,15 +83,15 @@ scripts/start.sh stop           # 모두 끄기
 ```
 전체 보기                                        시연 보기 (V 키, ?view=demo)
 ┌ CAPTURE ┬ REPRESENT ┬ VERIFY    실험 결과 ┐   ┌ CAPTURE ┬ TRANSFER         ┐
-│ 안경 시점 │ 기억 만드는  ├ TRANSFER  모의 CNC  ┤   │ 안경 시점 │ 모의 CNC (크게)  │
-└ (:8090) ┴ 과정(토글)  ┴ (/cnc)              ┘   └  1/3    ┴  2/3             ┘
+│ 안경 화면 │ 기억 만드는  ├ TRANSFER  모의 CNC  ┤   │ 안경 시점 │ 모의 CNC (크게)  │
+└ (미러)  ┴ 과정(토글)  ┴ (/cnc)              ┘   └  1/3    ┴  2/3             ┘
 ```
 
 ### 화면
 
 | 주소 | 화면 |
 | --- | --- |
-| `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·라이브·미러)과 상태, 모든 화면 링크. 명령은 이 맥에서 연 경우에만 |
+| `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 이 맥에서 연 경우에만 |
 | `/stage` | 데모 무대: 위 네 칸 (`?cnc=finish\|setup\|free`로 Transfer 칸 대본) |
 | `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
 | `/cnc?study=1` | 사람 실험: 참가자·세션 고르기 → 3분 타이머 → 기록 저장 (아래 "실험") |
@@ -151,8 +151,7 @@ Visually-Grounded-Memory/
 │   └── web/                  화면: app.html(/) · dev.html(/dev) · cnc.html(/cnc) · stage.html(/stage) · hub.html(/hub)
 ├── scripts/
 │   ├── start.sh              데모 한 번에 켜기 (준비물 확인 포함)
-│   ├── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기
-│   └── live_web.py, .html    안경 시점 라이브 (카메라 + 안경 화면, :8090). live-web.sh로 따로 켜기
+│   └── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기
 ├── glasses/                  안경 앱 (Rokid Glasses, 안드로이드·코틀린). cd glasses && ./gradlew installDebug
 │   └── app/src/main/java/…   MainActivity(메뉴·화면) · Hud(그리기) · Server(API) · Recorders(녹화·녹음)
 ├── tests/                    pytest. 가짜 ASR·LLM으로 API 키 없이 돈다

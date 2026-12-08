@@ -48,22 +48,18 @@ a.card code { font-size: 11.5px; color: #8fb; }
       <span class="chip" id="cServer"><i></i>VGM 서버</span>
       <span class="chip" id="cGlasses"><i></i>안경 (무선 adb)</span>
       <span class="chip" id="cMirror"><i></i>화면 미러</span>
-      <span class="chip" id="cLive"><i></i>안경 시점 라이브</span>
       <span class="chip" id="cMem"><i></i>기억</span>
       <span class="chip" id="cStudy"><i></i>실험 세션</span>
     </div>
     <div class="buttons">
       <button class="main" data-run="connect_hot">핫스팟으로 안경 연결</button>
       <button data-run="connect">지금 Wi-Fi로 연결</button>
-      <button data-run="mirror_show">미러 띄우기</button>
-      <button class="main" data-run="live_show">라이브 켜기</button>
+      <button class="main" data-run="mirror_show">미러 띄우기</button>
       <button data-run="status">자세한 상태</button>
-      <button data-run="live_off">라이브 끄기</button>
       <button data-run="glasses_stop">미러·중계 끄기</button>
     </div>
     <div class="hint">연결은 안경 찾기 → 무선 adb → 앱에 서버 주소 알려 주기 → 화면 미러("Rokid" 창)까지 한 번에 합니다. 안경을 못 찾으면 USB를 한 번 꽂고 다시 누르세요.
-      <br>미러 띄우기: 안경 화면을 맥에 띄우고 키보드로 조작 (Enter 탭 · ←→ 쓸기 · Esc 뒤로). 이미 떠 있으면 앞으로 꺼냅니다.
-      <br>라이브 켜기: 안경이 안 붙어 있으면 먼저 연결하고, 라이브 서버를 켜서 카메라 + 초록 안경 화면 창을 엽니다. 버튼 하나로 끝납니다.</div>
+      <br>미러 띄우기: 안경 화면을 맥에 띄우고 키보드로 조작 (Enter 탭 · ←→ 쓸기 · Esc 뒤로). 이미 떠 있으면 앞으로 꺼냅니다.</div>
     <div class="job" id="job"></div>
     <pre id="log"></pre>
   </div>
@@ -71,8 +67,7 @@ a.card code { font-size: 11.5px; color: #8fb; }
   <h2>2 · 발표</h2>
   <div class="grid">
     <a class="card" href="/stage" target="_blank"><b>데모 무대 · 전체</b><span>Capture · Represent · Verify · Transfer 네 칸</span><code>/stage</code></a>
-    <a class="card" href="/stage?view=demo" target="_blank"><b>데모 무대 · 시연</b><span>안경 시점 1/3 + 모의 CNC 2/3 (V 키로 전환)</span><code>/stage?view=demo</code></a>
-    <a class="card" href="http://127.0.0.1:8090/" target="_blank"><b>안경 시점 라이브</b><span>카메라 + 초록 안경 화면 (F 전체 화면, H 조절판)</span><code>:8090</code></a>
+    <a class="card" href="/stage?view=demo" target="_blank"><b>데모 무대 · 시연</b><span>안경 화면 1/3 + 모의 CNC 2/3 (V 키로 전환)</span><code>/stage?view=demo</code></a>
   </div>
 
   <h2>3 · 실험</h2>
@@ -109,7 +104,6 @@ async function refresh() {
     chip("cServer", "ok", "VGM 서버");
     chip("cGlasses", s.glasses ? "ok" : "", s.glasses ? "안경 연결됨" : "안경 연결 안 됨");
     chip("cMirror", s.mirror ? "ok" : "", s.mirror ? "미러 켜짐" : "미러 꺼짐");
-    chip("cLive", s.live ? "ok" : "", s.live ? "라이브 켜짐" : "라이브 꺼짐");
     chip("cMem", s.memories ? "ok" : "wait", `기억 ${s.memories}개`);
     const st = s.study || {};
     chip("cStudy", st.task ? "ok" : "wait", st.task ? `실험 ${st.participant} · 퀴즈 ${st.session} · ${st.condition}` : "실험 세션 없음");

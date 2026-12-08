@@ -307,7 +307,7 @@ def test_hub_page_status_and_commands(settings):
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
         assert "허브" in client.get("/hub").text
         status = client.get("/api/hub/status").json()
-        assert set(status) == {"glasses", "relay", "mirror", "live", "study", "memories"}
+        assert set(status) == {"glasses", "relay", "mirror", "study", "memories"}
         assert client.post("/api/hub/run", json={"action": "rm -rf"}).status_code == 400
         assert client.get("/api/hub/jobs").json() == []
 
