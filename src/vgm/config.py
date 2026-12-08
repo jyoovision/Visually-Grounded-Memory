@@ -21,6 +21,7 @@ class Settings:
     asr_language: str | None
     box_model: str | None = None  # 물체의 위치를 찾는 호출에만 쓰는 모델. 없으면 llm_model을 쓴다
     question_asr_model: str = "gpt-4o-transcribe"  # 음성 질문 받아 적기 API 모델. "local"이면 로컬 Whisper
+    asr_device: str = "auto"  # 로컬 Whisper를 돌릴 곳: auto(GPU가 있으면 GPU, 안 되면 CPU) · cpu · cuda
     # 안경에서 올라온 세로 영상(광각)을 가로 4:3으로 잘라 기억을 만든다. 원본은 data/videos/ 에 그대로 둔다
     capture_crop_y: float = 0.5   # 자를 위치: 0 = 맨 위, 0.5 = 가운데, 1 = 맨 아래
     capture_zoom: float = 1.0     # 1 = 폭 전체, 1.5 = 가운데 2/3만 (더 크게)
@@ -46,6 +47,14 @@ class Settings:
         return path.relative_to(self.data_dir).as_posix()
 
 
+def _choice(value: str | None, allowed: tuple[str, ...], name: str) -> str:
+    """비어 있으면 첫 번째 값. 허용되지 않은 값이면 바로 알린다."""
+    value = (value or allowed[0]).strip().lower()
+    if value not in allowed:
+        raise ValueError(f"{name}={value!r}: {' · '.join(allowed)} 중 하나여야 합니다.")
+    return value
+
+
 def get_settings() -> Settings:
     # .env를 환경변수로 올리지 않고 값만 읽는다. 환경변수로 올리면 비워 둔
     # OPENAI_BASE_URL이 빈 문자열로 남고, OpenAI 클라이언트가 그것을 주소로 쓴다.
@@ -59,6 +68,7 @@ def get_settings() -> Settings:
         asr_language=env.get("VGM_ASR_LANGUAGE") or None,
         box_model=env.get("VGM_BOX_MODEL") or None,
         question_asr_model=env.get("VGM_QUESTION_ASR_MODEL") or "gpt-4o-transcribe",
+        asr_device=_choice(env.get("VGM_ASR_DEVICE"), ("auto", "cpu", "cuda"), "VGM_ASR_DEVICE"),
         capture_crop_y=float(env.get("VGM_CAPTURE_CROP_Y") or 0.5),
         capture_zoom=float(env.get("VGM_CAPTURE_ZOOM") or 1.0),
     )

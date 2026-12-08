@@ -31,3 +31,15 @@ def test_environment_variable_overrides_env_file(tmp_path, monkeypatch):
     monkeypatch.setenv("VGM_LLM_MODEL", "from-env")
 
     assert config.get_settings().llm_model == "from-env"
+
+
+def test_asr_device_is_validated(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("VGM_ASR_DEVICE", raising=False)
+    assert config.get_settings().asr_device == "auto"
+    monkeypatch.setenv("VGM_ASR_DEVICE", "CPU")
+    assert config.get_settings().asr_device == "cpu"
+    monkeypatch.setenv("VGM_ASR_DEVICE", "gpu")
+    import pytest
+    with pytest.raises(ValueError, match="VGM_ASR_DEVICE"):
+        config.get_settings()
