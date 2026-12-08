@@ -3,8 +3,9 @@
 - POST /api/ask        질문 -> 실험: answer_question (AI는 고르기만), 데모(presentation="demo"): demo_answer
 - POST /api/ask/voice  음성 질문 -> 받아 적기 API -> /api/ask와 같음
 
-어느 기억으로 답할지: clip_id를 주면 그것. 없으면 실험 세션이 열려 있을 때 그 문제의 기억(실험),
-데모는 마지막으로 찍은 클립(study_ 가 아닌 것).
+어느 기억으로 답할지: clip_id를 주면 그것. 없으면
+- 실험: 실험 세션이 열려 있을 때 그 문제의 기억 하나 (study.py)
+- 데모: 실험용(study_)을 뺀 모든 기억 중에서 질문에 맞는 것 (transfer/demo.py demo_memories). 고른 기억은 응답의 clip_id
 """
 
 from __future__ import annotations
@@ -16,10 +17,8 @@ from typing import Any, Literal
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from vgm.capture import load_clip
-from vgm.memory_store import load_memory
 from vgm.providers.asr import Transcriber, get_question_transcriber
-from vgm.schemas import HudResponse, Presentation
+from vgm.schemas import Presentation
 from vgm.server.context import Context
 from vgm.server.videos import to_wav
 from vgm.transfer import answer_question, demo_answer
@@ -35,30 +34,10 @@ class AskBody(BaseModel):
 def add_ask_routes(app: FastAPI, ctx: Context) -> None:
     settings, events = ctx.settings, ctx.events
 
-    def latest_demo_clip() -> str | None:
-        """데모에 쓸 기억: study_ 가 아닌 클립 중 가장 최근에 등록된 것 (기억이 다 만들어진 것)."""
-        found = []
-        for folder in settings.memories_dir.iterdir() if settings.memories_dir.exists() else []:
-            if folder.name.startswith("study_") or load_memory(folder.name, settings) is None:
-                continue
-            try:
-                found.append((load_clip(folder.name, settings).created_at, folder.name))
-            except (FileNotFoundError, ValueError):
-                continue
-        return max(found)[1] if found else None
-
     def ask_and_publish(body: AskBody, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         """질문에 답한다. 안경에 보낼 HudResponse에, 근거 이미지를 받을 주소를 붙인다."""
         if body.presentation != "demo" and body.clip_id is None and ctx.active:
             body = body.model_copy(update={"clip_id": ctx.active["clip_id"]})  # 실험 세션의 기억으로 답한다
-        if body.presentation == "demo" and body.clip_id is None:
-            # 데모는 무조건 마지막으로 찍은 클립 하나 (실험 study_ 기억과 예전 데모는 쓰지 않는다)
-            latest = latest_demo_clip()
-            if latest is None:
-                nothing = HudResponse(kind="none", presentation="demo", clip_id=None, title=None, steps=[],
-                                      lines=["아직 찍은 장면이 없습니다.", "먼저 '장면 기록하기'로 시연을 찍어 주세요."])
-                return {**nothing.model_dump(), "image_url": None, "question": body.question}
-            body = body.model_copy(update={"clip_id": latest})
         asked = events.publish("asked", body.clip_id, {**body.model_dump(), **(extra or {})})
         calls: list[dict[str, Any]] = []
         recorded = ctx.recording(ctx.llm, settings.llm_model, None, calls)
@@ -85,7 +64,7 @@ def add_ask_routes(app: FastAPI, ctx: Context) -> None:
         result["question"] = body.question
         events.publish(
             "answered",
-            body.clip_id,
+            response.clip_id or body.clip_id,  # 데모는 서버가 고른 기억
             {"asked": asked, **body.model_dump(), "response": result, "model": calls},
         )
         return result

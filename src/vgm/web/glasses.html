@@ -90,6 +90,7 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .linkish { background: none !important; border: 0 !important; color: var(--muted) !important; padding: 6px 0 0 !important; font-size: 12px !important; text-decoration: underline; }
 .state { color: var(--muted); font-size: 12px; display: grid; gap: 2px; }
 .state b { color: var(--ink); font-weight: 600; }
+.state .clip { display: block; font: 11px ui-monospace, Menlo, monospace; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -388,7 +389,9 @@ async function ask(before, waiting, request) {
     if (mine === asking) show({ t: "message", meta: "ERROR", lines: ["응답을 받지 못했습니다.", error.message] });
   }
 }
+let source = null;  // 마지막 답이 쓴 기억 (오른쪽 상태 칸에 보인다. 안경 HUD에는 없다)
 function showReply(got, before) {
+  source = got.clip_id ? { clip: got.clip_id, task: got.title } : null;
   const last = reply;
   if (!last || last.clip_id !== got.clip_id) done.clear();  // 다른 작업의 안내면 완료 표시를 새로
   if (got.kind === "next") {
@@ -698,7 +701,8 @@ function sidePanel() {
   if (!capture && cam && !(recorder && recorder.state === "recording")) stopCamera();
   $("state").replaceChildren(
     el("div", {}, "서버 ", el("b", {}, online === true ? "연결됨" : online === false ? "연결 안 됨" : "확인 중")),
-    el("div", {}, "모드 ", el("b", {}, mode.label), inStudy ? ` · ${session ? session.split("/")[0] : "세션 기다리는 중"}` : ""));
+    el("div", {}, "모드 ", el("b", {}, mode.label), inStudy ? ` · ${session ? session.split("/")[0] : "세션 기다리는 중"}` : ""),
+    source ? el("div", {}, "답한 기억 ", el("b", {}, source.task || "?"), el("span", { class: "clip" }, source.clip)) : null);
 }
 
 async function checkServer() {

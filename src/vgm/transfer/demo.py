@@ -20,9 +20,29 @@ from vgm.memory_store import load_memories, load_scene, memory_folder, objects_b
 from vgm.presentation import present, shown_frame
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
 from vgm.schemas import ClipMemory, HudResponse, PresentedProcedure, Scene
-from vgm.transfer.answer import NOT_FOUND, route_question
+from vgm.transfer.answer import NOT_FOUND, recorded_at, route_question
 
 DEMO_FILE = "demo.json"
+STUDY_PREFIX = "study_"  # 사람 실험용 기억 (data/videos/study/study_<문제>.mov). 데모에서는 쓰지 않는다
+NOTHING_RECORDED = ["아직 찍은 장면이 없습니다.", "먼저 '장면 기록하기'로 시연을 찍어 주세요."]
+
+
+def demo_memories(settings: Settings) -> dict[str, ClipMemory]:
+    """데모가 참고하는 기억: 실험용(study_)을 뺀 모든 기억, 최근 것부터.
+
+    같은 작업(task 이름이 같은 것)을 여러 번 기록했으면 가장 최근 것만 남긴다 (다시 찍은 시연이 앞의 것을 대신한다).
+    어느 기억으로 답할지는 질문을 보고 route_question이 고른다.
+    """
+    newest: dict[str, tuple[str, ClipMemory]] = {}
+    for memory in load_memories(settings):
+        if memory.clip_id.startswith(STUDY_PREFIX) or not memory.items():
+            continue
+        when = recorded_at(memory.clip_id, settings)
+        task = " ".join(memory.task.split()).lower()
+        if task not in newest or when > newest[task][0]:
+            newest[task] = (when, memory)
+    ordered = sorted(newest.values(), key=lambda pair: pair[0], reverse=True)
+    return {memory.clip_id: memory for _, memory in ordered}
 
 
 class _Line(BaseModel):
@@ -92,11 +112,17 @@ def demo_answer(
     llm: MultimodalLLM | None = None,
     settings: Settings | None = None,
 ) -> HudResponse:
+    """데모 응답. clip_id를 주면 그 클립의 기억 안에서, 없으면 데모 기억 전체(demo_memories)에서 찾는다."""
     settings = settings or get_settings()
     not_found = HudResponse(
         kind="none", presentation="demo", clip_id=None, title=None, lines=[NOT_FOUND], steps=[]
     )
-    memories = {m.clip_id: m for m in load_memories(settings, clip_id) if m.items()}
+    if clip_id is None:
+        memories = demo_memories(settings)
+        if not memories:
+            return not_found.model_copy(update={"lines": NOTHING_RECORDED})
+    else:
+        memories = {m.clip_id: m for m in load_memories(settings, clip_id) if m.items()}
     if not memories:
         return not_found
     llm = llm or get_llm(settings)

@@ -16,6 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from vgm.capture import load_clip
 from vgm.config import Settings, get_settings
 from vgm.memory_store import load_condition, load_memories, load_scene, objects_by_id
 from vgm.presentation import present
@@ -43,7 +44,8 @@ class Route(BaseModel):
 
 _SYSTEM = """\
 스마트 안경 사용자가 예전에 숙련자에게 배운 작업 절차에 대해 묻습니다.
-아래에 주어진 기억 중에서 질문이 어느 절차, 어느 단계, 어느 대상에 대한 것인지와 질문의 종류를 고릅니다."""
+아래에 주어진 기억 중에서 질문이 어느 절차, 어느 단계, 어느 대상에 대한 것인지와 질문의 종류를 고릅니다.
+비슷한 작업의 절차가 여러 개이고 질문으로 가릴 수 없으면, recorded(기록한 시각)가 가장 늦은 것을 고릅니다."""
 
 _USER = """\
 기억에 저장된 절차들:
@@ -68,6 +70,7 @@ def route_question(
         listing.append(
             {
                 "clip_id": memory.clip_id,
+                "recorded": recorded_at(memory.clip_id, settings),
                 "task": memory.task,
                 "goal": memory.goal,
                 "context": memory.context,
@@ -82,6 +85,14 @@ def route_question(
         ),
         Route,
     )
+
+
+def recorded_at(clip_id: str, settings: Settings) -> str:
+    """클립을 등록한 시각 (ISO 문자열, 비교할 수 있다). 클립 정보가 없으면 빈 문자열."""
+    try:
+        return load_clip(clip_id, settings).created_at
+    except (FileNotFoundError, ValueError):
+        return ""
 
 
 def answer_question(

@@ -295,7 +295,7 @@ def test_study_session_picks_the_task_memory(video, settings, tmp_path):
         demo = client.post("/api/ask", json={"question": "데모", "presentation": "demo"}).json()
         assert demo["kind"] == "none" and "장면 기록하기" in demo["lines"][1]
         asked = [e for e in client.get("/api/events/history").json() if e["type"] == "asked"]
-        assert [e["clip_id"] for e in asked] == [clip.id]
+        assert [e["clip_id"] for e in asked if e["data"]["presentation"] != "demo"] == [clip.id]
         assert client.delete("/api/study/active").json() == {} and client.get("/api/study/active").json() == {}
         assert client.get("/api/study/video/nope").status_code == 404
         assert client.get("/api/study/video/check").status_code == 404  # data/videos/study/에 영상이 없다
@@ -311,30 +311,41 @@ def test_hub_page_status_and_commands(settings):
         assert client.get("/api/hub/jobs").json() == []
 
 
-def test_demo_uses_only_the_latest_clip_and_portrait_is_cropped(video, settings, tmp_path):
-    """데모 질문은 마지막으로 찍은 클립 하나로만 답한다. 세로 영상은 가로 4:3으로 잘라 기억을 만든다."""
+def test_demo_uses_all_memories_and_portrait_is_cropped(video, settings, tmp_path):
+    """데모 질문은 실험용(study_)을 뺀 모든 기억에서 고른다. 같은 작업을 다시 찍었으면 최근 것만 후보다.
+    고른 기억은 응답과 answered 이벤트의 clip_id. 세로 영상은 가로 4:3으로 잘라 기억을 만든다."""
     import shutil
 
     from vgm.capture import register_clip
     from vgm.memory_store import save_memory
-    from vgm.schemas import ClipMemory, Scene
+    from vgm.schemas import ClipMemory, Scene, Step, Utterance
     from vgm.server.videos import crop_portrait as _crop_portrait, is_portrait as _is_portrait
 
-    def remember(name):
+    def remember(name, task):
         named = tmp_path / name
         shutil.copy(video, named)
         clip = register_clip(named, consent=True, settings=settings)
-        save_memory(ClipMemory(clip_id=clip.id, task="t", goal=None, context="", steps=[], cautions=[]),
+        step = Step(id=f"{clip.id}-s1", order=1, instruction="누른다", reason=None, result=None,
+                    utterance=Utterance(text="이거 눌러", start=0, end=1), references=[])
+        save_memory(ClipMemory(clip_id=clip.id, task=task, goal=None, context="", steps=[step], cautions=[]),
                     Scene(clip_id=clip.id, objects=[]), settings)
         time.sleep(1.1)  # created_at은 초 단위
         return clip.id
 
-    old, new = remember("old_demo.mp4"), remember("new_demo.mp4")
-    remember("study_check.mp4")  # 더 늦게 만들어도 실험 기억은 데모에 쓰지 않는다
-    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        client.post("/api/ask", json={"question": "어떻게 해?", "presentation": "demo"})
-        asked = [e for e in client.get("/api/events/history").json() if e["type"] == "asked"]
-        assert [e["clip_id"] for e in asked] == [new] and old != new
+    old = remember("old_demo.mp4", "가공 준비")
+    other = remember("tool_demo.mp4", "공구 교체")
+    new = remember("new_demo.mp4", "가공  준비")  # 같은 작업을 다시 찍음 (띄어쓰기만 다름)
+    study = remember("study_check.mp4", "시작 전 점검")  # 가장 늦어도 실험 기억은 데모에 쓰지 않는다
+    narration = {"intro": "시작해요.", "steps": [{"id": f"{new}-s1", "say": "눌러요."}]}
+    llm = FakeLLM([{"kind": "procedure", "clip_id": new, "step_id": None, "target": None}, narration])
+    with TestClient(create_app(settings, llm=llm)) as client:
+        hud = client.post("/api/ask", json={"question": "가공 어떻게 준비해?", "presentation": "demo"}).json()
+        assert (hud["kind"], hud["clip_id"], hud["lines"]) == ("procedure", new, ["시작해요."])
+        offered = llm.calls[0][1]  # 고르기에 보낸 기억 목록
+        assert new in offered and other in offered and old not in offered and study not in offered
+        assert offered.index(new) < offered.index(other)  # 최근 것부터
+        answered = [e for e in client.get("/api/events/history").json() if e["type"] == "answered"]
+        assert [e["clip_id"] for e in answered] == [new]
 
     portrait = tmp_path / "portrait.mp4"
     run_tool("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=360x480:rate=10",
