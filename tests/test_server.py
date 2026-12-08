@@ -336,13 +336,15 @@ def test_demo_uses_all_memories_and_portrait_is_cropped(video, settings, tmp_pat
     other = remember("tool_demo.mp4", "공구 교체")
     new = remember("new_demo.mp4", "가공  준비")  # 같은 작업을 다시 찍음 (띄어쓰기만 다름)
     study = remember("study_check.mp4", "시작 전 점검")  # 가장 늦어도 실험 기억은 데모에 쓰지 않는다
+    kept = remember("kept_demo.mp4", "가공 준비")  # 가장 늦은 같은 작업이지만 보관한 기억은 쓰지 않는다
+    (settings.memories_dir / kept / "archived").touch()
     narration = {"intro": "시작해요.", "steps": [{"id": f"{new}-s1", "say": "눌러요."}]}
     llm = FakeLLM([{"kind": "procedure", "clip_id": new, "step_id": None, "target": None}, narration])
     with TestClient(create_app(settings, llm=llm)) as client:
         hud = client.post("/api/ask", json={"question": "가공 어떻게 준비해?", "presentation": "demo"}).json()
         assert (hud["kind"], hud["clip_id"], hud["lines"]) == ("procedure", new, ["시작해요."])
         offered = llm.calls[0][1]  # 고르기에 보낸 기억 목록
-        assert new in offered and other in offered and old not in offered and study not in offered
+        assert new in offered and other in offered and old not in offered and study not in offered and kept not in offered
         assert offered.index(new) < offered.index(other)  # 최근 것부터
         answered = [e for e in client.get("/api/events/history").json() if e["type"] == "answered"]
         assert [e["clip_id"] for e in answered] == [new]

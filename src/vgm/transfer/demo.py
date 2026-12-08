@@ -24,11 +24,12 @@ from vgm.transfer.answer import NOT_FOUND, recorded_at, route_question
 
 DEMO_FILE = "demo.json"
 STUDY_PREFIX = "study_"  # 사람 실험용 기억 (data/videos/study/study_<문제>.mov). 데모에서는 쓰지 않는다
+ARCHIVED = "archived"  # memories/<clip_id>/archived 가 있으면 보관: 지우지 않고 남겨 두되 데모 답에는 쓰지 않는다
 NOTHING_RECORDED = ["아직 찍은 장면이 없습니다.", "먼저 '장면 기록하기'로 시연을 찍어 주세요."]
 
 
 def demo_memories(settings: Settings) -> dict[str, ClipMemory]:
-    """데모가 참고하는 기억: 실험용(study_)을 뺀 모든 기억, 최근 것부터.
+    """데모가 참고하는 기억: 실험용(study_)과 보관한 기억(archived)을 뺀 모든 기억, 최근 것부터.
 
     같은 작업(task 이름이 같은 것)을 여러 번 기록했으면 가장 최근 것만 남긴다 (다시 찍은 시연이 앞의 것을 대신한다).
     어느 기억으로 답할지는 질문을 보고 route_question이 고른다.
@@ -36,6 +37,8 @@ def demo_memories(settings: Settings) -> dict[str, ClipMemory]:
     newest: dict[str, tuple[str, ClipMemory]] = {}
     for memory in load_memories(settings):
         if memory.clip_id.startswith(STUDY_PREFIX) or not memory.items():
+            continue
+        if (memory_folder(memory.clip_id, settings) / ARCHIVED).exists():
             continue
         when = recorded_at(memory.clip_id, settings)
         task = " ".join(memory.task.split()).lower()
