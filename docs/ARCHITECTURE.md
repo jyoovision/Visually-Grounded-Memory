@@ -266,7 +266,7 @@ sequenceDiagram
   - `/stage`: 데모 무대. Capture(안경 화면: 미러 창 "Rokid"를 겹쳐 둔다) · Represent(`/dev?embed=1`) · Verify(실험 결과 + 지금 시연) · Transfer(`/cnc`) 네 칸. `scripts/start.sh`가 엽니다
   - `/dev`: ① 단계 정리, ② 후보 프레임 중 선택, ③ 사각형을 단계별로 보여 줍니다. 모델 응답과, 빈 기억에서 `memory.json`이 되기까지 기억 JSON의 변화도 함께 보여 줍니다. `?embed=1`은 무대용으로 진행 중인 단계만 따라갑니다
   - `/cnc`: 모의 CNC 조작반 (데모 대본, `?study=1` 사람 실험)
-  - `/`: 웹 데모. 안경 앱의 데모 모드와 같은 화면과 조작(탭·쓸기·뒤로), 웹캠 장면 기록
+  - `/`: 안경 시뮬레이터 (`web/glasses.html`). 안경 앱(`MainActivity.kt`)과 같은 네 메뉴·화면·조작을 웹으로 옮긴 것. 안경이 없을 때 쓴다
 
 API 목록은 `server/` 맨 위 설명에 있습니다.
 

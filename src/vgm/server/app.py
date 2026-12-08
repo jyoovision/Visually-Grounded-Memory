@@ -1,7 +1,7 @@
 """HTTP 서버를 조립한다: 화면(web/*.html)과, 기능별 라우트 파일을 붙인다.
 
 화면
-- GET /        웹 데모: 웹캠 녹화 + 안경 화면과 같은 HUD (web/app.html)
+- GET /        안경 시뮬레이터: 안경 앱과 같은 메뉴·화면·조작, 웹캠으로 장면 기록 (web/glasses.html, /glasses 도 같다)
 - GET /dev     개발자 화면: 기억이 단계별로 채워지는 과정과 모델 응답, 클립 지우기 (web/dev.html)
 - GET /cnc     모의 CNC 조작반 (web/cnc.html). ?study=1 사람 실험, ?scenario=finish 데모 대본
 - GET /stage   데모 무대: Capture · Represent · Verify · Transfer 네 칸을 한 화면에 (web/stage.html)
@@ -39,8 +39,8 @@ from vgm.server.hub import add_hub_routes
 from vgm.server.study import add_study_routes
 
 WEB = Path(__file__).resolve().parents[1] / "web"
-PAGES = {"/": "app.html", "/demo": "app.html", "/dev": "dev.html", "/cnc": "cnc.html",
-         "/stage": "stage.html", "/hub": "hub.html"}  # /demo 는 예전 주소
+PAGES = {"/": "glasses.html", "/glasses": "glasses.html", "/dev": "dev.html", "/cnc": "cnc.html",
+         "/stage": "stage.html", "/hub": "hub.html"}
 
 
 def create_app(

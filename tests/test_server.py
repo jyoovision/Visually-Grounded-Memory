@@ -46,7 +46,7 @@ def references(memory: dict) -> list[dict]:
 
 def test_user_and_developer_pages_are_served(settings):
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        for path, marker in (("/", "기억에 묻기"), ("/dev", "개발자 뷰")):
+        for path, marker in (("/", "안경 시뮬레이터"), ("/glasses", "조작 익히기"), ("/dev", "개발자 뷰")):
             page = client.get(path)
             assert page.headers["content-type"].startswith("text/html")
             assert page.headers["cache-control"] == "no-store"
@@ -167,7 +167,6 @@ def test_upload_then_ask_over_http(video, settings, tmp_path):
         llm.answers.append({"answer": ["선반이에요."], "image": 2})
         hud = client.post("/api/ask", json={"question": "어디로 옮겨?", "presentation": "demo"}).json()
         assert (hud["kind"], hud["lines"], hud["image_url"]) == ("answer", ["선반이에요."], f"/files/memories/{clip_id}/frames/s1-1.jpg")
-        assert client.get("/demo").status_code == 200
 
         # 음성 질문: 녹음을 받아 적은 글로 같은 질문을 한다.
         audio = tmp_path / "question.webm"

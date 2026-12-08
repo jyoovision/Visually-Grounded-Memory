@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>안경 시뮬레이터</title>
+<!-- 안경 시뮬레이터: 안경 앱(glasses/app/.../MainActivity.kt, Hud.kt)과 같은 메뉴·화면·조작을 웹에서.
+     안경이 없을 때 데모·실험·조작 익히기·장면 기록하기를 그대로 해 본다.
+     조작: 오른쪽 터치패드 버튼, 또는 키보드 (Enter 탭 · ←→ 쓸기 · Esc 두 번 탭/뒤로)
+     말로 묻기는 마이크, 글로 묻기 칸은 말 대신. 장면 기록하기는 웹캠(또는 파일)으로 찍어 보낸다.
+     주소 옵션: ?open=demo|study|tutorial|capture (그 화면으로 바로) · ?ask=질문 (열자마자 데모로 묻기) · ?embed=1 (머리말 없이) -->
+<style>
+:root {
+  --bg: #0b0d10; --panel: #14181d; --ink: #eef1f5; --muted: #8b94a3; --line: #252b33;
+  --hud: #44ff96; --hud-dim: rgba(68, 255, 150, .45); --rec: #ff4d4d; --warn: #ffb547;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif; }
+header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0; } header h1 b { color: var(--hud); }
+header span { color: var(--muted); font-size: 12.5px; }
+header a { margin-left: auto; color: var(--muted); font-size: 12px; text-decoration: none; }
+body.embed header { display: none; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding: 18px 20px; max-width: 1100px; margin: 0 auto; align-items: start; }
+body.embed main { padding: 10px; gap: 10px; max-width: none; }
+@media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+
+/* ---- HUD: 안경 화면(Hud.kt)과 같은 모양. 정사각형, 위 막대 → 줄들 → 근거 장면(가로 꽉) → 조작 안내 ---- */
+.glass { display: grid; place-items: center; }
+.hud { position: relative; width: min(100%, 620px, calc(100vh - 120px)); aspect-ratio: 1; container-type: inline-size; border-radius: 22px; overflow: hidden;
+  background: #000; box-shadow: inset 0 0 0 2px #1d2a22; user-select: none;
+  color: var(--hud); font-family: "SF Mono", ui-monospace, Menlo, "D2Coding", monospace; }
+body.embed .hud { width: min(100%, calc(100vh - 20px)); }
+.hud .in { position: absolute; inset: 0; padding: 2.9cqw; display: flex; flex-direction: column; }
+.hud .bar { flex: none; display: flex; justify-content: space-between; font-size: 2.1cqw; color: var(--hud-dim); letter-spacing: .08em; }
+.hud .rows { --s: 1; margin-top: 2.5cqw; display: flex; flex-direction: column; flex: none; }
+.hud .row { line-height: 1.25; text-shadow: 0 0 6px rgba(68,255,150,.45); opacity: 0; transform: translateY(4px); animation: in .35s forwards; white-space: pre-line; }
+@keyframes in { to { opacity: 1; transform: none; } }
+@keyframes blink { 50% { opacity: .2; } }
+.hud .row + .row { margin-top: 1.25cqw; }
+.hud .row.title { font-size: calc(3.5cqw * var(--s)); margin-bottom: .8cqw; }
+.hud .row.line, .hud .row.say, .hud .row.caution, .hud .row.thinking { font-size: calc(3.75cqw * var(--s)); }
+.hud .row.say { color: var(--ink); text-shadow: none; }
+.hud .row.sub, .hud .row.check { font-size: calc(2.8cqw * var(--s)); }
+.hud .row.sub, .hud .row.idle, .hud .row.peek { color: var(--hud-dim); }
+.hud .row.idle { font-size: calc(3.2cqw * var(--s)); }
+.hud .row.item { font-size: calc(3.3cqw * var(--s)); padding: 1cqw 2cqw; border-radius: 2cqw; cursor: pointer; }
+.hud .row.item + .row.item { margin-top: .4cqw; }
+.hud .row.item.on { background: rgba(68,255,150,.12); box-shadow: inset 0 0 0 .3cqw var(--hud); }
+.hud .row.done { color: var(--hud-dim); }
+.hud .row.peek { font-size: calc(2.5cqw * var(--s)); text-align: center; padding: 4cqw 3cqw; margin-top: 2.5cqw; border: .2cqw dashed var(--hud-dim); border-radius: 1.6cqw; }
+.hud .row .subline { display: block; font-size: .7em; color: var(--hud-dim); }
+.hud .row.thinking::after { content: "▍"; animation: blink .8s infinite; }
+.hud .pic { margin: 1.7cqw -2.9cqw 0; flex: 0 1 auto; min-height: 0; display: flex; justify-content: center; }
+.hud .pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.hud .spacer { flex: 1 1 0; min-height: 0; }
+.hud .foot { flex: none; display: flex; align-items: center; gap: 2cqw; margin-top: 1.7cqw; font-size: 2.3cqw; color: var(--hud-dim); }
+.hud .foot .action { color: var(--hud); padding: .8cqw 2.5cqw; border-radius: 99px; background: rgba(68,255,150,.12); box-shadow: inset 0 0 0 .3cqw var(--hud); cursor: pointer; }
+.hud .foot .action.none { visibility: hidden; }
+.hud .foot .pager { flex: 1; text-align: center; color: var(--hud); }
+.hud .foot .back { cursor: pointer; }
+.hud.off .in { display: grid; place-items: center; color: var(--hud-dim); font-size: 2.6cqw; cursor: pointer; }
+
+/* ---- 오른쪽: 터치패드, 글로 묻기, 카메라 ---- */
+.side { display: grid; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.card h2 { font-size: 12px; margin: 0 0 8px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+.temple { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 6px; padding: 8px; border-radius: 99px; background: #0d1013; border: 1px solid var(--line); }
+.pad button, .card button { font: inherit; font-size: 13px; border-radius: 10px; border: 1px solid var(--line); background: #1e242b; color: var(--ink); padding: 9px 8px; cursor: pointer; transition: background .1s, border-color .1s; }
+.temple button { border-radius: 99px; }
+.temple .tap { border-color: #2f5a44; background: #12261b; font-weight: 600; }
+.pad .back { width: 100%; margin-top: 6px; }
+.pad button.hit, .pad button:active { background: #1f5a37; border-color: var(--hud); }
+.keys { margin-top: 8px; color: var(--muted); font-size: 11.5px; text-align: center; }
+.keys kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--ink); }
+.ask { display: flex; gap: 6px; }
+.ask input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #0f1216; color: var(--ink); }
+.ask input:disabled { opacity: .5; }
+.ask button { flex: none; }
+.mic { margin-top: 6px; font-size: 12px; color: var(--warn); }
+.mic::before { content: "● "; animation: blink 1s infinite; }
+.camera { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; }
+.camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12.5px; text-align: center; padding: 10px; }
+.camera .rec { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 2px 9px; border-radius: 99px; }
+.camera .rec::before { content: "● "; color: var(--rec); animation: blink 1s infinite; }
+.linkish { background: none !important; border: 0 !important; color: var(--muted) !important; padding: 6px 0 0 !important; font-size: 12px !important; text-decoration: underline; }
+.state { color: var(--muted); font-size: 12px; display: grid; gap: 2px; }
+.state b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Visually Grounded Memory · <b>안경 시뮬레이터</b></h1>
+  <span>안경 앱과 같은 메뉴·화면·조작</span>
+  <a href="/hub">허브 →</a>
+</header>
+<main>
+  <section class="glass"><div class="hud" id="hud"><div class="in" id="hudIn"></div></div></section>
+  <section class="side">
+    <div class="card pad">
+      <h2>오른쪽 안경다리 · 터치패드</h2>
+      <div class="temple">
+        <button type="button" id="padPrev" title="← 또는 ↑">◀ 쓸기</button>
+        <button type="button" id="padTap" class="tap" title="Enter">● 탭</button>
+        <button type="button" id="padNext" title="→ 또는 ↓">쓸기 ▶</button>
+      </div>
+      <button type="button" id="padBack" class="back" title="Esc">●● 두 번 탭 · 뒤로</button>
+      <div class="keys">키보드 <kbd>Enter</kbd> 탭 · <kbd>←</kbd><kbd>→</kbd> 쓸기 · <kbd>Esc</kbd> 뒤로</div>
+    </div>
+    <div class="card">
+      <h2>말 대신 글로 묻기</h2>
+      <form class="ask" id="askForm">
+        <input id="question" autocomplete="off">
+        <button id="askButton">묻기</button>
+      </form>
+      <div class="mic" id="micOn" hidden>마이크로 듣는 중 · 말한 뒤 탭</div>
+    </div>
+    <div class="card" id="cameraCard" hidden>
+      <h2>안경 카메라 (웹캠)</h2>
+      <div class="camera"><video id="preview" playsinline muted></video>
+        <div class="msg" id="cameraMsg">카메라를 여는 중…</div>
+        <div class="rec" id="recBadge" hidden>REC</div></div>
+      <button type="button" class="linkish" id="fileButton">녹화 대신 파일에서 고르기</button>
+      <input type="file" id="fileInput" accept="video/*" hidden>
+    </div>
+    <div class="card state" id="state"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+if (Q.get("embed")) document.body.classList.add("embed");
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+// ================= 안경 앱과 같은 값 (MainActivity.kt companion, Settings.kt) =================
+const MENU = [
+  ["데모", "AI가 기억을 보고 자연스럽게 안내"],
+  ["실험", "조건(B·C)은 실험 화면이 정해 줍니다"],
+  ["조작 익히기", "탭·쓸기·말로 묻기·뒤로를 연습"],
+  ["장면 기록하기", "숙련자 시연을 녹화해 기억으로"],
+];
+const STUDY = 1, TUTORIAL = 2, CAPTURE = 3;
+const TUTORIAL_STEPS = [
+  ["탭", "오른쪽 안경다리를 손가락으로 한 번 톡 두드리세요."],
+  ["쓸기", "안경다리를 손가락으로 앞이나 뒤로 쓸어 보세요. 고른 줄이 움직입니다."],
+  ["반대로 쓸기", "이번엔 반대 방향으로 쓸어 보세요."],
+  ["말로 묻기", "탭하면 듣기 시작합니다. 말한 뒤 다시 탭하면 질문이 끝납니다."],
+  ["뒤로 가기", "안경다리를 두 번 톡톡 두드리세요. 한 화면 뒤로 갑니다."],
+];
+const LIST_ROWS = 4;
+const PROGRESS = [["transcribed", "음성 인식"], ["steps", "단계 정리"], ["grounded", "대상 찾기"], ["located", "위치 찾기"]];
+const DEMO = { label: "DEMO", presentation: "demo", progressive: false };
+const TOGETHER = { label: "STUDY B", presentation: "guide", progressive: false };  // 이미지 동시
+const ON_DEMAND = { label: "STUDY C", presentation: "guide", progressive: true };  // 이미지 필요할 때
+
+// ================= 상태 =================
+// screen.t: index · off · idle · listening · thinking · steps · step · answer · message · studyWait · tutorial
+//           captureReady · recording · sending · remembering · saved · captureFailed
+let screen = { t: "index", selected: 0 };
+let mode = DEMO;
+const isDemo = () => mode === DEMO;
+let inStudy = false, session = null, studyTimer = null;
+let reply = null;          // 마지막 응답 (HudResponse + question)
+const done = new Set();    // 완료한 단계 id
+const peeked = new Set();  // 점진(C)에서 이미지를 열어 본 단계 ("answer"는 답)
+let online = null;
+let asking = 0;            // 질문 번호. 기다리다 취소하면 늦게 온 응답을 버린다
+let uploading = 0;         // 보내기 번호. 취소하면 따라가기를 멈춘다
+let ticker = null;
+
+const show = (next) => { screen = next; render(); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const ready = () => (online === true ? "READY" : online === false ? "OFFLINE" : "…");
+const isHud = (s) => ["idle", "listening", "thinking", "steps", "step", "answer", "message"].includes(s.t);
+const isCapture = (s) => s.t === "captureReady" || s.t === "recording";
+
+// ================= 버튼 (안경 터치패드와 같다) =================
+function tap() {
+  const s = screen;
+  switch (s.t) {
+    case "index": return enter(s.selected);
+    case "off": return show({ t: "index", selected: 0 });
+    case "idle": case "message": return listen(s);
+    case "listening": return finishListening(s.before);
+    case "steps": return show({ t: "step", index: s.selected });
+    case "step": {
+      const card = reply.steps[s.index];
+      if (isDemo()) return listen(s);
+      if (mode.progressive && card.image_url && !peeked.has(card.id)) { peeked.add(card.id); return render(); }
+      return toggleDone(s.index);
+    }
+    case "answer":
+      if (isDemo()) return listen(s);
+      if (mode.progressive && reply.image_url && !peeked.has("answer")) { peeked.add("answer"); return render(); }
+      return openAnswerStep();
+    case "captureReady": return startRecording();
+    case "recording": return finishRecording();
+    case "saved":
+      if (!s.remembered || !s.remembered.items.length) return show({ t: "captureReady" });
+      mode = DEMO; return show({ t: "idle" });
+    case "captureFailed": return show({ t: "captureReady" });
+    case "studyWait": return checkStudy();
+    case "tutorial": return tutorialTap(s);
+    default: return;  // 기다리는 중(thinking, sending, remembering)에는 탭을 무시
+  }
+}
+
+function move(by) {
+  const s = screen;
+  const last = reply ? reply.steps.length - 1 : 0;
+  switch (s.t) {
+    case "index": return show({ ...s, selected: (s.selected + by + MENU.length) % MENU.length });
+    case "steps": return show({ ...s, selected: Math.max(0, Math.min(last, s.selected + by)) });
+    case "step": { const next = Math.max(0, Math.min(last, s.index + by)); if (next !== s.index) show({ t: "step", index: next }); return; }
+    // 답에서: 앞으로 = 이 단계 안내 보기, 뒤로 = 단계 목록
+    case "answer": if (reply.steps.length) { if (by > 0) openAnswerStep(); else show({ t: "steps", selected: 0 }); } return;
+    case "tutorial": return tutorialMove(s, by);
+  }
+}
+
+function back() {
+  const s = screen;
+  switch (s.t) {
+    case "index": return show({ t: "off" });  // 안경에서는 앱을 끈다
+    case "studyWait": return leaveStudy();
+    case "tutorial": return s.step === 4 && !s.ok ? tutorialPass(s) : show({ t: "index", selected: TUTORIAL });
+    case "listening": stopMic(true); return show(s.before);
+    case "thinking": asking++; return show({ t: "idle" });  // 늦게 오는 응답은 버린다
+    case "step": return show({ t: "steps", selected: s.index });
+    case "steps": case "answer": case "message": return show({ t: "idle" });
+    case "recording": cancelRecording(); return show({ t: "captureReady" });
+    case "sending": case "remembering": uploading++; return show({ t: "index", selected: CAPTURE });
+    case "idle": return inStudy ? leaveStudy() : show({ t: "index", selected: 0 });
+    case "captureReady": case "saved": case "captureFailed": return show({ t: "index", selected: CAPTURE });
+  }
+}
+
+function enter(item) {
+  if (item === 0) { mode = DEMO; show({ t: "idle" }); }
+  else if (item === STUDY) enterStudy();
+  else if (item === TUTORIAL) show({ t: "tutorial", step: 0, ok: false, selected: 1, listening: false, firstWay: 0 });
+  else if (item === CAPTURE) show({ t: "captureReady" });
+}
+
+// 터치패드 버튼과 키보드. 누른 버튼을 잠깐 밝혀서, 키보드로 해도 화면에서 보인다
+function hit(id) { const b = $(id); b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 160); }
+$("padTap").onclick = tap; $("padPrev").onclick = () => move(-1); $("padNext").onclick = () => move(1); $("padBack").onclick = back;
+addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); hit("padNext"); move(1); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); hit("padPrev"); move(-1); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hit("padTap"); tap(); }
+  else if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); hit("padBack"); back(); }
+});
+
+// ================= 조작 익히기 =================
+function tutorialTap(s) {
+  if (s.ok) return;
+  if (s.step === 0) tutorialPass(s);
+  else if (s.step === 3) s.listening ? tutorialPass({ ...s, listening: false }) : show({ ...s, listening: true });
+  else if (s.step === TUTORIAL_STEPS.length) show({ t: "index", selected: TUTORIAL });  // 다 끝남 → 메뉴
+}
+function tutorialMove(s, by) {
+  if (s.ok) return;
+  const way = by > 0 ? 1 : -1;
+  const moved = { ...s, selected: Math.max(0, Math.min(2, s.selected + way)) };
+  if (s.step === 1) tutorialPass({ ...moved, firstWay: way });
+  else if (s.step === 2) way === -s.firstWay ? tutorialPass(moved) : show(moved);
+}
+function tutorialPass(s) {  // 잘했어요를 잠깐 보여 준 뒤 다음 단계로
+  const passed = { ...s, ok: true };
+  show(passed);
+  setTimeout(() => { if (screen === passed) show({ t: "tutorial", step: s.step + 1, ok: false, selected: s.selected, listening: false, firstWay: s.firstWay }); }, 900);
+}
+
+// ================= 실험: 조건(B/C)은 서버가 정한다 =================
+// 실험자가 실험 화면(/cnc?study=1)에서 세션을 열면 서버(/api/study/active)가 조건을 알려 준다. 2초마다 확인한다
+function enterStudy() {
+  inStudy = true; session = null;
+  show({ t: "studyWait", lines: ["실험 세션을 확인하는 중", ""] });
+  clearInterval(studyTimer);
+  studyTimer = setInterval(() => { if (inStudy) checkStudy(); }, 2000);
+  checkStudy();
+}
+function leaveStudy() {
+  inStudy = false; clearInterval(studyTimer); mode = DEMO;
+  show({ t: "index", selected: STUDY });
+}
+async function checkStudy() {
+  let active;
+  try { active = await (await fetch("/api/study/active", { cache: "no-store" })).json(); }
+  catch { if (screen.t === "studyWait") show({ t: "studyWait", lines: ["서버에 연결하지 못했습니다.", "다시 시도하는 중…"] }); return; }
+  if (!inStudy) return;
+  const condition = active.condition || "";
+  const key = active.participant ? `${active.participant} · 세션 ${active.session}` : null;
+  const next = condition === "B" ? TOGETHER : condition === "C" ? ON_DEMAND : null;
+  if (!next) {
+    session = null;
+    const lines = condition === "A" ? ["이번 세션은 안경 없이 진행합니다.", key || ""] : ["실험 준비 중", "실험자가 세션을 열면 자동으로 시작됩니다."];
+    const wait = { t: "studyWait", lines };
+    if (!same(screen, wait)) show(wait);
+    return;
+  }
+  const changed = `${key}/${condition}` !== session;
+  if (changed || screen.t === "studyWait") {
+    session = `${key}/${condition}`;
+    mode = next;
+    if (changed) { reply = null; done.clear(); peeked.clear(); asking++; }
+    show({ t: "idle" });
+  }
+}
+
+function openAnswerStep() {
+  if (!reply || !reply.steps.length) return;
+  const at = reply.steps.findIndex((c) => c.id === reply.step_id);
+  show(at >= 0 ? { t: "step", index: at } : { t: "steps", selected: 0 });
+}
+function toggleDone(index) {  // 실험: 완료하면 다음 단계로
+  const cards = reply.steps, id = cards[index].id;
+  if (done.has(id)) done.delete(id); else done.add(id);
+  if (done.has(id) && index < cards.length - 1) show({ t: "step", index: index + 1 }); else render();
+}
+
+// ================= 묻기: 말(마이크) 또는 글 =================
+let mic = null, micChunks = [], micStream = null;
+async function listen(before) {
+  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (error) { return show({ t: "message", meta: "ERROR", lines: ["마이크를 열 수 없습니다.", error.message] }); }
+  micChunks = [];
+  mic = new MediaRecorder(micStream);
+  mic.ondataavailable = (e) => e.data.size && micChunks.push(e.data);
+  mic.start();
+  show({ t: "listening", before });
+}
+function stopMic(discard) {
+  if (!mic) return;
+  if (discard) mic.onstop = null;
+  if (mic.state === "recording") mic.stop();
+  micStream && micStream.getTracks().forEach((t) => t.stop());
+  micStream = null;
+}
+function finishListening(before) {
+  mic.onstop = () => {
+    const blob = new Blob(micChunks, { type: mic.mimeType || "audio/webm" });
+    if (blob.size < 2000) return show({ t: "message", meta: "ERROR", lines: ["녹음이 너무 짧습니다.", "탭해서 다시 말해 주세요."] });
+    const form = new FormData();
+    form.append("audio", blob, blob.type.includes("mp4") ? "question.m4a" : "question.webm");
+    form.append("presentation", mode.presentation);
+    ask(before, "말씀을 알아듣는 중", () => fetch("/api/ask/voice", { method: "POST", body: form }));
+  };
+  stopMic(false);
+}
+function askText(question) {
+  let before = screen;
+  if (screen.t === "listening") { stopMic(true); before = screen.before; }
+  else if (!isHud(screen) || screen.t === "thinking") { mode = isHud(screen) ? mode : DEMO; before = { t: "idle" }; }
+  ask(before, "기억을 찾는 중", () => fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, presentation: mode.presentation }) }));
+}
+async function ask(before, waiting, request) {
+  const mine = ++asking;
+  show({ t: "thinking", text: waiting });
+  try {
+    const response = await request();
+    const body = await response.json();
+    if (mine !== asking) return;
+    if (!response.ok) throw new Error(body.detail || response.statusText);
+    showReply(body, before);
+  } catch (error) {
+    if (mine === asking) show({ t: "message", meta: "ERROR", lines: ["응답을 받지 못했습니다.", error.message] });
+  }
+}
+function showReply(got, before) {
+  const last = reply;
+  if (!last || last.clip_id !== got.clip_id) done.clear();  // 다른 작업의 안내면 완료 표시를 새로
+  if (got.kind === "next") {
+    // "다음", "했어": 보고 있던 단계를 완료로 하고 다음 단계로. 보던 단계가 없으면 첫 단계부터
+    reply = got;
+    if (!got.steps.length) return show({ t: "message", meta: "NO MATCH", lines: ["이어서 볼 안내가 없습니다."] });
+    let at = 0;
+    if (before && before.t === "step" && last && last.clip_id === got.clip_id) {
+      const card = last.steps[before.index]; if (card) done.add(card.id);
+      at = before.index + 1;
+    }
+    return show({ t: "step", index: Math.min(at, got.steps.length - 1) });
+  }
+  reply = got;
+  peeked.clear();
+  if (got.kind === "procedure") show({ t: "steps", selected: 0 });
+  else if (got.kind === "answer") show({ t: "answer" });
+  else show({ t: "message", meta: "NO MATCH", lines: got.lines.length ? got.lines : ["관련된 기억을 찾지 못했습니다."] });
+}
+$("askForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const question = $("question").value.trim();
+  if (!question || $("question").disabled) return;
+  $("question").value = ""; $("question").blur();
+  askText(question);
+});
+
+// ================= 장면 기록하기: 웹캠이 안경 카메라 =================
+let cam = null, camOpening = null, recorder = null, recChunks = [], recDiscard = false;
+function openCamera() {  // 여러 번 불려도 한 번만 연다
+  if (cam) return Promise.resolve(cam);
+  if (camOpening) return camOpening;
+  $("cameraMsg").hidden = false; $("cameraMsg").textContent = "카메라를 여는 중…";
+  camOpening = navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true })
+    .then((stream) => {
+      if (!isCapture(screen)) { stream.getTracks().forEach((t) => t.stop()); return null; }  // 여는 사이에 화면을 떠났다
+      cam = stream;
+      const v = $("preview"); v.srcObject = cam; v.play();
+      $("cameraMsg").hidden = true;
+      return cam;
+    })
+    .catch((error) => { $("cameraMsg").textContent = "카메라나 마이크를 열 수 없습니다: " + error.message; return null; })
+    .finally(() => { camOpening = null; });
+  return camOpening;
+}
+function stopCamera() {
+  cam && cam.getTracks().forEach((t) => t.stop());
+  cam = null; $("preview").srcObject = null;
+}
+function pickMime() {
+  for (const type of ["video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(type)) return type;
+  }
+  return "";
+}
+function stamp() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+async function startRecording() {
+  const stream = await openCamera();
+  if (!stream) return show({ t: "captureFailed", message: "카메라나 마이크를 열 수 없습니다." });
+  const mime = pickMime();
+  recChunks = []; recDiscard = false;
+  recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  recorder.ondataavailable = (e) => e.data.size && recChunks.push(e.data);
+  recorder.onstop = () => {
+    clearInterval(ticker);
+    if (recDiscard) return;
+    const type = recorder.mimeType || mime || "video/webm";
+    const blob = new Blob(recChunks, { type });
+    stopCamera();
+    send(blob, `webcam-${stamp()}.${type.includes("mp4") ? "mp4" : "webm"}`);
+  };
+  recorder.start(250);
+  show({ t: "recording", startedAt: Date.now() });
+  ticker = setInterval(() => { if (screen.t === "recording") render(); }, 1000);
+}
+function finishRecording() {
+  show({ t: "sending", text: "녹화를 마무리하는 중" });
+  if (recorder && recorder.state === "recording") recorder.stop();  // 파일이 다 모이면 onstop에서 send()
+}
+function cancelRecording() {
+  recDiscard = true; clearInterval(ticker);
+  if (recorder && recorder.state === "recording") recorder.stop();
+}
+$("fileButton").onclick = () => $("fileInput").click();
+$("fileInput").onchange = () => {
+  const file = $("fileInput").files[0];
+  $("fileInput").value = "";
+  if (file && isCapture(screen)) { cancelRecording(); stopCamera(); send(file, file.name); }
+};
+
+// 영상을 보내고 기억이 다 만들어질 때까지 따라간다 (안경과 같이 2초마다 상태를 묻는다)
+function send(blob, name) {
+  const mine = ++uploading;
+  show({ t: "sending", text: `서버로 보내는 중 (${Math.round(blob.size / 1024).toLocaleString()} KB)` });
+  const form = new FormData();
+  form.append("video", blob, name);
+  form.append("consent", "true");  // 녹화 전에 "동의하고 녹화"를 눌렀다
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/clips");
+  xhr.upload.onprogress = (e) => {
+    if (mine === uploading && e.lengthComputable && screen.t === "sending")
+      show({ t: "sending", text: `서버로 보내는 중 ${Math.round((e.loaded / e.total) * 100)}%` });
+  };
+  xhr.onerror = () => { if (mine === uploading) show({ t: "captureFailed", message: "서버에 연결할 수 없습니다." }); };
+  xhr.onload = async () => {
+    if (mine !== uploading) return;
+    let body = {};
+    try { body = JSON.parse(xhr.responseText); } catch {}
+    if (xhr.status !== 202) return show({ t: "captureFailed", message: body.detail || xhr.statusText });
+    const id = body.clip.id;
+    show({ t: "remembering", reached: 0 });
+    while (mine === uploading) {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      if (mine !== uploading) return;
+      let state;
+      try { state = await (await fetch(`/api/clips/${encodeURIComponent(id)}`, { cache: "no-store" })).json(); }
+      catch { continue; }
+      if (state.state === "done") return show({ t: "saved", remembered: remembered(state) });
+      if (state.state === "failed") return show({ t: "captureFailed", message: state.error || "알 수 없는 오류" });
+      const at = PROGRESS.findIndex(([k]) => k === state.step);
+      if (screen.t === "remembering" && at + 1 > screen.reached) show({ t: "remembering", reached: at + 1 });
+    }
+  };
+  xhr.send(form);
+}
+// 무엇을 기억했는지 (안경 Guide.kt Remembered.from)
+function remembered(state) {
+  const memory = state.memory;
+  if (!memory) return null;
+  const names = Object.fromEntries(((state.scene || {}).objects || []).map((o) => [o.id, o.name]));
+  const line = (item) => {
+    const target = (item.references || []).map((r) => names[r.object_id] || (r.said ? `“${r.said}”` : "")).find(Boolean);
+    return `${item.order == null ? "주의:" : `${item.order}.`} ${target ? `${target} → ` : ""}${item.instruction}`;
+  };
+  return { task: memory.task, steps: memory.steps.length, cautions: memory.cautions.length,
+           items: [...memory.steps.map(line), ...memory.cautions.map(line)] };
+}
+
+// ================= 화면 그리기 (Hud.kt) =================
+const row = (text, style = "line", opt = {}) => ({ text, style, ...opt });
+const FIT_TEXT = [1, 0.9, 0.8, 0.72, 0.65], FIT_PICTURE = [0.8, 0.72, 0.66, 0.6, 0.55];  // Hud.kt와 같은 글자 크기 단계
+let shown = [];  // 이미 보인 줄 (다시 그려도 움직이지 않게)
+function draw(left, right, rows, foot, image) {
+  $("hud").classList.remove("off");
+  let appear = 0;
+  const lines = rows.map((r, i) => {
+    const text = r.style === "caution" ? `⚠ ${r.text}` : r.done ? `✓ ${r.text}` : r.text;
+    const node = el("div", { class: `row ${r.style} ${r.on ? "on" : ""} ${r.done ? "done" : ""}` }, text,
+      r.sub ? el("span", { class: "subline" }, r.sub) : null);
+    if (r.click) node.addEventListener("click", r.click);
+    if (shown[i] && same(shown[i], r)) { node.style.animation = "none"; node.style.opacity = 1; node.style.transform = "none"; }
+    else node.style.animationDelay = `${appear++ * 0.12}s`;
+    return node;
+  });
+  shown = rows;
+  const box = el("div", { class: "rows" }, lines);
+  const img = image ? el("img", { src: image, alt: "근거 장면", onload: () => fit(box, img) }) : null;
+  $("hudIn").replaceChildren(...[
+    el("div", { class: "bar" }, el("span", {}, left), el("span", {}, right)),
+    box,
+    img ? el("div", { class: "pic" }, img) : null,
+    el("div", { class: "spacer" }),
+    el("div", { class: "foot" },
+      el("span", { class: `action ${foot.action ? "" : "none"}`, onclick: tap }, `● ${foot.action || ""}`),
+      el("span", { class: "pager" }, foot.pager || ""),
+      foot.swipe ? el("span", {}, `⇆ ${foot.swipe}`) : null,
+      el("span", { class: "back", onclick: back }, `●● ${foot.back || "뒤로"}`)),
+  ].filter(Boolean));
+  fit(box, img);
+}
+// 글이 정사각형 화면에 다 들어가게 글자 크기를 고른다. 근거 장면은 가로를 꽉 채우는 것이 먼저다 (Hud.kt)
+function fit(box, img) {
+  const inner = $("hudIn"), side = inner.clientWidth;
+  if (!side) return;
+  const pad = parseFloat(getComputedStyle(inner).paddingTop);
+  const foot = inner.querySelector(".foot");
+  const picture = img ? side * (img.naturalWidth ? img.naturalHeight / img.naturalWidth : 0.75) + side * 0.017 : 0;
+  for (const s of img ? FIT_PICTURE : FIT_TEXT) {
+    box.style.setProperty("--s", s);
+    if (box.offsetTop + box.offsetHeight + picture + foot.offsetHeight + side * 0.017 + pad <= inner.clientHeight) break;
+  }
+}
+
+function render() {
+  const s = screen;
+  sidePanel();
+  switch (s.t) {
+    case "off":
+      $("hud").classList.add("off"); shown = [];
+      return $("hudIn").replaceChildren(el("div", { onclick: tap }, "앱이 꺼졌습니다 · 탭하면 다시 켜기"));
+    case "index": return draw("VGM", online === true ? "ONLINE" : online === false ? "OFFLINE" : "…",
+      MENU.map(([name, about], i) => row(name, "item", { on: i === s.selected, sub: about, click: () => enter(i) })),
+      { action: "들어가기", back: "끄기", swipe: "고르기" });
+    case "tutorial": return drawTutorial(s);
+    case "studyWait": return draw("STUDY", ready(), s.lines.filter(Boolean).map((l, i) => row(l, i ? "sub" : "line")), { action: "지금 확인", back: "메뉴" });
+    case "idle": return draw(mode.label, ready(), [
+        row("무엇을 기억해 낼까요?", "idle"),
+        inStudy && session ? row(session.split("/")[0], "sub") : null,
+        isDemo() ? row("‘다음’, ‘했어’라고 말하면 다음 단계로 넘어갑니다.", "sub") : null,
+      ].filter(Boolean), { action: "말로 묻기" });
+    case "listening": return draw(mode.label, "LISTENING", [row("말씀하세요", "thinking")], { action: "다 말했어요", back: "취소" });
+    case "thinking": return draw(mode.label, "SEARCHING", [row(s.text, "thinking")], { action: null, back: "취소" });
+    case "message": return draw(mode.label, s.meta, s.lines.filter(Boolean).map((l, i) => row(l, i ? "sub" : "line")), { action: "다시 묻기" });
+    case "steps": return drawList(s);
+    case "step": return drawStep(s);
+    case "answer": return drawAnswer();
+
+    case "captureReady": return draw("RECORD", ready(), [
+        row("장면 기록하기", "title"),
+        row("작업 순서를 설명하면서, 조작할 대상을 손으로 가리켜 주세요.", "sub"),
+        row("예: “먼저 이 레버를 올려.”", "sub"),
+        row("영상에 찍힌 사람에게 기록 동의를 받았나요?"),
+      ], { action: "동의하고 녹화" });
+    case "recording": {
+      const sec = Math.floor((Date.now() - s.startedAt) / 1000);
+      return draw("RECORD", `${sec % 2 ? "○" : "●"} REC ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
+        [row("녹화 중", "title"), row("가리키면서 말로 설명해 주세요.", "sub")], { action: "끝내고 보내기", back: "취소" });
+    }
+    case "sending": return draw("RECORD", "SENDING", [row(s.text, "thinking")], { action: null, back: "취소" });
+    case "remembering": return draw("RECORD", "REMEMBERING", [
+        row("기억하는 중", "title"), row("1~3분 걸립니다", "sub"),
+        ...PROGRESS.map(([, label], i) => i < s.reached ? row(`✓ ${label}`) : i === s.reached ? row(label, "thinking") : row(label, "sub")),
+      ], { action: null });
+    case "saved": {
+      const r = s.remembered;
+      if (!r || !r.items.length) return draw("RECORD", "NO STEPS", [row("단계를 찾지 못했어요."), row("가리키며 다시 설명해 주세요.", "sub")], { action: "다시 찍기" });
+      return draw("RECORD", "SAVED", [
+        row(`“${r.task}” ${r.steps}단계${r.cautions ? `, 주의 ${r.cautions}개` : ""}를 기억했어요.`, "title"),
+        ...r.items.slice(0, 5).map((it) => row(it, "sub")),
+        r.items.length > 5 ? row(`… 외 ${r.items.length - 5}개`, "sub") : null,
+      ].filter(Boolean), { action: "질문하러 가기" });
+    }
+    case "captureFailed": return draw("RECORD", "ERROR", [row("기억하지 못했습니다."), row(s.message, "sub")], { action: "다시 찍기" });
+  }
+}
+
+function drawTutorial(s) {
+  const total = TUTORIAL_STEPS.length;
+  if (s.step >= total) return draw("TUTORIAL", "DONE",
+    [row("준비 끝!"), row("탭 = 고르기·말로 묻기, 쓸기 = 옮기기, 두 번 탭 = 뒤로", "sub")], { action: "메뉴로" });
+  const [name, how] = TUTORIAL_STEPS[s.step];
+  const rows = [row(`${s.step + 1}. ${name}`), row(how, "sub")];
+  if (s.step === 1 || s.step === 2) ["첫째 줄", "둘째 줄", "셋째 줄"].forEach((text, i) => rows.push(row(text, "item", { on: i === s.selected })));
+  if (s.listening) rows.push(row("말씀하세요 (연습이라 보내지 않아요)", "thinking"));
+  if (s.ok) rows.push(row("잘했어요", "check", { done: true }));
+  const action = s.step === 0 ? "탭" : s.step === 3 ? (s.listening ? "다 말했어요" : "말로 묻기") : null;
+  draw("TUTORIAL", `${s.step + 1}/${total}`, rows,
+    { action, back: s.step === 4 ? "뒤로" : "그만하기", swipe: s.step === 1 || s.step === 2 ? "쓸기" : null });
+}
+
+const head = (card) => card.lines[0] || (card.order ? `${card.order}단계` : "주의");
+function drawList(s) {
+  const cards = reply.steps;
+  const from = Math.max(0, Math.min(s.selected - 2, cards.length - LIST_ROWS));
+  const rows = [row(reply.title || "절차", "title")];
+  if (isDemo() && reply.lines[0]) rows.push(row(reply.lines[0], "say"));
+  if (from > 0) rows.push(row(`⋯ 위에 ${from}개`, "sub"));
+  cards.slice(from, from + LIST_ROWS).forEach((card, k) => {
+    const i = from + k;
+    rows.push(row(card.order == null ? `⚠ ${head(card)}` : head(card), "item",
+      { on: i === s.selected, done: done.has(card.id), click: () => show({ t: "step", index: i }) }));
+  });
+  const rest = cards.length - from - LIST_ROWS;
+  if (rest > 0) rows.push(row(`⋯ 아래에 ${rest}개`, "sub"));
+  draw(mode.label, `${cards.filter((c) => c.order != null).length} STEPS`, rows, { action: "안내 보기", swipe: "고르기" });
+}
+const dots = (i, n) => (n > 9 ? `‹ ${i + 1} / ${n} ›` : Array.from({ length: n }, (_, k) => (k === i ? "●" : "○")).join(" "));
+function drawStep(s) {
+  const cards = reply.steps, card = cards[s.index];
+  const rows = [];
+  if (card.say) rows.push(row(card.say, "say"));
+  card.lines.forEach((line, i) => rows.push(row(line, i > 0 || card.say ? "sub" : card.order == null ? "caution" : "line")));
+  if (done.has(card.id)) rows.push(row("✓ 완료", "check"));
+  const hidden = mode.progressive && card.image_url && !peeked.has(card.id);
+  if (hidden) rows.push(row("이미지가 필요하면\n‘이미지 보기’", "peek"));
+  const action = isDemo() ? "말하기" : hidden ? "이미지 보기" : done.has(card.id) ? "완료 취소" : "완료";
+  draw(mode.label, `${s.index + 1}/${cards.length}`, rows, { action, pager: dots(s.index, cards.length), swipe: "이전·다음" },
+    hidden ? null : card.image_url);
+}
+function drawAnswer() {
+  const r = reply;
+  const hidden = mode.progressive && r.image_url && !peeked.has("answer");
+  // 근거 장면이 보이면 화면이 좁아서, 질문을 되풀이하는 줄은 뺀다 (그림과 답이 먼저)
+  const rows = r.image_url && !hidden ? [] : [row(`“${r.question}”`, "sub")];
+  r.lines.forEach((l) => rows.push(row(l, isDemo() ? "say" : "line")));
+  if (hidden) rows.push(row("이미지가 필요하면\n‘이미지 보기’", "peek"));
+  const pager = !r.steps.length ? null : r.step_id ? "‹ 목록·단계 ›" : "‹ 목록 ›";
+  const action = isDemo() ? "말하기" : hidden ? "이미지 보기" : r.steps.length ? "이 단계 안내" : null;
+  draw(mode.label, "ANSWER", rows, { action, pager, swipe: pager ? "이동" : null }, hidden ? null : r.image_url);
+}
+
+// 오른쪽 칸: 글로 묻기는 묻는 화면에서만, 카메라는 장면 기록하기에서만
+function sidePanel() {
+  const canAsk = isHud(screen) && screen.t !== "thinking";
+  $("question").disabled = !canAsk; $("askButton").disabled = !canAsk;
+  $("question").placeholder = canAsk ? (isDemo() ? "예: 가공 어떻게 시작해?" : "예: 시작 전 점검은 어떻게 해?")
+    : "데모나 실험 화면에서 물을 수 있어요";
+  $("micOn").hidden = screen.t !== "listening";
+  const capture = isCapture(screen);
+  $("cameraCard").hidden = !capture;
+  $("recBadge").hidden = screen.t !== "recording";
+  $("fileButton").hidden = screen.t !== "captureReady";
+  if (capture && !cam) openCamera();
+  if (!capture && cam && !(recorder && recorder.state === "recording")) stopCamera();
+  $("state").replaceChildren(
+    el("div", {}, "서버 ", el("b", {}, online === true ? "연결됨" : online === false ? "연결 안 됨" : "확인 중")),
+    el("div", {}, "모드 ", el("b", {}, mode.label), inStudy ? ` · ${session ? session.split("/")[0] : "세션 기다리는 중"}` : ""));
+}
+
+async function checkServer() {
+  let now;
+  try { now = (await fetch("/api/health", { cache: "no-store" })).ok; } catch { now = false; }
+  if (now !== online) { online = now; render(); }
+}
+addEventListener("resize", () => { const box = $("hudIn").querySelector(".rows"); if (box) fit(box, $("hudIn").querySelector(".pic img")); });
+
+// ================= 시작 =================
+render();
+checkServer(); setInterval(checkServer, 5000);
+const open = { demo: 0, study: STUDY, tutorial: TUTORIAL, capture: CAPTURE }[Q.get("open")];
+if (open !== undefined) enter(open);
+if (Q.get("ask")) { mode = DEMO; show({ t: "idle" }); askText(Q.get("ask")); }
+</script>
+</body>
+</html>

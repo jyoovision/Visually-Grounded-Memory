@@ -176,7 +176,7 @@ private fun show(next: Screen) {
 ```
 
 `render()`는 `screen`을 보고 네 칸에 무엇을 넣을지 정합니다. 이 패턴 덕분에, 어떤 화면에 무엇이 보이는지는 `render()` 한 곳만 보면 됩니다.
-웹 데모(`/`, `app.html`)의 `render()`도 같은 방식으로 같은 화면을 그립니다.
+안경 시뮬레이터(`/`, `web/glasses.html`)의 `render()`도 같은 방식으로 같은 화면을 그립니다.
 
 ### 5-4. 버튼이 들어오는 길
 ```

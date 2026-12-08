@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 웹 HUD(src/vgm/web/app.html)와 같은 색. Rokid Glasses는 초록 단색 화면이라 밝기만 남는다 -->
+<!-- 웹 HUD(src/vgm/web/glasses.html)와 같은 색. Rokid Glasses는 초록 단색 화면이라 밝기만 남는다 -->
 <resources>
     <color name="hud">#FF44FF96</color>       <!-- 웹 hud: 글, 선 -->
     <color name="hud_dim">#7344FF96</color>   <!-- 웹 hud-dim: 보조 글, 위 막대, 조작 안내 -->

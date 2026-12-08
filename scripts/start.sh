@@ -4,12 +4,12 @@
 #
 #   scripts/start.sh                 핫스팟으로 안경 연결 (rokid.sh --hot)
 #   scripts/start.sh --wifi          안경이 지금 붙어 있는 Wi-Fi 그대로 (rokid.sh)
-#   scripts/start.sh --no-glasses    안경 없이 (웹 데모가 안경 화면을 대신한다)
+#   scripts/start.sh --no-glasses    안경 없이 (안경 시뮬레이터 / 가 안경을 대신한다)
 #   scripts/start.sh status          무엇이 켜져 있는지
 #   scripts/start.sh stop            미러·안경 연결·서버 끄기
 #
 # 데모 무대: http://127.0.0.1:8000/stage   (Capture · Represent · Verify · Transfer)
-# 실험:      http://127.0.0.1:8000/cnc?study=1     개발자: /dev     웹 데모: /
+# 실험:      http://127.0.0.1:8000/cnc?study=1     개발자: /dev     안경 시뮬레이터: /
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$(pwd)
@@ -75,7 +75,7 @@ fi
 
 # ── 3. 안경 ────────────────────────────────────────────────────────────
 if [ "$GLASSES" = none ]; then
-  step 3 "안경"; warn "안경 없이 진행합니다 (웹 데모 / 에서 안경 화면을 흉내 낼 수 있습니다)"
+  step 3 "안경"; warn "안경 없이 진행합니다 (안경 시뮬레이터 / 에서 똑같이 해 볼 수 있습니다)"
 else
   step 3 "안경 연결"
   if [ "$GLASSES" = wifi ]; then scripts/rokid.sh; else scripts/rokid.sh --hot; fi \
@@ -93,4 +93,4 @@ else
 fi
 
 printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n'
-printf '  허브 %s/hub · 데모 무대 %s/stage · 실험 %s/cnc?study=1 · 개발자 %s/dev · 웹 데모 %s/\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"
+printf '  허브 %s/hub · 데모 무대 %s/stage · 실험 %s/cnc?study=1 · 개발자 %s/dev · 안경 시뮬레이터 %s/\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"

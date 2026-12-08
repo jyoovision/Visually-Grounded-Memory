@@ -96,7 +96,7 @@ scripts/start.sh stop           # 모두 끄기
 | `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
 | `/cnc?study=1` | 사람 실험: 참가자·세션 고르기 → 3분 타이머 → 기록 저장 (아래 "실험") |
 | `/cnc` | 모의 CNC 조작반. `?scenario=finish`(데모 대본, 기본) `setup` `free`, `?debug=1` 체크리스트, `?cursor=dot` 촬영용 커서 |
-| `/` | 웹 데모: 안경 앱의 데모 모드와 같은 화면·조작(탭·쓸기·뒤로). 웹캠으로 장면 기록도 됩니다 |
+| `/` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(데모·실험·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기, 웹캠으로 장면 기록 |
 
 ### 명령줄
 
@@ -148,7 +148,7 @@ Visually-Grounded-Memory/
 │   ├── providers/            llm.py (OpenAI 호환) · asr.py (Whisper, 받아 적기 API)
 │   ├── server/               FastAPI 서버: app.py(조립·화면) · clips.py(올리기·기억 만들기) · ask.py(질문) ·
 │   │                         study.py(실험) · events.py(실시간) · hub.py(허브 명령) · videos.py(ffmpeg)
-│   └── web/                  화면: app.html(/) · dev.html(/dev) · cnc.html(/cnc) · stage.html(/stage) · hub.html(/hub)
+│   └── web/                  화면: glasses.html(/ 안경 시뮬레이터) · dev.html(/dev) · cnc.html(/cnc) · stage.html(/stage) · hub.html(/hub)
 ├── scripts/
 │   ├── start.sh              데모 한 번에 켜기 (준비물 확인 포함)
 │   └── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기

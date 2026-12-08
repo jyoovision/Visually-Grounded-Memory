@@ -18,7 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 /**
- * 안경 화면 그리기. 웹 사용자 페이지(src/vgm/web/app.html)의 HUD 모양을 그대로 따른다.
+ * 안경 화면 그리기. 웹 안경 시뮬레이터(src/vgm/web/glasses.html)와 같은 HUD 모양이다.
  *
  *   ┌ 위 막대: 왼쪽 = 어디인지 (DEMO, VGM), 오른쪽 = 상태 (READY, 2/6 …)
  *   │ 줄들:   Row 목록. 줄마다 모양(Style)이 있다
