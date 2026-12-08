@@ -3,6 +3,7 @@
 //   node record.mjs verify   <출력.png>        실험 화면(/study) 첫 장면 (참가자 표, 결과 칸은 숨김)
 //   node record.mjs transfer <프레임 폴더>     데모 화면(/)에서 안경 시뮬레이터에 MDI를 묻고, 안내대로 모의 CNC를 누르는 장면
 // 화면은 1600×900으로 그리고 make.sh가 960×540으로 줄인다.
+import { chromePath } from "../chrome.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ const [WHAT, OUT] = process.argv.slice(2);
 const SERVER = "http://127.0.0.1:8000";
 const W = 1600, H = 900;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME = chromePath();
 const profile = mkdtempSync(join(tmpdir(), "vgm-stage-"));
 const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=9337", "--hide-scrollbars", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 let target;

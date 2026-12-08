@@ -1,6 +1,8 @@
 # README "빠른 시작"과 같은 순서로 깨끗한 컴퓨터에서 설치하고 테스트한다.
 # conda 환경(environment.yml: Python 3.11 + ffmpeg + 이 패키지) → pytest (가짜 ASR·LLM, API 키 없음)
-# Ubuntu는 push·PR마다, macOS는 main에 들어갈 때만 (비공개 저장소에서 macOS는 Actions 시간을 10배로 쓴다)
+# Ubuntu는 push·PR마다. macOS는 Actions 탭에서 직접 돌릴 때만 (workflow_dispatch):
+# 비공개 저장소에서 macOS는 Actions 시간을 10배로 쓰고, GitHub의 macOS 실행 서버가 모자라 대기 끝에 취소되기도 한다.
+# 평소 macOS 확인은 맥에서 pytest 로 한다.
 name: tests
 
 on:
@@ -16,7 +18,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         exclude:
-          - os: ${{ github.ref != 'refs/heads/main' && 'macos-latest' || 'none' }}
+          - os: ${{ github.event_name != 'workflow_dispatch' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:

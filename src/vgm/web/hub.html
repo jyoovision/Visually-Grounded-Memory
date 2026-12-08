@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VGM 허브</title>
-<!-- 허브: ① 안경 연결 확인·명령 버튼 ② 발표·실험·촬영 화면 링크. 명령은 서버가 도는 맥에서 연 경우에만 실행된다 (hub.py) -->
+<!-- 허브: ① 안경 연결 확인·명령 버튼 ② 발표·실험·촬영 화면 링크. 명령은 서버가 도는 컴퓨터에서 연 경우에만 실행된다 (hub.py). 안경 연결 버튼은 macOS 전용 -->
 <style>
 :root {
   --bg: #07090b; --panel: #0e1215; --line: #1e262c; --ink: #e8eef2; --muted: #7d8b95;
@@ -59,7 +59,8 @@ a.card code { font-size: 11.5px; color: #8fb; }
       <button data-run="glasses_stop">미러·중계 끄기</button>
     </div>
     <div class="hint">연결은 안경 찾기 → 무선 adb → 앱에 서버 주소 알려 주기 → 화면 미러("Rokid" 창)까지 한 번에 합니다. 안경을 못 찾으면 USB를 한 번 꽂고 다시 누르세요.
-      <br>미러 띄우기: 안경 화면을 맥에 띄우고 키보드로 조작 (Enter 탭 · ←→ 쓸기 · Esc 뒤로). 이미 떠 있으면 앞으로 꺼냅니다.</div>
+      <br>미러 띄우기: 안경 화면을 이 컴퓨터에 띄우고 키보드로 조작 (Enter 탭 · ←→ 쓸기 · Esc 뒤로). 이미 떠 있으면 앞으로 꺼냅니다.</div>
+    <div class="hint warn" id="notMac" hidden>안경 연결 버튼(핫스팟·Wi-Fi 연결, 자세한 상태, 미러·중계 끄기)은 macOS 전용입니다. 이 컴퓨터에서는 docs/GLASSES_APP.md 의 "macOS가 아닐 때: 손으로 연결"을 따르세요.</div>
     <div class="job" id="job"></div>
     <pre id="log"></pre>
   </div>
@@ -93,6 +94,7 @@ a.card code { font-size: 11.5px; color: #8fb; }
 const $ = (id) => document.getElementById(id);
 const chip = (id, state, text) => { const c = $(id); c.className = `chip ${state}`; c.lastChild.textContent = text; };
 let watching = null;  // 지금 기록을 보여 주는 명령 id
+const MAC_ONLY = ["connect_hot", "connect", "status", "glasses_stop"];  // hub.py MAC_ONLY와 같다
 
 async function refresh() {
   try {
@@ -101,6 +103,9 @@ async function refresh() {
     chip("cGlasses", s.glasses ? "ok" : "", s.glasses ? "안경 연결됨" : "안경 연결 안 됨");
     chip("cMirror", s.mirror ? "ok" : "", s.mirror ? "미러 켜짐" : "미러 꺼짐");
     chip("cMem", s.memories ? "ok" : "wait", `기억 ${s.memories}개`);
+    // 안경 연결 버튼은 macOS 전용 (scripts/rokid.sh)
+    $("notMac").hidden = s.mac !== false;
+    for (const id of MAC_ONLY) { const b = document.querySelector(`[data-run="${id}"]`); if (b && s.mac === false) b.disabled = true; }
     const st = s.study || {};
     chip("cStudy", st.task ? "ok" : "wait", st.task ? `실험 ${st.participant} · 퀴즈 ${st.session} · ${st.condition}` : "실험 세션 없음");
   } catch {

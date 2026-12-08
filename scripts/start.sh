@@ -8,6 +8,9 @@
 #   scripts/start.sh status          무엇이 켜져 있는지
 #   scripts/start.sh stop            미러·안경 연결·서버 끄기
 #
+# 안경 연결(기본, --wifi)은 macOS 전용이다 (scripts/rokid.sh). Linux 등에서는 --no-glasses 로 켜고,
+# 실물 안경은 docs/GLASSES_APP.md 의 "macOS가 아닐 때: 손으로 연결"을 따른다.
+#
 # 데모 화면: http://127.0.0.1:8000/   (안경 · 기억 만들기 과정 · 모의 CNC. 안경을 연결하면 안경 칸이 실물 안경)
 # 허브: /hub     실험: /study     개발자: /dev     안경 시뮬레이터: /glasses
 set -u
@@ -24,6 +27,30 @@ hint() { printf '    → %s\n' "$*"; }
 die()  { fail "$1"; shift; for h in "$@"; do hint "$h"; done; echo; exit 1; }
 up()   { curl -s -m 2 "$1" >/dev/null 2>&1; }
 
+OS=$(uname -s)   # Darwin (macOS) · Linux
+# 설치 안내: macOS는 Homebrew, 그 밖은 apt 예시
+install_hint() { if [ "$OS" = Darwin ]; then echo "brew install $1"; else echo "sudo apt install $1 (또는 배포판의 패키지 관리자)"; fi; }
+# 포트를 쓰는 프로세스 번호 (lsof가 없으면 ss)
+port_pids() {
+  if command -v lsof >/dev/null; then lsof -ti "tcp:$1" -sTCP:LISTEN 2>/dev/null
+  else ss -ltnpH "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u; fi
+}
+# 화면이 있으면 브라우저로 열고, 없으면(ssh로 접속한 서버 등) 주소만 알려 준다
+open_page() {
+  if [ "$OS" = Darwin ]; then
+    CHROME="/Applications/Google Chrome.app"
+    if [ -d "$CHROME" ]; then open -na "$CHROME" --args --new-window --app="$1" --start-maximized; ok "Chrome 앱 창으로 열었습니다 (전체 화면: ⌃⌘F)"
+    else open "$1"; ok "기본 브라우저로 열었습니다"; fi
+  elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then
+    xdg-open "$1" >/dev/null 2>&1 &
+    ok "기본 브라우저로 열었습니다"
+  else
+    warn "화면이 없어 브라우저를 열지 않았습니다. 브라우저에서 $1 을 여세요"
+    hint "원격 서버라면: ssh -L 8000:localhost:8000 <서버> 로 접속한 뒤 이 컴퓨터에서 http://localhost:8000/"
+    hint "(http://<서버 주소>:8000 으로 열면 브라우저가 웹캠·마이크를 막습니다)"
+  fi
+}
+
 GLASSES=hot
 case "${1:-}" in
   --wifi) GLASSES=wifi ;;
@@ -31,14 +58,14 @@ case "${1:-}" in
   status)
     step "상태" ""
     up "$SERVER/api/health" && ok "VGM 서버 ($SERVER)" || warn "VGM 서버 꺼짐"
-    scripts/rokid.sh status | sed -n '3,$p'
+    [ "$OS" = Darwin ] && scripts/rokid.sh status | sed -n '3,$p'
     exit 0 ;;
   stop)
-    scripts/rokid.sh stop
-    lsof -ti tcp:8000 -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null && echo "VGM 서버를 껐습니다."
+    [ "$OS" = Darwin ] && scripts/rokid.sh stop
+    port_pids 8000 | xargs kill 2>/dev/null && echo "VGM 서버를 껐습니다."
     exit 0 ;;
   "") ;;
-  *) sed -n 2,14p "$0"; exit 1 ;;
+  *) sed -n 2,15p "$0"; exit 1 ;;
 esac
 
 # ── 1. 준비물 ────────────────────────────────────────────────────────────
@@ -46,7 +73,7 @@ step 1 "준비물 확인"
 eval "$(conda shell.bash hook 2>/dev/null)" && conda activate vgm 2>/dev/null \
   || die "conda 환경 vgm이 없습니다." "conda env create -f environment.yml"
 ok "conda 환경 vgm"
-for tool in ffmpeg ffprobe; do command -v $tool >/dev/null || die "$tool 이 없습니다." "brew install ffmpeg"; done
+for tool in ffmpeg ffprobe; do command -v $tool >/dev/null || die "$tool 이 없습니다 (conda 환경에 함께 설치됩니다)." "conda env update -f environment.yml"; done
 ok "ffmpeg"
 grep -q '^OPENAI_API_KEY=..' .env 2>/dev/null || die ".env에 OPENAI_API_KEY가 없습니다 (기억 만들기와 답하기에 필요)." "cp .env.example .env 후 키를 채우세요"
 ok "API 키 (.env, 값은 보이지 않음)"
@@ -54,7 +81,10 @@ MEM=$(ls -d data/memories/*/ 2>/dev/null | while read -r d; do [ -f "$d/memory.j
 if [ "$MEM" -gt 0 ]; then ok "기억 ${MEM}개 (data/memories)"
 else warn "기억이 없습니다. 데모 중 영상을 올리면 Represent 칸에서 만들어집니다"; fi
 if [ "$GLASSES" != none ]; then
-  command -v scrcpy >/dev/null || die "scrcpy가 없습니다 (안경 화면 미러)." "brew install scrcpy" "또는 안경 없이: scripts/start.sh --no-glasses"
+  [ "$OS" = Darwin ] || die "안경 연결 스크립트(scripts/rokid.sh)는 macOS 전용입니다." \
+    "안경 없이: scripts/start.sh --no-glasses (데모 화면의 안경 시뮬레이터가 대신합니다)" \
+    "실물 안경을 손으로 연결하려면: docs/GLASSES_APP.md 의 \"macOS가 아닐 때: 손으로 연결\""
+  command -v scrcpy >/dev/null || die "scrcpy가 없습니다 (안경 화면 미러)." "$(install_hint scrcpy)" "또는 안경 없이: scripts/start.sh --no-glasses"
   ok "scrcpy"
 fi
 
@@ -64,8 +94,8 @@ if up "$SERVER/api/health"; then
   ok "이미 켜져 있습니다"
   up "$SERVER/glasses" || warn "켜져 있는 서버가 옛 코드입니다 → scripts/start.sh stop 후 다시 실행하세요"
 else
-  if lsof -ti tcp:8000 -sTCP:LISTEN >/dev/null 2>&1; then
-    die "8000번 포트를 다른 프로그램이 쓰고 있습니다." "lsof -i :8000 으로 확인 후 끄세요"
+  if [ -n "$(port_pids 8000)" ]; then
+    die "8000번 포트를 다른 프로그램이 쓰고 있습니다 (프로세스 $(port_pids 8000 | tr '\n' ' '))." "확인한 뒤 끄세요"
   fi
   nohup vgm serve --host :: --port 8000 > "$STATE/server.log" 2>&1 &
   for _ in $(seq 1 30); do up "$SERVER/api/health" && break; sleep 1; done
@@ -84,14 +114,7 @@ fi
 
 # ── 4. 데모 화면 ─────────────────────────────────────────────────────────
 step 4 "데모 화면 창"
-CHROME="/Applications/Google Chrome.app"
-PAGE="$SERVER/?glasses=$([ "$GLASSES" = none ] && echo sim || echo real)"
-if [ -d "$CHROME" ]; then
-  open -na "$CHROME" --args --new-window --app="$PAGE" --start-maximized
-  ok "Chrome 앱 창으로 열었습니다 (전체 화면: ⌃⌘F)"
-else
-  open "$PAGE"; ok "기본 브라우저로 열었습니다"
-fi
+open_page "$SERVER/?glasses=$([ "$GLASSES" = none ] && echo sim || echo real)"
 
 printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n'
 printf '  데모 %s/ · 허브 %s/hub · 실험 %s/study · 개발자 %s/dev · 안경 시뮬레이터 %s/glasses\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"

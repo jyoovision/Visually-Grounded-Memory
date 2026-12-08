@@ -73,7 +73,7 @@
 
 ## 🚀 Quick start
 
-필요한 것: macOS, [conda](https://docs.conda.io/), OpenAI 호환 API 키 (vision 입력과 structured outputs 지원)
+필요한 것: [conda](https://docs.conda.io/) (Miniconda로 충분), OpenAI 호환 API 키 (vision 입력과 structured outputs 지원)
 
 ```bash
 conda env create -f environment.yml
@@ -83,7 +83,13 @@ pytest                        # API 키 없이 실행된다
 scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연다
 ```
 
-안경을 쓸 때는 `scripts/start.sh` (핫스팟 연결) 또는 `scripts/start.sh --wifi`. 설정, 명령줄, 실험 진행은 [docs/GUIDE.md](docs/GUIDE.md)에 있습니다.
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| 서버 · 웹 화면 · 파이프라인 (`--no-glasses`) | ✅ | ✅ | WSL2 권장 (확인 안 됨) |
+| 실물 안경 한 번에 연결 (`scripts/start.sh`, `scripts/rokid.sh`, 허브 연결 버튼) | ✅ | 손으로 연결 ([방법](docs/GLASSES_APP.md#macos가-아닐-때-손으로-연결)) | – |
+| 받아 적기 GPU | – (CPU) | NVIDIA GPU + CUDA 12, 없으면 자동으로 CPU | – |
+
+Ubuntu에서의 설치와 테스트는 push마다 GitHub Actions로 확인합니다. 설정, 명령줄, 실험 진행은 [docs/GUIDE.md](docs/GUIDE.md)에 있습니다.
 
 ## 🗂️ Project structure
 

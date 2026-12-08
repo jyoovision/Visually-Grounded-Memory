@@ -160,7 +160,7 @@ async function status() {
   row("rGlasses", hub && hub.glasses, "안경 연결됨", "안경 연결 안 됨 (깨운 뒤 연결)");
   row("rMirror", hub && hub.mirror, "미러 창 켜짐", "미러 창 꺼짐");
 }
-// 실물 안경 칸의 버튼: 허브와 같은 명령 (/api/hub/run, 이 맥에서 연 화면에서만 된다)
+// 실물 안경 칸의 버튼: 허브와 같은 명령 (/api/hub/run, 서버가 도는 컴퓨터에서 연 화면에서만. 연결은 macOS 전용)
 document.querySelectorAll("#real [data-run]").forEach((b) => {
   b.onclick = async () => {
     const buttons = document.querySelectorAll("#real [data-run]");
