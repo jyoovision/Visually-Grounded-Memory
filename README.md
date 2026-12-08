@@ -106,7 +106,3 @@ docs/                                        문서, README 그림
 - [GLASSES_APP.md](docs/GLASSES_APP.md): 안경 앱 빌드, 설치, 연결, 디버깅
 - [GLASSES_BASICS.md](docs/GLASSES_BASICS.md): 안경 앱 구조 입문
 - [presentation.pdf](docs/presentation.pdf): 해커톤 발표 자료
-
-## 🙏 Credits
-
-- 배너의 안경 3D 모델: ["Glasses 2"](https://sketchfab.com/3d-models/glasses-2-e009982029d84569b653614784e0457d) by Dokono Kinokoda, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 재질과 조명을 바꿔 렌더링함.
