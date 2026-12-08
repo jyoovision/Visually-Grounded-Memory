@@ -29,3 +29,6 @@ _backup/
 # 녹화본 한곳 (사람이 찍혀 있다). 설명 파일만 올린다
 data/videos/**
 !data/videos/README.md
+
+# 배너 안경 3D 모델 (Sketchfab에서 받는다, docs/media/banner/glasses.html 참고)
+docs/media/banner/model.glb

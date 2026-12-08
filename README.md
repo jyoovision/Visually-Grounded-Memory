@@ -108,3 +108,7 @@ docs/                                        문서, README 그림
 - [presentation.pdf](docs/presentation.pdf): 해커톤 발표 자료
 
 녹화 영상, 생성된 memory, user study 기록은 저장소에 포함하지 않습니다.
+
+## 🙏 Credits
+
+- 배너의 안경 3D 모델: ["Glasses 2"](https://sketchfab.com/3d-models/glasses-2-e009982029d84569b653614784e0457d) by Dokono Kinokoda, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 재질·조명을 바꾸고 렌즈에 HUD를 더해 렌더링했습니다.
