@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Rokid 안경을 같은 Wi-Fi(핫스팟 포함)로 맥에 무선 연결한다. 상태를 단계마다 알려 준다.
+# macOS 전용이다 (맥 네트워크 명령, 아이폰 핫스팟, macOS 로컬 네트워크 권한에 맞춰져 있다).
+# 다른 OS에서는 docs/GLASSES_APP.md 의 "macOS가 아닐 때: 손으로 연결"을 따른다.
 #
 #   scripts/rokid.sh            연결 (안경 찾기 → adb → 앱 서버 주소 → 화면 미러)
 #   scripts/rokid.sh status     지금 상태만 보기
@@ -12,8 +14,7 @@
 # 127.0.0.1:5556 → 안경:5555 로 이어 주는 작은 중계를 파이썬으로 띄우고 adb는 127.0.0.1:5556에 붙는다.
 
 set -u
-ADB="${ADB:-/opt/homebrew/share/android-commandlinetools/platform-tools/adb}"
-command -v "$ADB" >/dev/null 2>&1 || ADB="$(command -v adb || true)"
+ADB="${ADB:-$(command -v adb || echo /opt/homebrew/share/android-commandlinetools/platform-tools/adb)}"
 PORT_LOCAL=5556
 DEV="127.0.0.1:$PORT_LOCAL"
 SERVER_PORT=8000
@@ -30,6 +31,9 @@ step() { printf '\n\033[1m[%s] %s\033[0m\n' "$1" "$2"; }
 hint() { printf '    → %s\n' "$*"; }
 die()  { fail "$1"; shift; for h in "$@"; do hint "$h"; done; echo; exit 1; }
 
+[ "$(uname -s)" = Darwin ] || die "scripts/rokid.sh 는 macOS 전용입니다." \
+  "다른 OS에서는 손으로 연결하세요: docs/GLASSES_APP.md 의 \"macOS가 아닐 때: 손으로 연결\"" \
+  "안경 없이 쓰려면: scripts/start.sh --no-glasses"
 [ -x "$ADB" ] || die "adb를 찾지 못했습니다." "brew install --cask android-platform-tools"
 
 # ── 중계 프로그램 (파이썬) ────────────────────────────────────────────────

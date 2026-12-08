@@ -3,6 +3,7 @@
 // 1) 기억(memory.json, scene.json, demo.json)과 받아 적기(transcript.json)에서 data.json을 만든다
 // 2) 모의 CNC(서버 :8000)를 MDI 누르기 전·후로 캡처한다
 // 3) hero.html의 render(t)를 시각마다 불러 화면을 캡처한다 → <빌드 폴더>/frames/0000.jpg …
+import { chromePath } from "../chrome.mjs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,7 +29,7 @@ const steps = memory.steps.map((s) => {
 
 // ---- Chrome (CDP) ----
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME = chromePath();
 const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=9335", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required",
   `--user-data-dir=${BUILD}/profile`, "about:blank"], { stdio: "ignore" });
 let target;

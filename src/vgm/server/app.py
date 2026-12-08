@@ -6,7 +6,7 @@
 - GET /study   사람 실험: 참가자 표와 결과 → 학습 장면 → 퀴즈 3개 (web/study.html)
 - GET /cnc     모의 CNC 조작반 (web/cnc.html). ?scenario=finish 데모 대본, check|tool|dry 실험 문제
 개발용
-- GET /hub     허브: 안경 연결 버튼과 모든 화면 링크 (web/hub.html, 명령은 이 맥에서만)
+- GET /hub     허브: 안경 연결 버튼과 모든 화면 링크 (web/hub.html, 명령은 서버가 도는 컴퓨터에서만, 안경 연결은 macOS만)
 - GET /dev     개발자 화면: 기억이 단계별로 채워지는 과정과 모델 응답, 클립 지우기 (web/dev.html)
 
 API (파일별)

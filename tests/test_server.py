@@ -306,9 +306,29 @@ def test_hub_page_status_and_commands(settings):
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
         assert "허브" in client.get("/hub").text
         status = client.get("/api/hub/status").json()
-        assert set(status) == {"glasses", "relay", "mirror", "study", "memories"}
+        assert set(status) == {"glasses", "relay", "mirror", "study", "memories", "mac"}
         assert client.post("/api/hub/run", json={"action": "rm -rf"}).status_code == 400
         assert client.get("/api/hub/jobs").json() == []
+
+
+def test_hub_glasses_buttons_are_macos_only(settings, monkeypatch, tmp_path):
+    """안경 연결 버튼(scripts/rokid.sh)은 macOS 전용: 다른 OS에서는 실행하지 않고 이유를 알린다. adb는 PATH를 먼저 본다."""
+    from vgm.server import hub
+
+    monkeypatch.setattr(hub, "IS_MAC", False)
+    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
+        assert client.get("/api/hub/status").json()["mac"] is False
+        for action in ("connect_hot", "connect", "status", "glasses_stop"):
+            refused = client.post("/api/hub/run", json={"action": action})
+            assert refused.status_code == 400 and "macOS 전용" in refused.json()["detail"]
+        assert client.get("/api/hub/jobs").json() == []  # 아무것도 실행하지 않았다
+
+    fake = tmp_path / "bin" / "adb"
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(fake.parent))
+    assert hub._adb() == str(fake)
 
 
 def test_demo_uses_all_memories_and_portrait_is_cropped(video, settings, tmp_path):

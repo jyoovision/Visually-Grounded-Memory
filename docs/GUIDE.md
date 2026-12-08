@@ -6,23 +6,21 @@
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 작동 원리와 파이프라인 (Capture → Represent → Transfer → Verify) |
 | [GLASSES_BASICS.md](GLASSES_BASICS.md) | 안경 앱이 어떻게 동작하는지 처음부터 |
-| [GLASSES_APP.md](GLASSES_APP.md) | 안경 앱 설치·빌드·연결(핫스팟)·디버깅 명령어 |
+| [GLASSES_APP.md](GLASSES_APP.md) | 안경 앱 설치·빌드·연결·디버깅 명령어 (macOS가 아닐 때 손으로 연결하는 방법 포함) |
 
 ## 설치
 
 ### 필요한 것
 
-- macOS 또는 Linux
+- macOS 또는 Linux. Windows는 WSL2(Ubuntu)에서 Linux 안내를 따르는 것을 권합니다 (확인하지 않았습니다)
 - [conda](https://docs.conda.io/) (Miniconda로 충분합니다)
 - OpenAI 호환 API 키. 이미지 입력과 structured outputs(JSON 스키마 응답)를 지원하는 모델이어야 합니다.
 
 ffmpeg와 Python 3.11은 conda 환경에 함께 설치되므로 따로 깔지 않아도 됩니다.
 
-> **Windows는 아직 확인하지 않았습니다.** macOS에서만 실행해 봤습니다. Windows에서 설치하면 아래를 확인하고 결과를 알려 주세요.
->
-> - 명령은 Anaconda Prompt(또는 `conda init powershell`을 한 PowerShell)에서 실행합니다. `cp .env.example .env` 대신 `copy .env.example .env`를 씁니다.
-> - `pytest`가 모두 통과하는지. 특히 `tests/test_server.py`의 webm → mp4 변환 테스트가 실패하면 conda ffmpeg에 H.264 인코더(libx264)가 없는 것입니다. 이 경우 웹캠 녹화 업로드만 안 되고, mp4/mov 파일은 문제없습니다. `ffmpeg -hide_banner -encoders | findstr libx264`로 확인할 수 있습니다.
-> - 같은 클립의 기억을 다시 만들 때 `represent` 단계에서 파일 이름 바꾸기 오류가 나는지. Windows는 열려 있는 파일을 지우지 못해서, 서버가 그 클립의 이미지를 보내는 순간과 겹치면 실패할 수 있습니다.
+**확인한 환경:** macOS (Apple Silicon)와 Linux (Ubuntu, NVIDIA GPU 서버)에서 아래 순서 그대로 설치하고 테스트했습니다. Ubuntu 설치·테스트는 push마다 GitHub Actions가 다시 확인합니다.
+
+**macOS에만 있는 것:** 실물 안경을 한 번에 연결하는 `scripts/rokid.sh`와, 그것을 부르는 `scripts/start.sh`의 안경 연결·허브의 안경 연결 버튼입니다. 다른 OS에서는 `scripts/start.sh --no-glasses`로 켜고, 실물 안경은 [GLASSES_APP.md의 "macOS가 아닐 때: 손으로 연결"](GLASSES_APP.md#macos가-아닐-때-손으로-연결)을 따릅니다.
 
 ### 순서
 
@@ -72,14 +70,14 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 ### 데모: 명령 하나
 
 ```bash
-scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 화면 창
-scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로
-scripts/start.sh --no-glasses   # 안경 없이
+scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 화면 창 (macOS)
+scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로 (macOS)
+scripts/start.sh --no-glasses   # 안경 없이 (모든 OS)
 scripts/start.sh status         # 무엇이 켜져 있는지
 scripts/start.sh stop           # 모두 끄기
 ```
 
-단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 화면**(`/`)을 Chrome 앱 창으로 엽니다. 안경을 연결했으면 안경 칸이 실물 안경(미러 창 자리), `--no-glasses`면 안경 시뮬레이터입니다.
+단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 화면**(`/`)을 엽니다 (macOS는 Chrome 앱 창, Linux는 기본 브라우저). 화면이 없는 서버(ssh 접속)에서는 주소만 알려 주니, `ssh -L 8000:localhost:8000 <서버>`로 접속해 내 컴퓨터에서 `http://localhost:8000/`을 엽니다. `http://<서버 주소>:8000`으로 열면 브라우저가 웹캠·마이크를 막습니다. 안경을 연결했으면 안경 칸이 실물 안경(미러 창 자리), `--no-glasses`면 안경 시뮬레이터입니다.
 
 ```
 전체 보기                                     시연 보기 (V 키, ?view=demo)
@@ -92,7 +90,7 @@ scripts/start.sh stop           # 모두 끄기
 
 | 주소 | 화면 |
 | --- | --- |
-| `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 이 맥에서 연 경우에만 |
+| `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 서버가 도는 컴퓨터에서 연 경우에만, 안경 연결 버튼은 macOS에서만 |
 | `/` | 데모 화면: 위 세 칸. 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
 | `/glasses` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(데모·실험·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기, 웹캠으로 장면 기록 |
 | `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
