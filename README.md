@@ -1,5 +1,8 @@
 # Visually Grounded Memory
 
+[![KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상](https://img.shields.io/badge/KAIST_XR%C2%B7AI_%ED%95%B4%EC%BB%A4%ED%86%A4_2026-%EC%9A%B0%EC%88%98%EC%83%81-f2b705)](https://meta.kaist.ac.kr/board/post/2389/?lang=ko)
+[![발표 자료 PDF](https://img.shields.io/badge/%EB%B0%9C%ED%91%9C_%EC%9E%90%EB%A3%8C-PDF-e5484d)](docs/presentation.pdf)
+
 숙련자가 장비를 가리키며 한 설명을 단계별 작업 안내로 바꾸고, 초보자가 스마트 안경(Rokid Glasses)에서 보며 따라 할 수 있게 하는 시스템입니다.
 
 KAIST 2026 XR·AI 윈터스쿨 해커톤 우수상 (대한전자공학회 컴퓨터소사이어티 회장상)
@@ -85,5 +88,6 @@ docs/                                        문서, README 그림
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): 파이프라인, 프롬프트, 데이터 구조
 - [GLASSES_APP.md](docs/GLASSES_APP.md): 안경 앱 빌드, 설치, 연결, 디버깅
 - [GLASSES_BASICS.md](docs/GLASSES_BASICS.md): 안경 앱 구조 입문
+- [presentation.pdf](docs/presentation.pdf): 해커톤 발표 자료
 
 녹화 영상, 생성된 기억, 실험 기록은 저장소에 포함하지 않습니다.
