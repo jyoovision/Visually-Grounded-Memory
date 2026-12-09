@@ -89,7 +89,7 @@ scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연�
 | 실물 안경 한 번에 연결 (`scripts/start.sh`, `scripts/rokid.sh`, 허브 연결 버튼) | ✅ | 손으로 연결 ([방법](docs/GLASSES_APP.md#macos가-아닐-때-손으로-연결)) | – |
 | 받아 적기 GPU | – (CPU) | NVIDIA GPU + CUDA 12, 없으면 자동으로 CPU | – |
 
-Ubuntu에서의 설치와 테스트는 push마다 GitHub Actions로 확인합니다. 설정, 명령줄, 실험 진행은 [docs/GUIDE.md](docs/GUIDE.md)에 있습니다.
+push마다 GitHub Actions가 Ubuntu에서 설치·테스트·브라우저 화면·안경 앱 빌드를 확인하고, 실제 API 전체 흐름은 직접 돌려 확인합니다 ([테스트](docs/GUIDE.md#테스트)). 설정, 명령줄, 실험 진행은 [docs/GUIDE.md](docs/GUIDE.md)에 있습니다.
 
 ## 🗂️ Project structure
 
@@ -101,7 +101,7 @@ src/vgm/
   web/                                       웹 화면
 glasses/                                     Rokid 안경 앱
 scripts/                                     실행·안경 연결 스크립트
-tests/                                       pytest (mock ASR·LLM)
+tests/                                       pytest (mock ASR·LLM, browser, live API)
 docs/                                        문서, README 그림
 ```
 

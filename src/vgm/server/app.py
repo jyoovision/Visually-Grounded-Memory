@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from vgm.config import Settings, get_settings
 from vgm.providers.asr import Transcriber
@@ -67,6 +67,10 @@ def create_app(
     for route, name in PAGES.items():
         app.add_api_route(route, _page(name), methods=["GET"], include_in_schema=False)
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> Response:  # 브라우저가 늘 찾는 아이콘 (없으면 화면마다 404가 콘솔에 찍힌다)
+        return Response(FAVICON, media_type="image/svg+xml", headers={"Cache-Control": "max-age=86400"})
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         s = ctx.settings
@@ -79,6 +83,15 @@ def create_app(
     add_event_routes(app, ctx.events)
     add_hub_routes(app, ctx.settings, ctx.active)
     return app
+
+
+# 탭 아이콘: 초록 HUD 색의 bounding box 모서리
+FAVICON = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<rect width="32" height="32" rx="7" fill="#0b1013"/>'
+    '<path d="M7 13V7h6M19 7h6v6M25 19v6h-6M13 25H7v-6" fill="none" stroke="#44ff96" stroke-width="3"/>'
+    "</svg>"
+)
 
 
 def _page(name: str):

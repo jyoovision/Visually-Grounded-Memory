@@ -37,6 +37,17 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 
 `environment.yml`이 이 저장소를 편집 가능 모드(`pip install -e .[dev]`)로 설치하므로, 코드를 고치면 다시 설치하지 않아도 바로 반영됩니다. 의존성(`pyproject.toml`)을 바꾼 뒤에는 `pip install -e '.[dev]'`를 다시 실행합니다.
 
+### 테스트
+
+| 테스트 | 명령 | 무엇을 | 언제 (GitHub Actions) |
+| --- | --- | --- | --- |
+| 기본 | `pytest` | 파이프라인·서버·웹 API (가짜 ASR·LLM, API 키 없음) | push·PR마다 |
+| 브라우저 화면 | `pip install -e '.[browser]'` 후 `pytest` | 화면마다 JS 오류 없이 열리는지, 안경 시뮬레이터 조작, 모의 CNC (Playwright. playwright가 없으면 건너뜀) | push·PR마다 |
+| 안경 앱 빌드 | `cd glasses && ./gradlew assembleDebug` | 안경 앱이 빌드되는지 (Java 17, Android SDK) | push·PR마다, APK를 결과물로 남김 |
+| 실제 API | `VGM_LIVE=1 pytest tests/test_live.py -v -s` | README 클립(`tests/fixtures/demo_mdi.mp4`)으로 받아 적기 → 단계 → bounding box → 질문 → 시뮬레이터 화면까지. API 비용이 든다 | 직접 돌릴 때만 (`gh workflow run live.yml`) |
+
+브라우저는 설치된 Chrome을 쓰고, 없으면 `playwright install chromium`으로 받습니다. 실제 API 테스트를 GitHub Actions에서 돌리려면 키를 한 번 등록합니다 (`.github/workflows/live.yml` 맨 위).
+
 ### `.env`
 
 | 변수 | 필수 | 설명 |
@@ -153,7 +164,7 @@ Visually-Grounded-Memory/
 │   └── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기
 ├── glasses/                  안경 앱 (Rokid Glasses, 안드로이드·코틀린). cd glasses && ./gradlew installDebug
 │   └── app/src/main/java/…   MainActivity(메뉴·화면) · Hud(그리기) · Server(API) · Recorders(녹화·녹음)
-├── tests/                    pytest. 가짜 ASR·LLM으로 API 키 없이 돈다
+├── tests/                    pytest. 가짜 ASR·LLM으로 API 키 없이 돈다. test_browser(화면) · test_live(실제 API, VGM_LIVE=1) · fixtures/demo_mdi.mp4
 └── data/
     ├── videos/               녹화본 한곳: expert/ study/ demo/          ← 올리지 않음
     ├── clips/<clip_id>/      등록된 영상(연결), 전사, 후보 프레임, 처리 기록 ← 생성물

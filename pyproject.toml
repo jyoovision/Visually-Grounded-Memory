@@ -20,6 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+browser = ["playwright"]  # 브라우저 화면 테스트 (tests/test_browser.py, tests/test_live.py)
 
 [tool.setuptools.package-data]
 vgm = ["web/*.html"]
