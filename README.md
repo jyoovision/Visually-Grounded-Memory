@@ -78,7 +78,7 @@
 **1. 설치**
 
 ```bash
-git clone https://github.com/jyoovision/Visually-Grounded-Memory.git
+git clone https://github.com/jyoovision/Visually-Grounded-Memory.git   # 비공개 저장소: 먼저 gh auth login (또는 SSH 주소 git@github.com:…)
 cd Visually-Grounded-Memory
 conda env create -f environment.yml
 conda activate vgm
