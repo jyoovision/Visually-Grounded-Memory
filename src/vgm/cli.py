@@ -1,11 +1,13 @@
 """명령줄 진입점. 각 명령은 해당 단계의 진입 함수 하나를 부른다.
 
+vgm start [--glasses [wifi]]       켜기: 허브를 열고 이 터미널에서 돈다. Ctrl+C로 끈다 (vgm/start.py)
+vgm glasses [--wifi]               실물 안경 연결만 (macOS)
 vgm capture data/videos/expert/cnc_demo00.MOV --consent
 vgm represent <clip_id>
 vgm conditions [<clip_id>]         안내 카드(conditions/guide.json)만 다시 만들기
 vgm ask "질문" [--demo] [--clip <clip_id>]
 vgm results                        사람 실험(모의 CNC) 결과 요약 (RQ1, RQ2)
-vgm serve [--host ::] [--port 8000]
+vgm serve [--host ::] [--port 8000]   서버만 (start가 쓰는 것. 브라우저·안경·짧은 기록 없이)
 """
 
 from __future__ import annotations
@@ -25,6 +27,14 @@ from vgm.verify import format_results, study_results
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vgm", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
+
+    start = commands.add_parser("start", help="켜기: 지금의 .env로 서버를 켜고 허브를 연다. Ctrl+C로 끈다")
+    start.add_argument("--glasses", nargs="?", const="hot", choices=["hot", "wifi"],
+                       help="켠 뒤 실물 안경 연결 (macOS). 기본 핫스팟, --glasses wifi 는 지금 Wi-Fi 그대로")
+    start.add_argument("--port", type=int, default=8000)
+    start.add_argument("--no-open", action="store_true", help="브라우저를 열지 않는다")
+    glasses = commands.add_parser("glasses", help="실물 안경 연결만 (macOS, scripts/rokid.sh). 서버는 vgm start로 따로")
+    glasses.add_argument("--wifi", action="store_true", help="핫스팟 대신 지금 Wi-Fi 그대로")
 
     capture = commands.add_parser("capture", help="영상을 클립으로 등록")
     capture.add_argument("video", help="영상 파일 경로")
@@ -67,6 +77,14 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
+        if args.command == "start":
+            from vgm.start import run_start
+
+            return run_start(args.port, args.glasses, not args.no_open)
+        if args.command == "glasses":
+            from vgm.start import run_glasses
+
+            return run_glasses(args.wifi)
         if args.command == "serve":
             from vgm.server import serve as run_server  # 서버를 켤 때만 FastAPI를 불러온다
 
@@ -145,7 +163,7 @@ def run_example(mock: bool, record: bool) -> None:
                 print(f"    {step.order}. {step.say or step.lines[0]}")
         if answer.image:
             print(f"    근거 장면: {settings.resolve(answer.image)}")
-    print("\n화면으로 보기: vgm serve → http://127.0.0.1:8000/ (안경 시뮬레이터에서 예시 질문)")
+    print("\n화면으로 보기: vgm start → 허브의 시작하기 (NOVICE 탭에서 예시 질문)")
 
 
 if __name__ == "__main__":

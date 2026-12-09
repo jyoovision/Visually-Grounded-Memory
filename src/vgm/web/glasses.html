@@ -9,7 +9,7 @@
      조작: 오른쪽 터치패드 버튼, 또는 키보드 (Enter 탭 · ←→ 쓸기 · Esc 두 번 탭/뒤로)
      말로 묻기는 마이크, 글로 묻기 칸은 말 대신. 장면 기록하기는 웹캠(또는 파일)으로 찍어 보낸다.
      주소 옵션: ?open=demo|study|tutorial|capture (그 화면으로 바로) · ?ask=질문 (열자마자 데모로 묻기) · ?embed=1 (머리말 없이)
-     데모 화면(/)에 끼워 넣으면(?embed=1&view=expert|novice) 예제 카드는 데모 화면의 CAPTURE 칸이 맡고,
+     본체 화면(/expert, /novice)에 끼워 넣으면(?embed=1&view=expert|novice) 예제 카드는 본체의 CAPTURE 칸이 맡고,
      예시 질문은 NOVICE에서만 보인다. 탭에 따라 안경 화면도 바뀐다 (setView) -->
 <style>
 :root {
@@ -100,10 +100,10 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .example .said { font-size: 12px; color: var(--ink); margin-top: 6px; }
 .example .said span { color: var(--muted); }
 .example .linkish { margin-right: 12px; }
-/* 데모 화면에 끼워 넣으면: 예제 카드는 CAPTURE 칸이 맡고, EXPERT에서는 묻는 카드를 숨긴다 */
+/* 본체 화면에 끼워 넣으면: 예제 카드는 CAPTURE 칸이 맡고, EXPERT에서는 묻는 카드를 숨긴다 */
 body.embed #exampleCard { display: none; }
 body.view-expert #questionsCard { display: none; }
-body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 데모 화면의 CAPTURE 칸에 (notifyParent) */
+body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 본체 화면의 CAPTURE 칸에 (notifyParent) */
 .example .qs { margin-top: 0; }
 .hud .bar .mem { flex: 1; min-width: 0; text-align: center; padding: 0 2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 .example .qs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -117,7 +117,7 @@ body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 데모
 <header>
   <h1>Visually Grounded Memory · <b>안경 시뮬레이터</b></h1>
   <span>안경 앱과 같은 메뉴·화면·조작</span>
-  <a href="/hub">허브 →</a>
+  <a href="/">허브 →</a>
 </header>
 <main>
   <section class="glass"><div class="hud" id="hud"><div class="in" id="hudIn"></div></div></section>
@@ -252,7 +252,7 @@ function tap() {
     case "recording": return finishRecording();
     case "saved":
       if (!s.remembered || !s.remembered.items.length) return show(s.label ? { t: "index", selected: 0 } : { t: "captureReady" });
-      if (view === "expert" && parent !== window && parent.setView) return parent.setView("novice");  // 데모 화면: 초보자 탭으로
+      if (view === "expert" && parent !== window && parent.setView) return parent.setView("novice");  // 본체 화면: 초보자 탭으로
       mode = DEMO; return show({ t: "idle" });
     case "captureFailed": return show(s.label && s.label.startsWith("EXAMPLE") ? { t: "index", selected: 0 } : { t: "captureReady" });
     case "studyWait": return checkStudy();
@@ -455,7 +455,7 @@ $("askForm").addEventListener("submit", (e) => {
   const question = $("question").value.trim();
   if (!question || $("question").disabled) return;
   $("question").value = ""; $("question").blur();
-  toHud();  // 데모 화면의 좁은 칸에서는 아래 칸에 쓰는 동안 안경 화면이 위로 밀려나 있다
+  toHud();  // 본체 화면의 좁은 칸에서는 아래 칸에 쓰는 동안 안경 화면이 위로 밀려나 있다
   askText(question);
 });
 
@@ -587,7 +587,7 @@ async function makeExample(mock) {
   if (example) { example.state = "queued"; exampleCard(); }
   follow(body.clip.id, mine, label);
 }
-// 데모 화면 CAPTURE 칸의 "웹캠으로 촬영": 안경이 카메라다 → 장면 기록하기(동의하고 녹화)로
+// 본체 화면 CAPTURE 칸의 "웹캠으로 촬영": 안경이 카메라다 → 장면 기록하기(동의하고 녹화)로
 function startCapture() { stopMic(true); inStudy = false; show({ t: "captureReady" }); }
 // 처음으로: 예제 클립과 기억을 지워 기억이 없던 때로 (원본 예제 영상은 examples/에 그대로)
 async function resetExample() {
@@ -627,7 +627,7 @@ function exampleCard() {
     el("button", { type: "button", title: "데모로 묻기", disabled: screen.t === "thinking" ? "" : null,
       onclick: () => { if (!isHud(screen)) mode = DEMO; toHud(); askText(q); } }, q)));
 }
-// 데모 화면의 좁은 칸에서는 아래 카드를 누르면 안경 화면이 위로 밀려나 있다 → 안경 화면으로 올라간다
+// 본체 화면의 좁은 칸에서는 아래 카드를 누르면 안경 화면이 위로 밀려나 있다 → 안경 화면으로 올라간다
 const toHud = () => { if (document.body.classList.contains("embed")) scrollTo({ top: 0, behavior: "smooth" }); };
 $("exampleButton").onclick = () => { toHud(); makeExample(false); };
 $("exampleMock").onclick = () => { toHud(); makeExample(true); };
@@ -694,7 +694,7 @@ function fit(box, img) {
   }
 }
 
-// 데모 화면에 끼워 넣었으면 지금 화면과 웹캠을 알린다 (CAPTURE 칸이 웹캠 화면과 녹화 버튼을 보여 준다)
+// 본체 화면에 끼워 넣었으면 지금 화면과 웹캠을 알린다 (CAPTURE 칸이 웹캠 화면과 녹화 버튼을 보여 준다)
 function notifyParent() {
   if (parent !== window && parent.onSimScreen) parent.onSimScreen({ t: screen.t, startedAt: screen.startedAt }, cam);
 }
@@ -844,7 +844,7 @@ async function checkServer() {
 }
 addEventListener("resize", () => { const box = $("hudIn").querySelector(".rows"); if (box) fit(box, $("hudIn").querySelector(".pic img")); });
 
-// ================= 데모 화면의 탭 (EXPERT · NOVICE) =================
+// ================= 본체 화면의 탭 (EXPERT · NOVICE) =================
 // EXPERT: 숙련자 안경 → 메뉴의 장면 기록하기에서 시작. NOVICE: 초보자 안경 → 데모의 묻기에서 시작.
 // 녹화·보내기·기억하는 중, 묻는 중에는 화면을 바꾸지 않는다
 let view = null;

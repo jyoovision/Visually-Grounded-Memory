@@ -20,7 +20,7 @@ ffmpeg와 Python 3.11은 conda 환경에 함께 설치되므로 따로 깔지 �
 
 **확인한 환경:** macOS (Apple Silicon)와 Linux (Ubuntu, NVIDIA GPU 서버)에서 아래 순서 그대로 설치하고 테스트했습니다. Ubuntu 설치·테스트는 push마다 GitHub Actions가 다시 확인합니다.
 
-**macOS에만 있는 것:** 실물 안경을 한 번에 연결하는 `scripts/rokid.sh`와, 그것을 부르는 `scripts/start.sh`의 안경 연결·허브의 안경 연결 버튼입니다. 다른 OS에서는 `scripts/start.sh --no-glasses`로 켜고, 실물 안경은 [GLASSES_APP.md의 "macOS가 아닐 때: 손으로 연결"](GLASSES_APP.md#macos가-아닐-때-손으로-연결)을 따릅니다.
+**macOS에만 있는 것:** 실물 안경을 한 번에 연결하는 `scripts/rokid.sh`와, 그것을 부르는 `vgm start --glasses`·`vgm glasses`·허브의 안경 연결 버튼입니다. 다른 OS에서는 `vgm start`로 켜고, 실물 안경은 [GLASSES_APP.md의 "macOS가 아닐 때: 손으로 연결"](GLASSES_APP.md#macos가-아닐-때-손으로-연결)을 따릅니다.
 
 ### 순서
 
@@ -79,23 +79,38 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 
 ## 실행
 
-### 데모: 명령 하나
+### 켜기: `vgm start`
 
 ```bash
-scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 화면 창 (macOS)
-scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로 (macOS)
-scripts/start.sh --no-glasses   # 안경 없이 (모든 OS)
-scripts/start.sh --background   # 켜 두고 터미널을 바로 돌려받기 (위 어느 것에나 붙인다)
-scripts/start.sh status         # 무엇이 켜져 있는지
-scripts/start.sh stop           # 모두 끄기 (--background로 켰거나 다른 터미널에서 켠 것)
+conda activate vgm
+vgm start                  # 지금의 .env로 서버를 켜고 허브를 연다. Ctrl+C로 끈다
+vgm start --glasses        # 켠 뒤 실물 안경 연결: 핫스팟 (macOS)
+vgm start --glasses wifi   # 켠 뒤 실물 안경 연결: 지금 Wi-Fi 그대로 (macOS)
+vgm glasses [--wifi]       # 켜 둔 채로 안경 연결만 다시 (허브의 연결 버튼과 같다)
 ```
 
-단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 화면**(`/`)을 엽니다 (macOS는 Chrome 앱 창, Linux는 기본 브라우저). 화면이 없는 서버(ssh 접속)에서는 주소만 알려 주니, `ssh -L 8000:localhost:8000 <서버>`로 접속해 내 컴퓨터에서 `http://localhost:8000/`을 엽니다. `http://<서버 주소>:8000`으로 열면 브라우저가 웹캠·마이크를 막습니다. 안경을 연결했으면 안경 칸이 실물 안경(미러 창 자리), `--no-glasses`면 안경 시뮬레이터입니다.
+```
+  Visually Grounded Memory
 
-켠 뒤에는 터미널에 붙어 올리기·기억 만들기·질문 기록을 보여 줍니다. **Ctrl+C**(또는 터미널 닫기)로 서버와 안경 미러·연결을 모두 끕니다. `.env`는 서버가 켜질 때 읽으므로, 키를 바꾸면 Ctrl+C로 끄고 다시 켭니다.
+  ➜  http://127.0.0.1:8000
+     API 키 있음 · gpt-6.2-astra · Whisper medium
+     기억 1개 · 안경 시뮬레이터
+
+  Ctrl+C로 끄기
+
+  14:02  영상을 받았어요 · demo_mdi-fbcb59ce → 기억 만드는 중
+  14:02  기억했어요 · MDI 설정 및 오버라이드 조정 · 3단계
+```
+
+- 터미널에 붙어 돌고, 그 뒤로는 굵직한 일(영상 받음, 기억함, 질문)만 한 줄씩 보여 줍니다. **Ctrl+C**(또는 터미널 닫기)로 서버와 안경 미러·연결을 모두 끕니다.
+- `.env`는 켤 때 읽습니다. 이미 켜 둔 VGM 서버가 있으면 끄고 새로 켜므로, 키를 바꿨으면 `vgm start`를 다시 치면 됩니다. 8000번을 다른 프로그램이 쓰면 다음 빈 포트로 켭니다.
+- 브라우저: macOS는 Chrome 앱 창, Linux는 기본 브라우저 (`--no-open`으로 끄기). 화면이 없는 서버(ssh 접속)면 `ssh -L 8000:localhost:8000 <서버>`로 접속해 내 컴퓨터에서 `http://localhost:8000`을 엽니다. `http://<서버 주소>:8000`으로 열면 브라우저가 웹캠·마이크를 막습니다.
+- 서버만 켜려면 `vgm serve --host ::` (브라우저·안경·짧은 기록 없이). 예전 `scripts/start.sh`는 `vgm start`로 넘겨 줍니다.
+
+허브(`/`)에는 두 가지가 있습니다: **시작하기**(→ EXPERT)와 **안경** 줄(연결 상태와 그때 필요한 버튼 하나: 연결 · 다시 연결 · 미러 띄우기, macOS). 맨 아래 작은 링크로 Study와 Developer.
 
 ```
-EXPERT (Capture → Represent)                        NOVICE (Transfer)        V 키, ?view=expert|novice
+EXPERT /expert (Capture → Represent)                NOVICE /novice (Transfer)    탭, V 키
 ┌ GLASSES    ┬ CAPTURE       ┬ REPRESENT     ┐      ┌ GLASSES    ┬ TRANSFER          ┐
 │ 숙련자 안경  │ 설명 영상 보기  │ 기억이 만들어   │      │ 초보자 안경  │ 모의 CNC (크게)    │
 │ 장면 기록하기 │ 예제·웹캠·업로드 │ 지는 과정      │      │ 묻기·예시 질문│ (/cnc)            │
@@ -108,12 +123,24 @@ EXPERT에서 기억이 다 만들어지면 안경의 **NOVICE로 가서 묻기**
 
 | 주소 | 화면 |
 | --- | --- |
-| `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 서버가 도는 컴퓨터에서 연 경우에만, 안경 연결 버튼은 macOS에서만 |
-| `/` | 데모 화면: 위 두 탭. 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
+| `/` | 허브: 시작하기와 안경 연결 상태·버튼. 연결 명령은 서버가 도는 컴퓨터에서 연 경우에만, macOS에서만 |
+| `/expert` · `/novice` | 본체: 위 두 탭 (탭을 바꾸면 주소도 바뀐다, 왼쪽 위 이름을 누르면 허브). 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
 | `/glasses` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(질문하기·실험하기·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기(키가 있을 때), 웹캠으로 장면 기록 |
 | `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
 | `/study` | 사람 실험: 참가자 표와 결과 → 학습 장면 → 퀴즈(모의 CNC + 질문 배너, 3분) → 기록 저장 (아래 "실험") |
 | `/cnc` | 모의 CNC 조작반. `?scenario=finish`(데모 대본, 기본) `setup` `free`, `?debug=1` 체크리스트, `?cursor=dot` 촬영용 커서 |
+
+예전 주소도 열립니다: `/hub` → `/`, `/?view=novice` → `/novice`.
+
+촬영용 CNC 주소 (숙련자 영상을 다시 찍을 때, 점 커서):
+
+| 주소 | 장면 |
+| --- | --- |
+| `/cnc?scenario=finish&cursor=dot` | 데모 대본: 바이스 → 싱블 → 래피드 25 → 스타트 |
+| `/cnc?scenario=check&cursor=dot` | 실험 문제 1: 시작 전 점검 |
+| `/cnc?scenario=tool&cursor=dot` | 실험 문제 2: 공구 교체 준비 (스핀들이 도는 상태에서 시작) |
+| `/cnc?scenario=dry&cursor=dot` | 실험 문제 3: 시험 운전 준비 |
+| `/cnc?scenario=free` | 대본 없이 조작반만 |
 
 ### 예제와 MOCK 모드
 
@@ -125,7 +152,7 @@ README 클립(`examples/demo_mdi/demo_mdi.mp4`, "이거 MDI 돌리고 여기 오
 | 질문 | 예시 질문 3개만 (`vgm/example.py`의 `QUESTIONS`), 글로 묻기 칸은 숨김 | 자유 질문, 말로 묻기 |
 | 내 영상 | 안 됨 (키가 필요하다고 알림) | 됨 |
 
-- 화면: 데모 화면 EXPERT 탭 CAPTURE 칸의 **예제 클립 넣기**, 단독 안경 시뮬레이터(`/glasses`)에서는 **예제로 해 보기** 카드. 위 막대에 `MOCK · API 키 없음`, 개발자 화면에서 mock으로 만든 기억에 `mock` 표시 (`memories/<clip_id>/mock`).
+- 화면: 허브 시작하기 → EXPERT 화면 CAPTURE 칸의 **예제 클립 넣기**, 단독 안경 시뮬레이터(`/glasses`)에서는 **예제로 해 보기** 카드. 위 막대에 `MOCK · API 키 없음`, 개발자 화면에서 mock으로 만든 기억에 `mock` 표시 (`memories/<clip_id>/mock`).
 - 터미널: `vgm example` (키가 없으면 mock, `--mock`으로 강제)
 - 예제 기억의 clip id는 영상 내용으로 정해져서(`demo_mdi-fbcb59ce`) mock으로 만들든 실제로 만들든 같은 자리에 저장됩니다.
 - 프롬프트나 스키마를 바꾸면 기록이 안 맞을 수 있습니다. `tests/test_example.py`가 잡아내고, 키가 있을 때 `vgm example --record`로 다시 만듭니다.
@@ -140,7 +167,8 @@ vgm conditions                                            # 규칙을 바꾼 뒤
 vgm ask "가공 어떻게 시작해?" --demo                         # 데모 답 (JSON)
 vgm ask "싱블은 어디 있어?"                                  # 실험 답: AI는 단계·대상만 고르고 카드 그대로
 vgm results                                               # 사람 실험 결과 요약
-vgm serve --host ::                                       # 서버만 (보통은 start.sh가 켬)
+vgm start                                                 # 켜기: 허브를 열고 이 터미널에서 돈다 (위 "켜기")
+vgm serve --host ::                                       # 서버만
 ```
 
 ## 실험
@@ -169,6 +197,7 @@ Visually-Grounded-Memory/
 ├── docs/                     GUIDE, ARCHITECTURE, GLASSES_BASICS, GLASSES_APP, media/(README 그림), demo_cnc·study_tasks/(촬영 안내 그림)
 ├── src/vgm/
 │   ├── cli.py                `vgm` 명령
+│   ├── start.py              `vgm start`: 켜기 (허브 열기, 짧은 기록, Ctrl+C로 끄기, 안경 연결)
 │   ├── config.py             .env 읽기, 데이터 폴더 경로
 │   ├── schemas.py            단계 사이의 데이터 계약 (Clip, Transcript, Step, ClipMemory, HudResponse …)
 │   ├── memory_store.py       기억 저장과 읽기 (data/memories/<clip_id>/)
@@ -181,9 +210,9 @@ Visually-Grounded-Memory/
 │   ├── providers/            llm.py (OpenAI 호환) · asr.py (Whisper, 받아 적기 API)
 │   ├── server/               FastAPI 서버: app.py(조립·화면) · clips.py(올리기·기억 만들기) · ask.py(질문) ·
 │   │                         study.py(실험) · events.py(실시간) · hub.py(허브 명령) · videos.py(ffmpeg)
-│   └── web/                  화면: demo.html(/) · glasses.html(/glasses) · dev.html(/dev) · study.html(/study) · cnc.html(/cnc) · hub.html(/hub)
+│   └── web/                  화면: hub.html(/) · app.html(/expert, /novice) · glasses.html · dev.html · study.html · cnc.html
 ├── scripts/
-│   ├── start.sh              데모 한 번에 켜기 (준비물 확인 포함)
+│   ├── start.sh              예전 켜는 방법 (vgm start로 넘겨 준다)
 │   └── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기
 ├── glasses/                  안경 앱 (Rokid Glasses, 안드로이드·코틀린). cd glasses && ./gradlew installDebug
 │   └── app/src/main/java/…   MainActivity(메뉴·화면) · Hud(그리기) · Server(API) · Recorders(녹화·녹음)

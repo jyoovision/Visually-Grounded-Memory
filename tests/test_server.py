@@ -46,7 +46,8 @@ def references(memory: dict) -> list[dict]:
 
 def test_user_and_developer_pages_are_served(settings):
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        for path, marker in (("/", "REPRESENT"), ("/glasses", "조작 익히기"), ("/dev", "개발자 뷰")):
+        for path, marker in (("/", "시작하기"), ("/expert", "REPRESENT"), ("/novice", "TRANSFER"),
+                             ("/glasses", "조작 익히기"), ("/dev", "개발자 뷰")):
             page = client.get(path)
             assert page.headers["content-type"].startswith("text/html")
             assert page.headers["cache-control"] == "no-store"
@@ -301,12 +302,21 @@ def test_study_session_picks_the_task_memory(video, settings, tmp_path):
         assert client.get("/api/study/video/check").status_code == 404  # data/videos/study/에 영상이 없다
 
 
+def test_old_addresses_go_to_the_new_pages(settings):
+    """예전 링크와 북마크: /hub → 허브(/), 예전 데모 화면 /?view=… → /expert · /novice."""
+    with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
+        for old, new in (("/hub", "/"), ("/?view=novice", "/novice"), ("/?view=demo&cnc=check", "/novice?cnc=check"),
+                         ("/?view=expert&glasses=sim", "/expert?glasses=sim"), ("/?glasses=real", "/expert?glasses=real")):
+            moved = client.get(old, follow_redirects=False)
+            assert moved.status_code in (302, 307) and moved.headers["location"] == new, old
+
+
 def test_hub_page_status_and_commands(settings):
     """허브: 페이지, 상태, 모르는 명령은 거절."""
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
-        assert "허브" in client.get("/hub").text
+        assert "시작하기" in client.get("/").text
         status = client.get("/api/hub/status").json()
-        assert set(status) == {"glasses", "relay", "mirror", "study", "memories", "mac"}
+        assert set(status) == {"glasses", "relay", "mirror", "study", "memories", "mac", "known"}
         assert client.post("/api/hub/run", json={"action": "rm -rf"}).status_code == 400
         assert client.get("/api/hub/jobs").json() == []
 
@@ -318,7 +328,7 @@ def test_hub_glasses_buttons_are_macos_only(settings, monkeypatch, tmp_path):
     monkeypatch.setattr(hub, "IS_MAC", False)
     with TestClient(create_app(settings, llm=FakeLLM([]))) as client:
         assert client.get("/api/hub/status").json()["mac"] is False
-        for action in ("connect_hot", "connect", "status", "glasses_stop"):
+        for action in ("connect_hot", "connect"):
             refused = client.post("/api/hub/run", json={"action": action})
             assert refused.status_code == 400 and "macOS 전용" in refused.json()["detail"]
         assert client.get("/api/hub/jobs").json() == []  # 아무것도 실행하지 않았다
