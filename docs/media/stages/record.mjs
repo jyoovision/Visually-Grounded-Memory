@@ -107,10 +107,18 @@ const sim = (e) => evalJs("document.getElementById('simFrame').contentWindow.eva
 // 시작 전에 바이스를 물려 둔다 (풀린 채로 CYCLE START를 누르면 알람이 뜬다)
 await evalJs(`(() => { const b = document.getElementById("cncFrame").contentDocument.querySelector('[data-k="WCL"]'); b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })); b.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })); return 1; })()`);
 await sleep(800);
+// 묻는 것이 보이게: 녹화에서만 글로 묻기 칸을 터치패드 위로 올린다
+await sim(`const a = document.getElementById('askCard'); a.parentNode.insertBefore(a, document.querySelector('.card.pad')); 1`);
+await sleep(300);
 await send("Page.startScreencast", { format: "png", maxWidth: W, maxHeight: H });
 await sleep(1000);
 await sleep(1200);                                                             // NOVICE 탭: 안경은 질문하기 첫 화면
-await sim(`document.getElementById('question').value = 'MDI로 바꾸고 오버라이드 낮추는 거 어떻게 해?'; 1`); await sleep(1200);
+// 묻는 것이 보이게 한 글자씩 친다
+const QUESTION = "MDI로 바꾸고 오버라이드 낮추는 거 어떻게 해?";
+for (let i = 1; i <= QUESTION.length; i++) {
+  await sim(`document.getElementById('question').value = ${JSON.stringify(QUESTION)}.slice(0, ${i}); 1`); await sleep(60);
+}
+await sleep(900);
 await sim(`document.getElementById('askForm').requestSubmit(); 1`);
 for (let i = 0; i < 80 && (await sim("screen.t")) === "thinking"; i++) await sleep(250);
 await sleep(2200);                                                             // 단계 목록
