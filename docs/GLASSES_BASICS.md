@@ -9,7 +9,7 @@
 
 ```
  ┌─────────────────────────┐        연결선           ┌──────────────────────────┐
- │ 안경 (Rokid Glasses)       │  USB 케이블 또는 Wi-Fi    │ 서버 컴퓨터 (vgm serve)      │
+ │ 안경 (Rokid Glasses)       │  USB 케이블 또는 Wi-Fi    │ 서버 컴퓨터 (vgm start)      │
  │                         │ ◀───────────────────▶ │                          │
  │ "VGM 안경" 앱 (Kotlin)     │                        │ 받아 적기 (Whisper)         │
  │  - 버튼 받기               │   영상 ▶                │ 단계 나누기 (LLM)           │
@@ -221,7 +221,7 @@ lifecycleScope.launch {            // 뒤에서 시작 (Python의 asyncio.create
 | 6 | 서버로 보냄 | `Server.uploadClip()` = `POST /api/clips` | `영상 올리는 중: … KB`, `POST /api/clips → 202`, `클립 등록: glasses-…` |
 | 7 | 2초마다 "다 됐어?"를 물음. 서버가 알려 주는 진행 단계를 화면에 보여 줌 | `Server.clip(id)` = `GET /api/clips/{id}`, `PROGRESS` → `show(Screen.Remembering(n))` | `GET /api/clips/… → 200` (여러 번) |
 | 8 | 다 되면 무엇을 기억했는지 보여 줌 | `Remembered.from(state)` → `show(Screen.Saved(...))` | |
-| 9 | 탭하면 바로 데모로 가서 물어볼 수 있음 | `tap()` → `show(Screen.Idle)` | |
+| 9 | 탭하면 바로 질문하기로 가서 물어볼 수 있음 | `tap()` → `show(Screen.Idle)` | |
 
 서버 쪽에서는 6~7 사이에 개발자 화면(`/dev`)에서 보던 것과 같은 일이 일어납니다: 받아 적기 → 단계 정리 → 대상 찾기 → bounding box.
 실패하면 `Screen.CaptureFailed` 화면에 "기억하지 못했습니다."와 원인이 뜨고, 로그에 `시연 처리 실패`가 찍힙니다.
@@ -260,7 +260,7 @@ lifecycleScope.launch {            // 뒤에서 시작 (Python의 asyncio.create
 안경 앱은 서버 주소로 접속합니다. 안경에게 서버 컴퓨터가 어디인지 알려 주는 방법이 두 가지입니다.
 
 ```
-Wi-Fi:   안경 ──(같은 Wi-Fi)──▶ http://<서버 IP>:8000            (vgm serve --host :: 필요)
+Wi-Fi:   안경 ──(같은 Wi-Fi)──▶ http://<서버 IP>:8000            (vgm start면 됨)
 USB:     안경의 127.0.0.1:8000 ──(USB 케이블 터널)──▶ 서버 컴퓨터의 8000  (adb reverse)
 ```
 

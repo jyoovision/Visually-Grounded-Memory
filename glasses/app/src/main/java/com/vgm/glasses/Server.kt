@@ -18,7 +18,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * 노트북 서버(vgm serve)와 이야기하는 곳. 서버에 이미 있는 주소만 쓴다.
+ * 노트북 서버(vgm start)와 이야기하는 곳. 서버에 이미 있는 주소만 쓴다.
  *
  *   GET  /api/health            서버가 살아 있는지
  *   GET  /api/study/active      열린 실험 세션 (조건 B·C를 정한다)
