@@ -566,6 +566,7 @@ async function follow(id, mine, label = "RECORD") {
 async function loadExample() {
   try { example = await (await fetch("/api/example", { cache: "no-store" })).json(); } catch { example = null; }
   exampleCard();
+  askHint();
 }
 async function makeExample(mock) {
   const mine = ++uploading;
@@ -794,12 +795,17 @@ function drawAnswer() {
   draw(mode.label, "ANSWER", rows, { action, pager, swipe: pager ? "이동" : null }, hidden ? null : r.image_url);
 }
 
+// 글로 묻기 칸의 예: 질문하기에서는 예시 질문 하나 (MOCK은 이 질문만 답한다)
+function askHint(canAsk = isHud(screen) && screen.t !== "thinking") {
+  const sample = example && example.questions && example.questions[1];
+  $("question").placeholder = !canAsk ? "질문하기나 실험하기 화면에서 물을 수 있어요"
+    : isDemo() ? `예: ${sample || "가공 어떻게 시작해?"}` : "예: 시작 전 점검은 어떻게 해?";
+}
 // 오른쪽 칸: 글로 묻기는 묻는 화면에서만, 카메라는 장면 기록하기에서만
 function sidePanel() {
   const canAsk = isHud(screen) && screen.t !== "thinking";
   $("question").disabled = !canAsk; $("askButton").disabled = !canAsk;
-  $("question").placeholder = canAsk ? (isDemo() ? "예: 가공 어떻게 시작해?" : "예: 시작 전 점검은 어떻게 해?")
-    : "데모나 실험 화면에서 물을 수 있어요";
+  askHint(canAsk);
   $("micOn").hidden = screen.t !== "listening";
   const capture = isCapture(screen);
   $("cameraCard").hidden = !capture;
