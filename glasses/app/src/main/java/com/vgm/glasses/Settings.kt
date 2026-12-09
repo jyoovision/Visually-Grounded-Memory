@@ -37,7 +37,7 @@ class Settings(context: Context) {
     companion object {
         const val DEFAULT_SERVER = "http://10.0.2.2:8000"
 
-        val DEMO = Mode("DEMO", "demo", false)
+        val DEMO = Mode("TRANSFER", "demo", false)
         val TOGETHER = Mode("STUDY B", "guide", false)
         val ON_DEMAND = Mode("STUDY C", "guide", true)
     }

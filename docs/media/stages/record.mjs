@@ -109,7 +109,7 @@ await evalJs(`(() => { const b = document.getElementById("cncFrame").contentDocu
 await sleep(800);
 await send("Page.startScreencast", { format: "png", maxWidth: W, maxHeight: H });
 await sleep(1000);
-await key("Enter"); await sleep(1200);                                         // 메뉴: 질문하기
+await sleep(1200);                                                             // NOVICE 탭: 안경은 질문하기 첫 화면
 await sim(`document.getElementById('question').value = 'MDI로 바꾸고 오버라이드 낮추는 거 어떻게 해?'; 1`); await sleep(1200);
 await sim(`document.getElementById('askForm').requestSubmit(); 1`);
 for (let i = 0; i < 80 && (await sim("screen.t")) === "thinking"; i++) await sleep(250);

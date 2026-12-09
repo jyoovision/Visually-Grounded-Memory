@@ -140,7 +140,7 @@ override fun onCreate(...) {
 
 ```
 ┌──────────────────────────┐
-│ barLeft        barRight  │  위 막대: 어디인지 (DEMO, STUDY C …) · 상태 (READY, 2/3 …)
+│ barLeft        barRight  │  위 막대: 어디인지 (TRANSFER, STUDY C …) · 상태 (READY, 2/3 …)
 │ lines                    │  줄들: 글, 목록, 안내 문장 (줄마다 모양이 다르다)
 │ image                    │  근거 장면: 가로 꽉 채운 이미지 (있을 때만)
 │ action  pager  swipe back│  조작 안내: ● 말하기 · ○ ● ○ · ⇆ 이전·다음 · ●● 뒤로
