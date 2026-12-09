@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from vgm.config import Settings
+from vgm.config import Settings, write_text_atomic
 
 TASKS = ("check", "tool", "dry")  # cnc.html의 실험 문제 1·2·3
 CONDITIONS = ("A", "B", "C")  # A 영상만 · B 안경, 이미지 동시 · C 안경, 이미지 필요할 때
@@ -35,7 +35,7 @@ def save_record(record: dict[str, Any], settings: Settings) -> Path:
     saved_at = datetime.now()
     path = folder / f"cnc-{task}-{saved_at:%Y%m%d-%H%M%S-%f}.json"
     data = {**record, "participant": str(record["participant"]).strip(), "saved_at": saved_at.isoformat(timespec="seconds")}
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     return path
 
 

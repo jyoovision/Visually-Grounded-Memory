@@ -43,3 +43,14 @@ def test_asr_device_is_validated(tmp_path, monkeypatch):
     import pytest
     with pytest.raises(ValueError, match="VGM_ASR_DEVICE"):
         config.get_settings()
+
+
+def test_write_text_atomic_replaces_whole_file(tmp_path):
+    """서버가 읽는 동안 기억 파일을 써도 빈 파일이나 반쪽을 읽지 않게, 임시 파일에 다 쓴 뒤 바꿔 끼운다."""
+    from vgm.config import write_text_atomic
+
+    target = tmp_path / "transcript.json"
+    target.write_text('{"old": true}', encoding="utf-8")
+    write_text_atomic(target, '{"new": true}')
+    assert target.read_text(encoding="utf-8") == '{"new": true}'
+    assert [p.name for p in tmp_path.iterdir()] == ["transcript.json"]  # 임시 파일이 남지 않는다

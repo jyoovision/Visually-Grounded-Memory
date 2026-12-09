@@ -16,6 +16,8 @@
 
 from __future__ import annotations
 
+from vgm.config import write_text_atomic
+
 import json
 import re
 import shutil
@@ -86,9 +88,7 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
             )
         # 이번 처리의 기록(등록부터 저장 또는 실패까지)을 클립 폴더에 남긴다.
         trace = [event for event in events.after(since) if event["clip_id"] == clip.id]
-        (settings.clips_dir / clip.id / "trace.json").write_text(
-            json.dumps(trace, ensure_ascii=False, indent=1), encoding="utf-8"
-        )
+        write_text_atomic(settings.clips_dir / clip.id / "trace.json", json.dumps(trace, ensure_ascii=False, indent=1))
 
     @app.post("/api/clips", status_code=202)
     def upload_clip(
