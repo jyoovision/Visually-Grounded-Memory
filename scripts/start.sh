@@ -63,6 +63,7 @@ case "${1:-}" in
   stop)
     [ "$OS" = Darwin ] && scripts/rokid.sh stop
     port_pids 8000 | xargs kill 2>/dev/null && echo "VGM 서버를 껐습니다."
+    for _ in $(seq 1 20); do [ -z "$(port_pids 8000)" ] && break; sleep 0.25; done   # 다 꺼질 때까지 (곧바로 다시 켜도 옛 서버를 보지 않게)
     exit 0 ;;
   "") ;;
   *) sed -n 2,15p "$0"; exit 1 ;;
@@ -75,8 +76,9 @@ eval "$(conda shell.bash hook 2>/dev/null)" && conda activate vgm 2>/dev/null \
 ok "conda 환경 vgm"
 for tool in ffmpeg ffprobe; do command -v $tool >/dev/null || die "$tool 이 없습니다 (conda 환경에 함께 설치됩니다)." "conda env update -f environment.yml"; done
 ok "ffmpeg"
+HAS_KEY=0
 if [ -n "${OPENAI_API_KEY:-}" ] || grep -q '^OPENAI_API_KEY=..' .env 2>/dev/null; then
-  ok "API 키 (값은 보이지 않음)"
+  HAS_KEY=1; ok "API 키 (값은 보이지 않음)"
 else
   warn "API 키가 없어 MOCK 모드로 켭니다: 예제 영상과 예시 질문만 됩니다 (저장해 둔 예시 응답)"
   hint "실제 모델: cp .env.example .env 후 OPENAI_API_KEY를 채우고 다시 켜기"
@@ -97,6 +99,11 @@ step 2 "VGM 서버"
 if up "$SERVER/api/health"; then
   ok "이미 켜져 있습니다"
   up "$SERVER/glasses" || warn "켜져 있는 서버가 옛 코드입니다 → scripts/start.sh stop 후 다시 실행하세요"
+  # .env는 서버가 켜질 때 한 번 읽는다. 키를 넣기 전에 켠 서버는 MOCK 그대로다
+  if [ $HAS_KEY = 1 ] && curl -s -m 2 "$SERVER/api/health" | grep -q '"mode":"mock"'; then
+    warn "켜져 있는 서버는 키 없이(MOCK) 켠 것입니다. .env의 키는 서버를 다시 켜야 읽습니다"
+    hint "scripts/start.sh stop && scripts/start.sh --no-glasses"
+  fi
 else
   if [ -n "$(port_pids 8000)" ]; then
     die "8000번 포트를 다른 프로그램이 쓰고 있습니다 (프로세스 $(port_pids 8000 | tr '\n' ' '))." "확인한 뒤 끄세요"
