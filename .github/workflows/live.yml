@@ -1,0 +1,47 @@
+# 실제 API로 전체 흐름을 확인한다 (tests/test_live.py): README 클립 올리기 → 받아 적기 → 단계 정리 →
+# 대상 찾기(bounding box) → memory → 질문 → 안경 시뮬레이터 화면. API 비용이 들어서 Actions 탭에서 직접 돌릴 때만.
+#
+# 한 번 등록 (값은 화면에 나오지 않는다):
+#   gh secret set OPENAI_API_KEY < <(grep '^OPENAI_API_KEY=' .env | cut -d= -f2-)
+#   gh variable set VGM_LLM_MODEL --body <모델 이름>
+#   (선택) OPENAI_BASE_URL 비밀 값, VGM_BOX_MODEL 변수
+# 돌리기: gh workflow run live.yml  또는 Actions 탭 → live → Run workflow
+name: live
+
+on:
+  workflow_dispatch:
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      VGM_LIVE: "1"
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+      VGM_LLM_MODEL: ${{ vars.VGM_LLM_MODEL }}
+      VGM_BOX_MODEL: ${{ vars.VGM_BOX_MODEL }}
+      VGM_ASR_MODEL: small   # CPU 실행 서버라 작은 Whisper
+      VGM_ASR_DEVICE: cpu
+    steps:
+      - uses: actions/checkout@v4
+      - name: 키 확인
+        run: |
+          [ -n "$OPENAI_API_KEY" ] || { echo "::error::OPENAI_API_KEY 비밀 값이 없습니다 (이 파일 맨 위 참고)"; exit 1; }
+          [ -n "$VGM_LLM_MODEL" ] || { echo "::error::VGM_LLM_MODEL 변수가 없습니다 (이 파일 맨 위 참고)"; exit 1; }
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          environment-file: environment.yml
+          activate-environment: vgm
+          miniforge-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small
+      - name: 브라우저
+        run: pip install -e '.[browser]' && playwright install --with-deps chromium
+      - name: 실제 API 테스트
+        run: pytest tests/test_live.py -v -s
