@@ -85,3 +85,14 @@ def test_cli_example_in_mock(settings, monkeypatch, capsys):
     for question in QUESTIONS:
         assert f"질문: {question}" in out
     assert (settings.memories_dir / example_clip_id() / "mock").exists()
+
+
+def test_example_clip_video_and_reset(settings):
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/example/video").headers["content-type"] == "video/mp4"
+        assert "MDI" in client.get("/api/example").json()["said"]
+        clip_id = build(client)["clip"]["id"]
+        assert client.get(f"/api/clips/{clip_id}/video").status_code == 200
+        assert client.delete(f"/api/clips/{clip_id}").status_code == 200   # 처음으로
+        assert client.get("/api/example").json()["state"] is None
+        assert build(client)["state"] == "done"                              # 다시 재생

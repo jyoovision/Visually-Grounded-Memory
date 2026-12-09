@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VGM 데모</title>
 <!-- 데모 화면 (/): 발표에서 보여 주는 한 장.
-     전체 보기   ┌ GLASSES 안경 화면 ┬ REPRESENT 기억이 만들어지는 과정 ┬ TRANSFER 모의 CNC ┐  (1 : 1 : 2)
+     전체 보기   ┌ GLASSES 안경 화면 ┬ REPRESENT 기억이 만들어지는 과정 ┬ TRANSFER 모의 CNC ┐  (1 : 1 : 1)
      시연 보기   ┌ GLASSES ┬ TRANSFER 모의 CNC (크게) ┐                                    (1 : 2, V 키)
      안경 칸: 시뮬레이터(/glasses?embed=1) 또는 실물 안경(미러 창 "Rokid"를 이 칸에 겹쳐 둔다)
      주소 옵션: ?view=demo · ?glasses=real|sim · ?cnc=finish|check|tool|dry|setup|free (CNC 대본, 기본 finish) -->
@@ -31,7 +31,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .toggle button { font: 600 11.5px inherit; font-family: inherit; padding: 3px 11px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .toggle button.on { background: var(--hud); color: #000; }
 .grid { height: calc(100% - 40px); display: grid; gap: 8px; padding: 8px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); grid-template-areas: "glasses represent transfer"; }
+  grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "glasses represent transfer"; }
 body.demo .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-template-areas: "glasses transfer"; }
 body.demo #represent { display: none; }
 #glasses { grid-area: glasses; } #represent { grid-area: represent; } #transfer { grid-area: transfer; }

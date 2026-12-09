@@ -91,14 +91,20 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .example .mode b { color: var(--warn, #ffc857); font-weight: 700; letter-spacing: .04em; }
 .example .mode b.live { color: var(--hud); }
 .example #exampleButton { width: 100%; }
+.example .clip { margin-bottom: 10px; }
+.example .clip video { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 16 / 9; }
+.example .said { font-size: 12px; color: var(--ink); margin-top: 6px; }
+.example .said span { color: var(--muted); }
+.example .linkish { margin-right: 12px; }
+/* 데모 화면의 좁은 안경 칸: 영상은 작게 옆에, HUD 밑에서 스크롤 없이 질문까지 보이게 */
+body.embed .example .clip { display: grid; grid-template-columns: 44% 1fr; gap: 10px; align-items: center; }
+body.embed .example .said { margin-top: 0; }
+.hud .bar .mem { flex: 1; min-width: 0; text-align: center; padding: 0 2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 .example .qs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .example .qs:empty { display: none; }
 .example .qs button { font-size: 12px; padding: 6px 10px; border-radius: 99px; text-align: left; }
 .example .qs button:disabled { opacity: .45; cursor: default; }
 .linkish { background: none !important; border: 0 !important; color: var(--muted) !important; padding: 6px 0 0 !important; font-size: 12px !important; text-decoration: underline; }
-.state { color: var(--muted); font-size: 12px; display: grid; gap: 2px; }
-.state b { color: var(--ink); font-weight: 600; }
-.state .clip { display: block; font: 11px ui-monospace, Menlo, monospace; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -113,7 +119,10 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
     <div class="card example" id="exampleCard">
       <h2>예제로 해 보기</h2>
       <div class="mode" id="modeLine">서버 확인 중…</div>
+      <div class="clip"><video id="exampleVideo" controls playsinline preload="metadata"></video>
+        <div class="said" id="exampleSaid"></div></div>
       <button type="button" id="exampleButton">예제로 기억 만들기</button>
+      <button type="button" class="linkish" id="exampleReset" hidden>처음으로 (예제 기억 지우기)</button>
       <button type="button" class="linkish" id="exampleMock" hidden>API 비용 없이 mock으로 보기</button>
       <div class="qs" id="exampleQuestions"></div>
     </div>
@@ -143,7 +152,6 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
       <button type="button" class="linkish" id="fileButton">녹화 대신 파일에서 고르기</button>
       <input type="file" id="fileInput" accept="video/*" hidden>
     </div>
-    <div class="card state" id="state"></div>
   </section>
 </main>
 <script>
@@ -536,6 +544,7 @@ async function follow(id, mine, label = "RECORD") {
     let state;
     try { state = await (await fetch(`/api/clips/${encodeURIComponent(id)}`, { cache: "no-store" })).json(); }
     catch { continue; }
+    if (example && example.clip_id === id && example.state !== state.state) { example.state = state.state; exampleCard(); }
     if (state.state === "done") { loadExample(); return show({ t: "saved", remembered: remembered(state), label }); }
     if (state.state === "failed") return show({ t: "captureFailed", message: state.error || "알 수 없는 오류", label });
     const at = PROGRESS.findIndex(([k]) => k === state.step);
@@ -560,26 +569,43 @@ async function makeExample(mock) {
     body = await r.json();
     if (!r.ok) return show({ t: "captureFailed", message: body.detail || r.statusText, label });
   } catch (error) { return show({ t: "captureFailed", message: "서버에 연결할 수 없습니다.", label }); }
+  if (example) { example.state = "queued"; exampleCard(); }
   follow(body.clip.id, mine, label);
 }
+// 처음으로: 예제 클립과 기억을 지워 기억이 없던 때로 (원본 예제 영상은 examples/에 그대로)
+async function resetExample() {
+  if (!example) return;
+  const id = example.clip_id;
+  try { await fetch(`/api/clips/${encodeURIComponent(id)}`, { method: "DELETE" }); } catch {}
+  if (source && source.clip === id) source = null;
+  if (reply && reply.clip_id === id) { reply = null; if (isHud(screen) || screen.t === "saved") show({ t: "index", selected: 0 }); }
+  loadExample();
+}
+$("exampleReset").onclick = resetExample;
 function exampleCard() {
   const mock = serverMode === "mock";
   const busy = example && (example.state === "queued" || example.state === "representing");
   const built = example && example.state === "done";
+  $("modeLine").title = mock ? "받아 적기와 모델 응답은 examples/demo_mdi/mock.json 의 기록, 프레임과 bounding box는 실제로 만듭니다. "
+    + "자유 질문과 내 영상은 .env에 OPENAI_API_KEY를 넣고 서버를 다시 켜면 됩니다." : "";
   $("modeLine").replaceChildren(...(serverMode === null ? ["서버 확인 중…"] : mock
-    ? [el("b", {}, "MOCK"), " API 키가 없어 저장해 둔 예시 응답으로 동작해요. 프레임과 bounding box는 실제로 만들어요. ",
-       "자유 질문과 내 영상은 .env에 OPENAI_API_KEY를 넣고 서버를 다시 켜면 돼요."]
+    ? [el("b", {}, "MOCK"), " API 키 없이, 저장해 둔 예시 응답으로 동작해요. 자유 질문과 내 영상은 .env에 OPENAI_API_KEY를 넣으면 돼요."]
     : [el("b", { class: "live" }, "API 키 있음"), " 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
-  $("exampleButton").textContent = busy ? "기억을 만드는 중…" : `예제로 기억 ${built ? "다시 " : ""}만들기${mock ? " (mock)" : ""}`;
+  $("exampleButton").textContent = busy ? "기억을 만드는 중…" : `${built ? "↺ 예제로 기억 다시 만들기" : "▶ 예제로 기억 만들기"}${mock ? " (mock)" : ""}`;
   $("exampleButton").disabled = !!busy || online !== true;
   $("exampleMock").hidden = mock || serverMode === null;
   $("exampleMock").disabled = !!busy;
+  $("exampleReset").hidden = !built || !!busy;
+  if (example && !$("exampleVideo").src) $("exampleVideo").src = "/api/example/video";
+  $("exampleSaid").replaceChildren(...(example ? [el("span", {}, "숙련자: "), `“${example.said}”`] : []));
   $("exampleQuestions").replaceChildren(...(built && example.questions || []).map((q) =>
     el("button", { type: "button", title: "데모로 묻기", disabled: screen.t === "thinking" ? "" : null,
-      onclick: () => { if (!isHud(screen)) mode = DEMO; askText(q); } }, q)));
+      onclick: () => { if (!isHud(screen)) mode = DEMO; toHud(); askText(q); } }, q)));
 }
-$("exampleButton").onclick = () => makeExample(false);
-$("exampleMock").onclick = () => makeExample(true);
+// 데모 화면의 좁은 칸에서는 아래 카드를 누르면 안경 화면이 위로 밀려나 있다 → 안경 화면으로 올라간다
+const toHud = () => { if (document.body.classList.contains("embed")) scrollTo({ top: 0, behavior: "smooth" }); };
+$("exampleButton").onclick = () => { toHud(); makeExample(false); };
+$("exampleMock").onclick = () => { toHud(); makeExample(true); };
 // 무엇을 기억했는지 (안경 Guide.kt Remembered.from)
 function remembered(state) {
   const memory = state.memory;
@@ -613,7 +639,9 @@ function draw(left, right, rows, foot, image) {
   const box = el("div", { class: "rows" }, lines);
   const img = image ? el("img", { src: image, alt: "근거 장면", onload: () => fit(box, img) }) : null;
   $("hudIn").replaceChildren(...[
-    el("div", { class: "bar" }, el("span", {}, left), el("span", {}, right)),
+    el("div", { class: "bar" }, el("span", {}, serverMode === "mock" ? `${left} · MOCK` : left),
+      ["steps", "step", "answer"].includes(screen.t) && source ? el("span", { class: "mem", title: source.clip }, `기억: ${source.task || source.clip}`) : null,
+      el("span", {}, right)),
     box,
     img ? el("div", { class: "pic" }, img) : null,
     el("div", { class: "spacer" }),
@@ -763,11 +791,6 @@ function sidePanel() {
   exampleCard();
   if (capture && !cam) openCamera();
   if (!capture && cam && !(recorder && recorder.state === "recording")) stopCamera();
-  $("state").replaceChildren(
-    el("div", {}, "서버 ", el("b", {}, online === true ? "연결됨" : online === false ? "연결 안 됨" : "확인 중")),
-    el("div", {}, "모드 ", el("b", {}, mode.label), inStudy ? ` · ${session ? session.split("/")[0] : "세션 기다리는 중"}` : "",
-      serverMode === "mock" ? " · MOCK (API 키 없음)" : ""),
-    source ? el("div", {}, "답한 기억 ", el("b", {}, source.task || "?"), el("span", { class: "clip" }, source.clip)) : null);
 }
 
 async function checkServer() {

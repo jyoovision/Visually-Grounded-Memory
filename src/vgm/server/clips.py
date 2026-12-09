@@ -6,7 +6,9 @@
 - GET    /api/clips/{id}/trace  마지막으로 기억을 만들 때의 기록 (개발자 화면)
 - DELETE /api/clips/{id}        클립과 그 기억을 함께 지운다 (원본 영상은 data/videos/에 남는다)
 - GET    /files/{path}          데이터 폴더의 근거 이미지(jpg)만
-- GET    /api/example           예제(README 클립): 모드(mock/live), 예시 질문, 예제 기억의 상태
+- GET    /api/clips/{id}/video  클립 영상 (화면에서 무슨 클립인지 보여 준다)
+- GET    /api/example           예제(README 클립): 모드(mock/live), 숙련자가 한 말, 예시 질문, 예제 기억의 상태
+- GET    /api/example/video     예제 영상
 - POST   /api/example           예제 영상으로 기억 만들기. {"mock": true}거나 API 키가 없으면 mock (vgm/example.py)
 
 한 클립을 처리한 기록은 data/clips/<clip_id>/trace.json에 남겨, 서버를 다시 켜도 개발자 화면에서 볼 수 있다.
@@ -26,7 +28,7 @@ from fastapi.responses import FileResponse
 
 from vgm.capture import load_clip, register_clip
 from vgm.example import (
-    MOCK_ONLY_EXAMPLE, QUESTIONS, example_clip_id, is_mock, mark, mock_providers, register_example,
+    EXAMPLE_SAID, MOCK_ONLY_EXAMPLE, QUESTIONS, VIDEO, example_clip_id, is_mock, mark, mock_providers, register_example,
 )
 from vgm.memory_store import load_memory, load_scene
 from vgm.represent import build_memories
@@ -146,11 +148,16 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
         registered = (settings.clips_dir / clip_id / "clip.json").exists()
         return {
             "mode": "mock" if ctx.mock else "live",
+            "said": EXAMPLE_SAID,
             "questions": QUESTIONS,
             "clip_id": clip_id,
             **(ctx.clip_state(clip_id) if registered else {"state": None}),
             "mock": is_mock(clip_id, settings),
         }
+
+    @app.get("/api/example/video")
+    def example_video() -> FileResponse:
+        return FileResponse(VIDEO, media_type="video/mp4")
 
     @app.post("/api/example", status_code=202)
     def make_example(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
@@ -212,6 +219,17 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
             "scene": scene.model_dump() if scene else None,
             "conditions": ctx.conditions(clip_id),
         }
+
+    @app.get("/api/clips/{clip_id}/video")
+    def clip_video(clip_id: str) -> FileResponse:
+        try:
+            clip = load_clip(clip_id, settings)
+        except FileNotFoundError as error:
+            raise HTTPException(404, str(error)) from error
+        path = settings.resolve(clip.video_path)
+        if not path.is_file():
+            raise HTTPException(404, f"영상 파일이 없습니다: {clip.video_path}")
+        return FileResponse(path, media_type={".mov": "video/quicktime", ".webm": "video/webm"}.get(path.suffix.lower(), "video/mp4"))
 
     @app.get("/api/clips/{clip_id}/trace")
     def get_trace(clip_id: str) -> list[dict[str, Any]]:
