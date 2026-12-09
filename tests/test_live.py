@@ -80,7 +80,7 @@ def test_glasses_simulator_shows_steps_with_evidence(live, page):
     url, _ = live
     page.goto(url + "/glasses")
     page.wait_for_load_state("networkidle")
-    page.keyboard.press("Enter")                                   # 메뉴: 데모
+    page.keyboard.press("Enter")                                   # 메뉴: 질문하기
     page.wait_for_function("screen.t === 'idle'")
     page.fill("#question", QUESTION)
     page.press("#question", "Enter")                               # 글로 묻기
