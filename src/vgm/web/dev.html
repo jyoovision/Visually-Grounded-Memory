@@ -25,6 +25,8 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif; }
 header { display: flex; gap: 12px; align-items: center; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+.back { flex: none; margin-left: 0; font-size: 12px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px 3px 8px; white-space: nowrap; }
+.back:hover { color: var(--ink); border-color: var(--hud, #44ff96); }
 header h1 { font-size: 15px; margin: 0; }
 header a { color: var(--muted); font-size: 12px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
@@ -122,10 +124,10 @@ details.clip-toggle > div { padding: 8px; }
 </head>
 <body>
 <header>
+  <a class="back" href="/" title="Hub (허브)">← Hub</a>
   <h1>Visually Grounded Memory · 개발자 뷰</h1>
   <span class="dot" id="dot"></span><span class="small muted" id="conn">연결 중…</span>
   <span class="small muted" id="models"></span>
-  <a href="/">Hub →</a>
   <label class="follow"><input type="checkbox" id="follow" checked> 새 영상이 들어오면 따라가기</label>
 </header>
 <div class="layout">
