@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Visually Grounded Memory</title>
-<!-- 허브 (/): vgm start 가 여는 첫 화면.
+<!-- 허브 (/): vgm start 가 여는 첫 화면. 제목 · 수상 표시 · 핵심 메시지 · 상태.
      시작하기(→ /expert, 배경에 예제 영상) · 4단계 길잡이(Capture·Represent → /expert, Transfer → /novice, Verify → /study) ·
      안경 줄(상태 + 그때 필요한 버튼 하나). 안경 연결 명령은 서버가 도는 컴퓨터에서 연 경우에만, macOS에서만 (server/hub.py) -->
 <style>
@@ -15,12 +15,15 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, #0f1d16 0%, var(--bg) 60%); background-color: var(--bg);
-  color: var(--ink); font: 15px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  color: var(--ink); font: 15px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; word-break: keep-all; }
 main { max-width: 920px; min-height: 100%; margin: 0 auto; padding: 40px 16px; display: flex; flex-direction: column; justify-content: center; }
 
 header { text-align: center; margin-bottom: 26px; }
 h1 { font-size: 30px; margin: 0; letter-spacing: -.02em; }
-.tagline { margin-top: 6px; color: var(--muted); font-size: 14.5px; }
+.award { display: inline-block; margin-top: 10px; font: 600 12px ui-monospace, Menlo, monospace; letter-spacing: .04em; color: #f2c94c;
+  text-decoration: none; border: 1px solid rgba(242,183,5,.45); background: rgba(242,183,5,.08); border-radius: 99px; padding: 4px 12px; }
+.award:hover { border-color: #f2b705; }
+.tagline { margin-top: 12px; color: #b7c3cb; font-size: 15px; }
 .state { margin-top: 14px; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted);
   border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; background: rgba(14,18,21,.7); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
@@ -29,20 +32,22 @@ h1 { font-size: 30px; margin: 0; letter-spacing: -.02em; }
 
 /* 시작하기: 배경에 예제 영상(숙련자가 가리키며 설명)이 소리 없이 돈다 */
 a.start { position: relative; display: block; overflow: hidden; text-decoration: none; color: var(--ink);
-  border: 1px solid #2f5a44; border-radius: 18px; aspect-ratio: 16 / 6.2; min-height: 220px; background: #0b1410;
+  border: 1px solid #2f5a44; border-radius: 18px; aspect-ratio: 16 / 7; min-height: 300px; background: #0b1410;
   transition: border-color .15s, transform .15s, box-shadow .15s; }
 a.start:hover { border-color: var(--hud); transform: translateY(-2px); box-shadow: 0 10px 40px rgba(68,255,150,.08); }
 a.start video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
-a.start .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,9,11,.92) 0%, rgba(7,9,11,.6) 45%, rgba(7,9,11,.05) 100%); }
+a.start .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,9,11,.94) 0%, rgba(7,9,11,.78) 50%, rgba(7,9,11,.15) 100%); }
 a.start .body { position: absolute; left: 30px; bottom: 26px; right: 30px; }
 a.start .go { font-size: 30px; font-weight: 700; display: flex; align-items: center; gap: 12px; }
 a.start .go span { color: var(--hud); transition: transform .15s; } a.start:hover .go span { transform: translateX(4px); }
 a.start .flow { margin-top: 4px; font: 600 13px ui-monospace, Menlo, monospace; letter-spacing: .14em; color: var(--hud); }
-a.start .what { margin-top: 8px; color: #b7c3cb; font-size: 14px; max-width: 600px; }
+a.start .what { margin: 12px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; max-width: 640px; font-size: 14px; }
+a.start .what dt { font: 600 11.5px ui-monospace, Menlo, monospace; letter-spacing: .1em; color: var(--hud); padding-top: 2px; }
+a.start .what dd { margin: 0; color: #c3ced5; }
 
 /* 4단계 길잡이 */
 .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-.steps a { display: block; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+.steps a { display: flex; flex-direction: column; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
   border-radius: 14px; padding: 13px 14px; transition: border-color .15s; }
 .steps a:hover { border-color: #2f5a44; }
 .steps .n { font: 600 11.5px ui-monospace, Menlo, monospace; letter-spacing: .14em; color: var(--hud); }
@@ -80,7 +85,8 @@ footer a { color: var(--muted); text-decoration: none; } footer a:hover { color:
 <main>
   <header>
     <h1>Visually Grounded Memory</h1>
-    <div class="tagline">숙련자의 말과 손짓 → 장면에 근거한 기억 → 초보자의 안경 안내</div>
+    <a class="award" href="https://meta.kaist.ac.kr/board/post/2389/?lang=ko" target="_blank" rel="noopener">🏅 KAIST XR·AI Hackathon 2026 · Excellence Award</a>
+    <div class="tagline">“한 번의 설명을, 혼자서도 따라 할 수 있는 작업 가이드로.”</div>
     <div class="state" id="state"><i class="dot"></i>서버 확인 중…</div>
   </header>
 
@@ -90,15 +96,18 @@ footer a { color: var(--muted); text-decoration: none; } footer a:hover { color:
     <div class="body">
       <div class="go">시작하기 <span>→</span></div>
       <div class="flow">EXPERT → NOVICE</div>
-      <div class="what">숙련자의 설명을 영상으로 담아 기억으로 만들고, 그 기억을 안경에 물어 혼자 해 봅니다.</div>
+      <dl class="what">
+        <dt>문제</dt><dd>CNC 조작반처럼 복잡한 전문 장비는 숙련자의 설명을 듣더라도, 초보자가 혼자서 정확히 따라 하기 어렵습니다.</dd>
+        <dt>해결</dt><dd>숙련자의 설명을 단계별 절차, 시각적 지시 대상, 전문 용어 해설로 구조화하여, 혼자 작업할 때 스마트 안경으로 다시 안내합니다.</dd>
+      </dl>
     </div>
   </a>
 
   <nav class="steps">
-    <a href="/expert"><span class="n">① CAPTURE</span><b>설명을 영상으로</b><small>예제 · 웹캠 · 업로드</small></a>
-    <a href="/expert"><span class="n">② REPRESENT</span><b>단계와 bounding box</b><small>기억이 만들어지는 과정</small></a>
-    <a href="/novice"><span class="n">③ TRANSFER</span><b>안경이 안내</b><small>모의 CNC로 혼자 해 보기</small></a>
-    <a href="/study"><span class="n">④ VERIFY</span><b>사람 실험</b><small>영상만 vs 안경 안내</small></a>
+    <a href="/expert"><span class="n">① CAPTURE</span><b>숙련자의 설명을 기록</b><small>말과 시연을 영상으로</small></a>
+    <a href="/expert"><span class="n">② REPRESENT</span><b>설명을 구조화된 기억으로</b><small>절차 분리 · 지시 대상 시각 연결(BBox) · 용어 풀이</small></a>
+    <a href="/novice"><span class="n">③ TRANSFER</span><b>숙련자 없이, 혼자서도</b><small>안경으로 단계별 안내 · 자유로운 질문</small></a>
+    <a href="/study"><span class="n">④ VERIFY</span><b>실제 효과 검증</b><small>한 번 보고 수행 vs 안경 도움받아 수행</small></a>
   </nav>
 
   <section class="glasses">
