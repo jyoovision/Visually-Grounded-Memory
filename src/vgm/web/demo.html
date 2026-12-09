@@ -62,6 +62,8 @@ body.expert #transfer, body.novice #capture, body.novice #represent { display: n
 .cap button.main { background: #12261b; border-color: #2f5a44; }
 .cap button:disabled { opacity: .45; cursor: default; }
 .cap .link { background: none; border: 0; padding: 0; color: var(--muted); font-size: 12px; text-decoration: underline; }
+.cap .done { font-size: 13px; padding: 9px 10px; border-radius: 10px; border: 1px solid #2f5a44; color: var(--hud); }
+.cap .done span { color: var(--muted); }
 .cap .hint { font-size: 12px; color: var(--hud); min-height: 1em; }
 .pane { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 .pane > .label { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); min-height: 34px; }
@@ -120,7 +122,9 @@ body.expert #transfer, body.novice #capture, body.novice #represent { display: n
       <div class="mode" id="capMode">서버 확인 중…</div>
       <div class="btns">
         <div class="opt"><button type="button" class="main" id="capExample">▶ 예제 클립 넣기</button>
-          <button type="button" class="link" id="capMock" hidden>API 비용 없이 mock으로</button></div>
+          <div class="done" id="capDone" hidden></div>
+          <button type="button" class="link" id="capMock" hidden>API 비용 없이 mock으로</button>
+          <button type="button" class="link" id="capReal" hidden>실제 모델로 다시 만들기 · API 비용</button></div>
         <div class="opt"><button type="button" id="capWebcam">● 웹캠으로 촬영 (안경 카메라)</button>
           <button type="button" class="link" id="capCancel" hidden>촬영 취소</button></div>
         <div class="opt"><button type="button" id="capUpload">⇪ 영상 파일 올리기</button>
@@ -267,14 +271,21 @@ function capture(clips) {
        el("div", { class: "aside" }, "키를 넣기 전에는 MOCK 모드예요. 예제 클립으로 기억이 만들어지는 과정을 미리 볼 수 있어요.")]
     : [el("b", {}, "✓ API 키 있음"), " · 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
   const built = example && example.state === "done";
+  // 키가 있고 예제 기억이 이미 있으면 큰 버튼을 치운다: 다시 만들기는 작은 링크로만 (실제 모델은 API 비용이라 한 번 더 묻는다)
+  const settled = built && !mock && !busy;
+  $("capExample").hidden = settled;
   $("capExample").textContent = busy ? "기억을 만드는 중…" : `${built ? "↺ 예제 클립 다시 넣기" : "▶ 예제 클립 넣기"}${mock ? " (mock)" : ""}`;
   $("capExample").disabled = busy || recordingNow();
+  $("capDone").hidden = !settled;
+  $("capDone").replaceChildren("✓ 예제 기억 있음 ", el("span", {}, example && example.mock ? "· mock으로 만듦" : "· 실제 모델로 만듦"));
+  $("capReal").hidden = !settled || recordingNow();
   capBusy = busy;
   $("capUpload").disabled = busy || mock || recordingNow();
   $("capWebcam").title = mock ? "API 키가 필요합니다" : !sim() ? "안경 칸이 시뮬레이터일 때" : "";
   live();
   $("capUpload").title = mock ? "API 키가 필요합니다" : "";
   $("capMock").hidden = mock || mode === null || busy || recordingNow();
+  $("capMock").textContent = built ? "mock으로 다시 보기 (API 비용 없음)" : "API 비용 없이 mock으로";
   $("capReset").hidden = !built || busy;
 }
 function el(tag, attrs, ...children) {
@@ -292,6 +303,9 @@ async function putExample(mock) {
 }
 $("capExample").onclick = () => putExample(false);
 $("capMock").onclick = () => putExample(true);
+$("capReal").onclick = () => {
+  if (confirm("실제 Whisper와 모델로 예제 기억을 다시 만들어요 (1~2분, API 비용). 다시 만들까요?")) putExample(false);
+};
 // 웹캠 촬영: 안경 시뮬레이터가 카메라를 열고 녹화한다. 그 화면과 녹화 버튼은 이 칸에 (glasses.html notifyParent)
 let simScreen = null, simCam = null, capBusy = false;
 const recordingNow = () => simScreen && (simScreen.t === "captureReady" || simScreen.t === "recording");

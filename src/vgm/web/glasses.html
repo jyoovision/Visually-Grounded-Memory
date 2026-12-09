@@ -93,6 +93,8 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .example .mode b { color: var(--warn, #ffc857); font-weight: 700; letter-spacing: .04em; }
 .example .mode b.live { color: var(--hud); }
 .example #exampleButton { width: 100%; }
+.example .done { font-size: 13px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); color: var(--hud); }
+.example .done span { color: var(--muted); }
 .example .clip { margin-bottom: 10px; }
 .example .clip video { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 16 / 9; }
 .example .said { font-size: 12px; color: var(--ink); margin-top: 6px; }
@@ -126,8 +128,10 @@ body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 데모
       <div class="clip"><video id="exampleVideo" controls playsinline preload="metadata"></video>
         <div class="said" id="exampleSaid"></div></div>
       <button type="button" id="exampleButton">예제로 기억 만들기</button>
-      <button type="button" class="linkish" id="exampleReset" hidden>처음으로 (예제 기억 지우기)</button>
+      <div class="done" id="exampleDone" hidden></div>
       <button type="button" class="linkish" id="exampleMock" hidden>API 비용 없이 mock으로 보기</button>
+      <button type="button" class="linkish" id="exampleReal" hidden>실제 모델로 다시 만들기 · API 비용</button>
+      <button type="button" class="linkish" id="exampleReset" hidden>처음으로 (예제 기억 지우기)</button>
     </div>
     <div class="card pad">
       <h2>오른쪽 안경다리 · 터치패드</h2>
@@ -605,6 +609,13 @@ function exampleCard() {
     : [el("b", { class: "live" }, "API 키 있음"), " 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
   $("exampleButton").textContent = busy ? "기억을 만드는 중…" : `${built ? "↺ 예제로 기억 다시 만들기" : "▶ 예제로 기억 만들기"}${mock ? " (mock)" : ""}`;
   $("exampleButton").disabled = !!busy || online !== true;
+  // 키가 있고 예제 기억이 이미 있으면 큰 버튼을 치운다: 다시 만들기는 작은 링크로만 (실제 모델은 API 비용이라 한 번 더 묻는다)
+  const settled = built && !mock && !busy;
+  $("exampleButton").hidden = settled;
+  $("exampleDone").hidden = !settled;
+  $("exampleDone").replaceChildren("✓ 예제 기억 있음 ", el("span", {}, example && example.mock ? "· mock으로 만듦" : "· 실제 모델로 만듦"));
+  $("exampleReal").hidden = !settled;
+  $("exampleMock").textContent = built ? "mock으로 다시 보기 (API 비용 없음)" : "API 비용 없이 mock으로 보기";
   $("exampleMock").hidden = mock || serverMode === null;
   $("exampleMock").disabled = !!busy;
   $("exampleReset").hidden = !built || !!busy;
@@ -619,6 +630,9 @@ function exampleCard() {
 const toHud = () => { if (document.body.classList.contains("embed")) scrollTo({ top: 0, behavior: "smooth" }); };
 $("exampleButton").onclick = () => { toHud(); makeExample(false); };
 $("exampleMock").onclick = () => { toHud(); makeExample(true); };
+$("exampleReal").onclick = () => {
+  if (confirm("실제 Whisper와 모델로 예제 기억을 다시 만들어요 (1~2분, API 비용). 다시 만들까요?")) { toHud(); makeExample(false); }
+};
 // 무엇을 기억했는지 (안경 Guide.kt Remembered.from)
 function remembered(state) {
   const memory = state.memory;
