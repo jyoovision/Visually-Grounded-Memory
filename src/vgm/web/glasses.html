@@ -129,10 +129,6 @@ body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 데모
       <button type="button" class="linkish" id="exampleReset" hidden>처음으로 (예제 기억 지우기)</button>
       <button type="button" class="linkish" id="exampleMock" hidden>API 비용 없이 mock으로 보기</button>
     </div>
-    <div class="card example" id="questionsCard" hidden>
-      <h2>예시 질문</h2>
-      <div class="qs" id="exampleQuestions"></div>
-    </div>
     <div class="card pad">
       <h2>오른쪽 안경다리 · 터치패드</h2>
       <div class="temple">
@@ -142,6 +138,10 @@ body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 데모
       </div>
       <button type="button" id="padBack" class="back" title="Esc">●● 두 번 탭 · 뒤로</button>
       <div class="keys">키보드 <kbd>Enter</kbd> 탭 · <kbd>←</kbd><kbd>→</kbd> 쓸기 · <kbd>Esc</kbd> 뒤로</div>
+    </div>
+    <div class="card example" id="questionsCard" hidden>
+      <h2>예시 질문</h2>
+      <div class="qs" id="exampleQuestions"></div>
     </div>
     <div class="card" id="askCard">
       <h2>말 대신 글로 묻기</h2>
@@ -804,6 +804,7 @@ function askHint(canAsk = isHud(screen) && screen.t !== "thinking") {
 // 오른쪽 칸: 글로 묻기는 묻는 화면에서만, 카메라는 장면 기록하기에서만
 function sidePanel() {
   const canAsk = isHud(screen) && screen.t !== "thinking";
+  $("askCard").hidden = serverMode === "mock";   // MOCK은 예시 질문만 답한다 → 직접 적어 묻는 칸은 키가 있을 때만
   $("question").disabled = !canAsk; $("askButton").disabled = !canAsk;
   askHint(canAsk);
   $("micOn").hidden = screen.t !== "listening";

@@ -116,13 +116,8 @@ def test_mock_example_in_glasses_simulator(settings, page, monkeypatch):
         page.wait_for_function(
             "[...document.querySelectorAll('#hud img')].some(i => i.complete && i.naturalWidth > 0)", timeout=10_000
         )
-        page.fill("#question", "스핀들은 어떻게 켜?")              # 예시가 아닌 질문
-        page.press("#question", "Enter")
-        page.wait_for_function("screen.t === 'message'")
-        assert page.evaluate("screen.meta") == "MOCK"
+        assert not page.is_visible("#askCard")                    # 직접 적어 묻기는 키가 있을 때만
         page.goto("about:blank")  # 서버를 끄기 전에 화면을 닫는다
-        # 예시가 아닌 질문의 400은 의도한 것 (나머지 오류는 page fixture가 그대로 잡는다)
-        page.errors[:] = [e for e in page.errors if "/api/ask" not in e]
 
 
 def test_demo_page_expert_then_novice(settings, page, monkeypatch):
