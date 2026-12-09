@@ -120,6 +120,8 @@ for (let i = 1; i <= QUESTION.length; i++) {
 }
 await sleep(900);
 await sim(`document.getElementById('askForm').requestSubmit(); 1`);
+// 보내면 칸이 비워진다. GIF에서는 무엇을 물었는지 남게 다시 채운다
+await sim(`document.getElementById('question').value = ${JSON.stringify(QUESTION)}; 1`);
 for (let i = 0; i < 80 && (await sim("screen.t")) === "thinking"; i++) await sleep(250);
 await sleep(2200);                                                             // 단계 목록
 const steps = [['[data-k="MDI"]', '[data-k="MDI"]'], ["#kFeed svg", '#kFeed [data-i="11"]'], ['[data-k="CS"]', '[data-k="CS"]']];
