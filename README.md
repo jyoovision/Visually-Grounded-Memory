@@ -88,7 +88,7 @@ pytest                        # API 키 없이 실행된다
 **2. 키 없이 예제 해 보기 (MOCK)**
 
 ```bash
-scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연다
+scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연다 (끄기: 이 터미널에서 Ctrl+C)
 ```
 
 데모 화면 **EXPERT** 탭의 CAPTURE 칸에서 **예제 클립 넣기 (mock)** → Represent 칸에서 받아 적기 → 단계 → 대상 찾기 → bounding box가 채워지는 것을 보고 → **NOVICE** 탭에서 **예시 질문**을 눌러 안경 화면의 안내와 근거 장면을 봅니다. 예제는 README 클립([`examples/demo_mdi/`](examples/demo_mdi/))이고, 키가 없으면 받아 적기와 모델 응답은 한 번 실제로 돌려 저장해 둔 기록을 씁니다. 프레임 뽑기, bounding box, 저장, 화면은 실제로 돕니다. 터미널에서는 `vgm example`.
@@ -97,7 +97,8 @@ scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연�
 
 ```bash
 cp .env.example .env          # OPENAI_API_KEY 채우기 (모델은 VGM_LLM_MODEL)
-scripts/start.sh stop && scripts/start.sh --no-glasses
+# 켜 둔 서버를 Ctrl+C로 끄고 다시 켠다 (.env는 켤 때 읽는다)
+scripts/start.sh --no-glasses
 ```
 
 같은 **예제 클립 넣기**가 실제 Whisper와 모델로 돌고(1~2분), 자유 질문과 말로 묻기가 열립니다.

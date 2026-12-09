@@ -85,11 +85,14 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 scripts/start.sh                # 준비물 확인 → VGM 서버 → 안경(핫스팟) 연결·화면 미러 → 데모 화면 창 (macOS)
 scripts/start.sh --wifi         # 안경이 붙어 있는 Wi-Fi 그대로 (macOS)
 scripts/start.sh --no-glasses   # 안경 없이 (모든 OS)
+scripts/start.sh --background   # 켜 두고 터미널을 바로 돌려받기 (위 어느 것에나 붙인다)
 scripts/start.sh status         # 무엇이 켜져 있는지
-scripts/start.sh stop           # 모두 끄기
+scripts/start.sh stop           # 모두 끄기 (--background로 켰거나 다른 터미널에서 켠 것)
 ```
 
 단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 화면**(`/`)을 엽니다 (macOS는 Chrome 앱 창, Linux는 기본 브라우저). 화면이 없는 서버(ssh 접속)에서는 주소만 알려 주니, `ssh -L 8000:localhost:8000 <서버>`로 접속해 내 컴퓨터에서 `http://localhost:8000/`을 엽니다. `http://<서버 주소>:8000`으로 열면 브라우저가 웹캠·마이크를 막습니다. 안경을 연결했으면 안경 칸이 실물 안경(미러 창 자리), `--no-glasses`면 안경 시뮬레이터입니다.
+
+켠 뒤에는 터미널에 붙어 올리기·기억 만들기·질문 기록을 보여 줍니다. **Ctrl+C**(또는 터미널 닫기)로 서버와 안경 미러·연결을 모두 끕니다. `.env`는 서버가 켜질 때 읽으므로, 키를 바꾸면 Ctrl+C로 끄고 다시 켭니다.
 
 ```
 EXPERT (Capture → Represent)                        NOVICE (Transfer)        V 키, ?view=expert|novice
