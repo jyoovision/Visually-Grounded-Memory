@@ -42,7 +42,7 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 | 테스트 | 명령 | 무엇을 | 언제 (GitHub Actions) |
 | --- | --- | --- | --- |
 | 기본 | `pytest` | 파이프라인·서버·웹 API (가짜 ASR·LLM, API 키 없음) | push·PR마다 |
-| 브라우저 화면 | `pip install -e '.[browser]'` 후 `pytest` | 화면마다 JS 오류 없이 열리는지, 안경 시뮬레이터 조작, 모의 CNC (Playwright. playwright가 없으면 건너뜀) | push·PR마다 |
+| 브라우저 화면 | `pip install -e '.[browser]'` 후 `pytest` | 화면마다 JS 오류 없이 열리는지, 허브 → 시작하기 → EXPERT(예제 mock) → NOVICE(예시 질문), 안경 시뮬레이터 조작, 모의 CNC (Playwright. playwright가 없으면 건너뜀) | push·PR마다 |
 | 안경 앱 빌드 | `cd glasses && ./gradlew assembleDebug` | 안경 앱이 빌드되는지 (Java 17, Android SDK) | push·PR마다, APK를 결과물로 남김 |
 | 예제 MOCK | `pytest tests/test_example.py` | 키 없이 예제 영상으로 기억 만들기(예제 기록) → 예시 질문, 자유 질문·내 영상은 거절 | push·PR마다 |
 | 실제 API | `VGM_LIVE=1 pytest tests/test_live.py -v -s` | README 클립(`examples/demo_mdi/demo_mdi.mp4`)으로 받아 적기 → 단계 → bounding box → 질문 → 시뮬레이터 화면까지. API 비용이 든다 | 직접 돌릴 때만 (`gh workflow run live.yml`) |
@@ -209,7 +209,7 @@ Visually-Grounded-Memory/
 │   ├── study/records.py      실험 세션 기록 저장·읽기
 │   ├── providers/            llm.py (OpenAI 호환) · asr.py (Whisper, 받아 적기 API)
 │   ├── server/               FastAPI 서버: app.py(조립·화면) · clips.py(올리기·기억 만들기) · ask.py(질문) ·
-│   │                         study.py(실험) · events.py(실시간) · hub.py(허브 명령) · videos.py(ffmpeg)
+│   │                         study.py(실험) · events.py(실시간) · hub.py(허브의 안경 연결) · videos.py(ffmpeg)
 │   └── web/                  화면: hub.html(/) · app.html(/expert, /novice) · glasses.html · dev.html · study.html · cnc.html
 ├── scripts/
 │   ├── start.sh              예전 켜는 방법 (vgm start로 넘겨 준다)
