@@ -10,7 +10,7 @@
      말로 묻기는 마이크, 글로 묻기 칸은 말 대신. 장면 기록하기는 웹캠(또는 파일)으로 찍어 보낸다.
      주소 옵션: ?open=demo|study|tutorial|capture (그 화면으로 바로) · ?ask=질문 (열자마자 데모로 묻기) · ?embed=1 (머리말 없이)
      데모 화면(/)에 끼워 넣으면(?embed=1&view=expert|novice) 예제 카드는 데모 화면의 CAPTURE 칸이 맡고,
-     EXPERT에서는 장면 기록하기, NOVICE에서는 묻기(예시 질문, 글로 묻기)만 보인다 (setView) -->
+     예시 질문은 NOVICE에서만 보인다. 탭에 따라 안경 화면도 바뀐다 (setView) -->
 <style>
 :root {
   --bg: #0b0d10; --panel: #14181d; --ink: #eef1f5; --muted: #8b94a3; --line: #252b33;
@@ -100,7 +100,7 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .example .linkish { margin-right: 12px; }
 /* 데모 화면에 끼워 넣으면: 예제 카드는 CAPTURE 칸이 맡고, EXPERT에서는 묻는 카드를 숨긴다 */
 body.embed #exampleCard { display: none; }
-body.view-expert #questionsCard, body.view-expert #askCard { display: none; }
+body.view-expert #questionsCard { display: none; }
 .example .qs { margin-top: 0; }
 .hud .bar .mem { flex: 1; min-width: 0; text-align: center; padding: 0 2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 .example .qs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -132,14 +132,6 @@ body.view-expert #questionsCard, body.view-expert #askCard { display: none; }
       <h2>예시 질문</h2>
       <div class="qs" id="exampleQuestions"></div>
     </div>
-    <div class="card" id="askCard">
-      <h2>말 대신 글로 묻기</h2>
-      <form class="ask" id="askForm">
-        <input id="question" autocomplete="off">
-        <button id="askButton">묻기</button>
-      </form>
-      <div class="mic" id="micOn" hidden>마이크로 듣는 중 · 말한 뒤 탭</div>
-    </div>
     <div class="card pad">
       <h2>오른쪽 안경다리 · 터치패드</h2>
       <div class="temple">
@@ -149,6 +141,14 @@ body.view-expert #questionsCard, body.view-expert #askCard { display: none; }
       </div>
       <button type="button" id="padBack" class="back" title="Esc">●● 두 번 탭 · 뒤로</button>
       <div class="keys">키보드 <kbd>Enter</kbd> 탭 · <kbd>←</kbd><kbd>→</kbd> 쓸기 · <kbd>Esc</kbd> 뒤로</div>
+    </div>
+    <div class="card" id="askCard">
+      <h2>말 대신 글로 묻기</h2>
+      <form class="ask" id="askForm">
+        <input id="question" autocomplete="off">
+        <button id="askButton">묻기</button>
+      </form>
+      <div class="mic" id="micOn" hidden>마이크로 듣는 중 · 말한 뒤 탭</div>
     </div>
     <div class="card" id="cameraCard" hidden>
       <h2>안경 카메라 (웹캠)</h2>
