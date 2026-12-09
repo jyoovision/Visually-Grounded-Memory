@@ -266,7 +266,7 @@ function capture(clips) {
   $("capMode").replaceChildren(...(mode === null ? ["서버 확인 중…"] : mock
     ? [el("div", { class: "head" }, "⚠ API 키를 넣어 주세요"),
        el("ol", {}, el("li", {}, el("code", {}, ".env"), " 파일에 ", el("code", {}, "OPENAI_API_KEY=…"), " 넣기"),
-         el("li", {}, "서버 다시 켜기: ", el("code", {}, "scripts/start.sh stop"), " → ", el("code", {}, "scripts/start.sh --no-glasses"))),
+         el("li", {}, "서버 다시 켜기: 서버를 켠 터미널에서 ", el("code", {}, "Ctrl+C"), " → ", el("code", {}, "scripts/start.sh --no-glasses"))),
        el("div", { class: "aside" }, "키를 넣기 전에는 MOCK 모드예요. 예제 클립으로 기억이 만들어지는 과정을 미리 볼 수 있어요.")]
     : [el("b", {}, "✓ API 키 있음"), " · 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
   const built = example && example.state === "done";

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # 데모를 한 번에 켠다: 준비물 확인 → VGM 서버 → 안경 연결(화면 미러 포함) → 데모 화면 창.
 # 단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춘다.
+# 켠 뒤에는 이 터미널에 붙어 서버 기록을 보여 준다. Ctrl+C(또는 터미널 닫기)로 모두 끈다.
 #
 #   scripts/start.sh                 핫스팟으로 안경 연결 (rokid.sh --hot)
 #   scripts/start.sh --wifi          안경이 지금 붙어 있는 Wi-Fi 그대로 (rokid.sh)
 #   scripts/start.sh --no-glasses    안경 없이 (데모 화면의 안경 시뮬레이터가 대신한다)
+#   ... --background                 켜 두고 터미널을 바로 돌려준다 (끄기는 scripts/start.sh stop)
 #   scripts/start.sh status          무엇이 켜져 있는지
-#   scripts/start.sh stop            미러·안경 연결·서버 끄기
+#   scripts/start.sh stop            미러·안경 연결·서버 끄기 (--background로 켰거나 다른 터미널에서 켠 것)
 #
 # 안경 연결(기본, --wifi)은 macOS 전용이다 (scripts/rokid.sh). Linux 등에서는 --no-glasses 로 켜고,
 # 실물 안경은 docs/GLASSES_APP.md 의 "macOS가 아닐 때: 손으로 연결"을 따른다.
@@ -51,10 +53,11 @@ open_page() {
   fi
 }
 
-GLASSES=hot
-case "${1:-}" in
+GLASSES=hot; BACKGROUND=0
+for arg in "$@"; do case "$arg" in
   --wifi) GLASSES=wifi ;;
   --no-glasses) GLASSES=none ;;
+  --background) BACKGROUND=1 ;;
   status)
     step "상태" ""
     up "$SERVER/api/health" && ok "VGM 서버 ($SERVER)" || warn "VGM 서버 꺼짐"
@@ -65,9 +68,8 @@ case "${1:-}" in
     port_pids 8000 | xargs kill 2>/dev/null && echo "VGM 서버를 껐습니다."
     for _ in $(seq 1 20); do [ -z "$(port_pids 8000)" ] && break; sleep 0.25; done   # 다 꺼질 때까지 (곧바로 다시 켜도 옛 서버를 보지 않게)
     exit 0 ;;
-  "") ;;
-  *) sed -n 2,15p "$0"; exit 1 ;;
-esac
+  *) sed -n 2,17p "$0"; exit 1 ;;
+esac; done
 
 # ── 1. 준비물 ────────────────────────────────────────────────────────────
 step 1 "준비물 확인"
@@ -96,13 +98,14 @@ fi
 
 # ── 2. VGM 서버 ──────────────────────────────────────────────────────────
 step 2 "VGM 서버"
+STARTED=0
 if up "$SERVER/api/health"; then
   ok "이미 켜져 있습니다"
   up "$SERVER/glasses" || warn "켜져 있는 서버가 옛 코드입니다 → scripts/start.sh stop 후 다시 실행하세요"
   # .env는 서버가 켜질 때 한 번 읽는다. 키를 넣기 전에 켠 서버는 MOCK 그대로다
   if [ $HAS_KEY = 1 ] && curl -s -m 2 "$SERVER/api/health" | grep -q '"mode":"mock"'; then
     warn "켜져 있는 서버는 키 없이(MOCK) 켠 것입니다. .env의 키는 서버를 다시 켜야 읽습니다"
-    hint "scripts/start.sh stop && scripts/start.sh --no-glasses"
+    hint "그 서버를 켠 터미널에서 Ctrl+C 후 다시 켜기 (또는 scripts/start.sh stop)"
   fi
 else
   if [ -n "$(port_pids 8000)" ]; then
@@ -111,7 +114,7 @@ else
   nohup vgm serve --host :: --port 8000 > "$STATE/server.log" 2>&1 &
   for _ in $(seq 1 30); do up "$SERVER/api/health" && break; sleep 1; done
   up "$SERVER/api/health" || die "서버가 켜지지 않습니다." "기록: $STATE/server.log"
-  ok "켰습니다 (기록: $STATE/server.log)"
+  STARTED=1; ok "켰습니다 (기록: $STATE/server.log)"
 fi
 
 # ── 3. 안경 ────────────────────────────────────────────────────────────
@@ -127,5 +130,27 @@ fi
 step 4 "데모 화면 창"
 open_page "$SERVER/?glasses=$([ "$GLASSES" = none ] && echo sim || echo real)"
 
-printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n'
-printf '  데모 %s/ · 허브 %s/hub · 실험 %s/study · 개발자 %s/dev · 안경 시뮬레이터 %s/glasses\n\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"
+printf '\n  데모 %s/ · 허브 %s/hub · 실험 %s/study · 개발자 %s/dev · 안경 시뮬레이터 %s/glasses\n' "$SERVER" "$SERVER" "$SERVER" "$SERVER" "$SERVER"
+if [ $BACKGROUND = 1 ] || [ $STARTED = 0 ]; then
+  [ $STARTED = 0 ] && warn "서버는 이미 켜져 있던 것을 씁니다. 끄기는 그 서버를 켠 터미널에서 Ctrl+C (또는 scripts/start.sh stop)"
+  printf '\n\033[32m준비 끝.\033[0m 상태: scripts/start.sh status · 끄기: scripts/start.sh stop\n\n'
+  exit 0
+fi
+
+# ── 켜 두기: 이 터미널에 붙어 서버 기록을 보여 주고, Ctrl+C(터미널 닫기)면 모두 끈다 ──
+printf '\n\033[32m준비 끝. 켜져 있습니다.\033[0m 끄려면 \033[1mCtrl+C\033[0m (이 터미널을 닫아도 꺼집니다)\n\n'
+shutdown() {
+  trap - INT TERM HUP
+  printf '\n끄는 중…\n'
+  kill $(jobs -p) 2>/dev/null
+  "$0" stop >/dev/null
+  ok "모두 껐습니다 (다시 켜기: scripts/start.sh$( [ "$GLASSES" = none ] && echo ' --no-glasses'; [ "$GLASSES" = wifi ] && echo ' --wifi'))"
+  exit 0
+}
+trap shutdown INT TERM HUP
+# 화면이 2초마다 묻는 상태 확인(GET)은 빼고, 올리기·기억 만들기·질문(POST·DELETE)과 경고·오류만
+tail -n 0 -F "$STATE/server.log" 2>/dev/null | grep --line-buffered -v '"GET ' &
+while up "$SERVER/api/health"; do sleep 2; done
+kill $(jobs -p) 2>/dev/null
+fail "서버가 꺼졌습니다. 기록: $STATE/server.log"
+exit 1
