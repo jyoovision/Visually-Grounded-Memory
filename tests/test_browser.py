@@ -142,4 +142,6 @@ def test_demo_page_expert_then_novice(settings, page, monkeypatch):
         frame.wait_for_function("screen.t === 'idle'")
         sim.locator("#exampleQuestions button").nth(1).click()        # MDI 버튼은 어디 있어?
         frame.wait_for_function("screen.t === 'answer'", timeout=10_000)
+        page.goto(url + "/")                                          # 다시 열면 늘 EXPERT
+        page.wait_for_function("view === 'expert'")
         page.goto("about:blank")  # 서버를 끄기 전에 화면을 닫는다 (남은 상태 확인 요청이 오류로 잡히지 않게)

@@ -157,7 +157,7 @@ $("devFrame").src = `${location.protocol}//${location.hostname === "localhost" ?
 $("cncFrame").src = `/cnc?scenario=${encodeURIComponent(CNC)}&cursor=${Q.get("cursor") || "small"}`;
 $("cncName").textContent = `대본: ${CNC}`;
 
-// ---- 탭: EXPERT(숙련자의 설명 → 기억) ↔ NOVICE(초보자가 혼자서). 버튼, V 키, ?view=. 마지막 탭은 이 브라우저에 기억 ----
+// ---- 탭: EXPERT(숙련자의 설명 → 기억) ↔ NOVICE(초보자가 혼자서). 버튼, V 키, ?view=. 열 때는 늘 EXPERT ----
 // 안경 시뮬레이터도 따라 바뀐다: EXPERT는 장면 기록하기, NOVICE는 묻기 (glasses.html setView)
 let view = "expert";
 const sim = () => !$("simFrame").hidden && $("simFrame").contentWindow && $("simFrame").contentWindow.setView ? $("simFrame").contentWindow : null;
@@ -167,13 +167,12 @@ function setView(next) {
   document.body.classList.toggle("novice", view === "novice");
   $("viewExpert").classList.toggle("on", view === "expert");
   $("viewNovice").classList.toggle("on", view === "novice");
-  store.set("vgm-demo-view", view);
   glassesLabel();
   if (sim()) sim().setView(view);
 }
 window.setView = setView;  // 안경 시뮬레이터가 "NOVICE로 가서 묻기"에서 부른다
 const legacy = { demo: "novice", all: "expert" };
-setView(legacy[Q.get("view")] || Q.get("view") || store.get("vgm-demo-view") || "expert");
+setView(legacy[Q.get("view")] || Q.get("view") || "expert");
 $("viewExpert").onclick = () => setView("expert");
 $("viewNovice").onclick = () => setView("novice");
 
