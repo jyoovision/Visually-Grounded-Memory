@@ -15,7 +15,7 @@ import json
 
 from pydantic import BaseModel, Field
 
-from vgm.config import Settings, get_settings
+from vgm.config import Settings, get_settings, write_text_atomic
 from vgm.memory_store import load_memories, load_scene, memory_folder, objects_by_id
 from vgm.presentation import present, shown_frame
 from vgm.providers.llm import LabeledImage, MultimodalLLM, get_llm
@@ -184,7 +184,7 @@ def narrated(
             "intro": narration.intro,
             "say": {line.id: line.say for line in narration.steps},
         }
-        path.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_text_atomic(path, json.dumps(saved, ensure_ascii=False, indent=2))
     steps = [s.model_copy(update={"say": saved["say"].get(s.id)}) for s in shown.steps]
     return shown.model_copy(update={"steps": steps}), saved["intro"]
 

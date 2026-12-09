@@ -13,7 +13,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from vgm.config import Settings, get_settings
+from vgm.config import Settings, get_settings, write_text_atomic
 from vgm.ffmpeg import run_tool
 from vgm.schemas import Clip
 
@@ -52,7 +52,7 @@ def register_clip(
         consent=consent,
         created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
-    (folder / "clip.json").write_text(clip.model_dump_json(indent=2), encoding="utf-8")
+    write_text_atomic(folder / "clip.json", clip.model_dump_json(indent=2))
     return clip
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -72,3 +73,14 @@ def get_settings() -> Settings:
         capture_crop_y=float(env.get("VGM_CAPTURE_CROP_Y") or 0.5),
         capture_zoom=float(env.get("VGM_CAPTURE_ZOOM") or 1.0),
     )
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """파일을 한 번에 바꾼다: 임시 파일에 다 쓴 뒤 이름을 바꾼다.
+
+    서버는 기억을 만드는 동안에도 같은 파일(transcript.json, memory.json 등)을 읽는다.
+    그 자리에 바로 쓰면 비운 직후의 빈 파일이나 반쯤 쓴 파일을 읽을 수 있다.
+    """
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)

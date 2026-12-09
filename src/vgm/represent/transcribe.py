@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vgm.config import Settings
+from vgm.config import Settings, write_text_atomic
 from vgm.ffmpeg import run_tool
 from vgm.providers.asr import Transcriber
 from vgm.schemas import Clip, Transcript
@@ -24,7 +24,7 @@ def transcribe_clip(
             return cached
 
     transcript = transcriber.transcribe(_extract_audio(clip, settings))
-    cache.write_text(transcript.model_dump_json(indent=2), encoding="utf-8")
+    write_text_atomic(cache, transcript.model_dump_json(indent=2))
     return transcript
 
 

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from vgm.config import Settings
+from vgm.config import Settings, write_text_atomic
 from vgm.schemas import ClipMemory, Presentation, PresentedProcedure, Scene, SceneObject
 
 MEMORY = "memory.json"
@@ -43,8 +43,8 @@ def save_memory(
     """기억과 물체 목록을 쓴다. folder를 주면 그곳에 쓴다 (Represent가 임시 폴더에 만들 때)."""
     folder = folder or memory_folder(memory.clip_id, settings)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / MEMORY).write_text(memory.model_dump_json(indent=2), encoding="utf-8")
-    (folder / SCENE).write_text(scene.model_dump_json(indent=2), encoding="utf-8")
+    write_text_atomic(folder / MEMORY, memory.model_dump_json(indent=2))
+    write_text_atomic(folder / SCENE, scene.model_dump_json(indent=2))
 
 
 def load_memory(clip_id: str, settings: Settings) -> ClipMemory | None:
@@ -73,9 +73,7 @@ def objects_by_id(scene: Scene | None) -> dict[str, SceneObject]:
 def save_condition(presented: PresentedProcedure, settings: Settings) -> None:
     folder = memory_folder(presented.clip_id, settings) / CONDITIONS
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{presented.presentation}.json").write_text(
-        presented.model_dump_json(indent=2), encoding="utf-8"
-    )
+    write_text_atomic(folder / f"{presented.presentation}.json", presented.model_dump_json(indent=2))
 
 
 def load_condition(
