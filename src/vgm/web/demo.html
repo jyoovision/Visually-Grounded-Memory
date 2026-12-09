@@ -39,7 +39,12 @@ body.expert #transfer, body.novice #capture, body.novice #represent { display: n
 #glasses { grid-area: glasses; } #capture { grid-area: capture; } #represent { grid-area: represent; } #transfer { grid-area: transfer; }
 /* CAPTURE: 숙련자의 설명 영상을 넣고(예제 · 웹캠 · 업로드) 확인한다 */
 .cap { position: absolute; inset: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cap .player { position: relative; }
 .cap video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; display: block; }
+.cap video.live { transform: scaleX(-1); }  /* 웹캠은 거울처럼 */
+.cap .rec { position: absolute; top: 10px; left: 10px; font: 700 12px ui-monospace, Menlo, monospace; color: #fff; background: #e5484d; padding: 3px 8px; border-radius: 6px; letter-spacing: .06em; }
+.cap .livetag { position: absolute; top: 10px; left: 10px; font: 600 12px -apple-system, sans-serif; color: #fff; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 6px; }
+.cap button.recording { background: #3a1416; border-color: #e5484d; }
 .cap .what { font-size: 12.5px; color: var(--muted); }
 .cap .what b { color: var(--ink); font-weight: 600; }
 .cap .what code { font: 11.5px ui-monospace, Menlo, monospace; }
@@ -50,7 +55,9 @@ body.expert #transfer, body.novice #capture, body.novice #represent { display: n
 .cap .mode code { font: 11.5px ui-monospace, Menlo, monospace; color: var(--ink); background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 4px; }
 .cap .mode.live b { color: var(--hud); }
 .cap .mode .aside { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
-.cap .btns { display: grid; gap: 6px; }
+.cap .btns { display: grid; gap: 8px; }
+.cap .opt { display: grid; gap: 4px; }
+.cap .opt .link { justify-self: start; margin-left: 2px; }
 .cap button { font: inherit; font-size: 13px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: #161c21; color: var(--ink); cursor: pointer; text-align: left; }
 .cap button.main { background: #12261b; border-color: #2f5a44; }
 .cap button:disabled { opacity: .45; cursor: default; }
@@ -107,18 +114,20 @@ body.expert #transfer, body.novice #capture, body.novice #represent { display: n
   <section class="pane" id="capture">
     <div class="label"><b>CAPTURE</b><span>숙련자의 설명 영상</span></div>
     <div class="body"><div class="cap">
-      <video id="capVideo" controls playsinline preload="metadata"></video>
+      <div class="player"><video id="capVideo" controls playsinline preload="metadata"></video>
+        <div class="livetag" id="capLive" hidden>안경 카메라 (웹캠)</div><div class="rec" id="capRec" hidden>● REC</div></div>
       <div class="what" id="capWhat"></div>
       <div class="mode" id="capMode">서버 확인 중…</div>
       <div class="btns">
-        <button type="button" class="main" id="capExample">▶ 예제 클립 넣기</button>
-        <button type="button" id="capWebcam">● 웹캠으로 촬영 (안경 카메라)</button>
-        <button type="button" id="capUpload">⇪ 영상 파일 올리기</button>
-        <input type="file" id="capFile" accept="video/*" hidden>
+        <div class="opt"><button type="button" class="main" id="capExample">▶ 예제 클립 넣기</button>
+          <button type="button" class="link" id="capMock" hidden>API 비용 없이 mock으로</button></div>
+        <div class="opt"><button type="button" id="capWebcam">● 웹캠으로 촬영 (안경 카메라)</button>
+          <button type="button" class="link" id="capCancel" hidden>촬영 취소</button></div>
+        <div class="opt"><button type="button" id="capUpload">⇪ 영상 파일 올리기</button>
+          <input type="file" id="capFile" accept="video/*" hidden></div>
       </div>
-      <div><button type="button" class="link" id="capMock" hidden>API 비용 없이 예제를 mock으로</button>
-        <button type="button" class="link" id="capReset" hidden>처음으로 (예제 기억 지우기)</button></div>
       <div class="hint" id="capHint"></div>
+      <div><button type="button" class="link" id="capReset" hidden>처음으로 (예제 기억 지우기)</button></div>
     </div></div>
   </section>
   <section class="pane" id="represent">
@@ -242,9 +251,10 @@ function capture(clips) {
   const busy = clips.some((c) => c.state === "queued" || c.state === "representing");
   const latest = clips[0];
   const src = latest ? `/api/clips/${encodeURIComponent(latest.clip.id)}/video` : "/api/example/video";
-  if (shownClip !== src) { shownClip = src; $("capVideo").src = src; }
+  if (shownClip !== src && !$("capVideo").srcObject) { shownClip = src; $("capVideo").src = src; }
   const isExample = !latest || (example && latest.clip.id === example.clip_id);
-  $("capWhat").replaceChildren(...[
+  if (recordingNow()) $("capWhat").replaceChildren(el("b", {}, "안경 카메라 (웹캠)"), simScreen.t === "recording" ? " · 녹화 중" : " · 녹화 준비");
+  else $("capWhat").replaceChildren(...[
     latest ? el("b", {}, latest.clip.id) : el("b", {}, "예제 클립 (아직 넣지 않음)"),
     latest ? ` · ${Number(latest.clip.duration).toFixed(1)}초 · ${latest.state}${latest.mock ? " · mock" : ""}` : "",
     isExample && example ? el("div", {}, `숙련자: “${example.said}”`) : null,
@@ -258,12 +268,13 @@ function capture(clips) {
     : [el("b", {}, "✓ API 키 있음"), " · 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
   const built = example && example.state === "done";
   $("capExample").textContent = busy ? "기억을 만드는 중…" : `${built ? "↺ 예제 클립 다시 넣기" : "▶ 예제 클립 넣기"}${mock ? " (mock)" : ""}`;
-  $("capExample").disabled = busy;
-  $("capWebcam").disabled = busy || mock || !sim();
-  $("capUpload").disabled = busy || mock;
+  $("capExample").disabled = busy || recordingNow();
+  capBusy = busy;
+  $("capUpload").disabled = busy || mock || recordingNow();
   $("capWebcam").title = mock ? "API 키가 필요합니다" : !sim() ? "안경 칸이 시뮬레이터일 때" : "";
+  live();
   $("capUpload").title = mock ? "API 키가 필요합니다" : "";
-  $("capMock").hidden = mock || mode === null || busy;
+  $("capMock").hidden = mock || mode === null || busy || recordingNow();
   $("capReset").hidden = !built || busy;
 }
 function el(tag, attrs, ...children) {
@@ -281,7 +292,34 @@ async function putExample(mock) {
 }
 $("capExample").onclick = () => putExample(false);
 $("capMock").onclick = () => putExample(true);
-$("capWebcam").onclick = () => { sim().startCapture(); hint("안경 화면에서 ‘동의하고 녹화’를 탭하세요 (Enter). 다시 탭하면 끝내고 보냅니다."); };
+// 웹캠 촬영: 안경 시뮬레이터가 카메라를 열고 녹화한다. 그 화면과 녹화 버튼은 이 칸에 (glasses.html notifyParent)
+let simScreen = null, simCam = null, capBusy = false;
+const recordingNow = () => simScreen && (simScreen.t === "captureReady" || simScreen.t === "recording");
+window.onSimScreen = (s, cam) => { simScreen = s; simCam = cam; live(); };
+function live() {
+  const v = $("capVideo"), on = recordingNow() && simCam;
+  if (on && v.srcObject !== simCam) { v.removeAttribute("src"); v.srcObject = simCam; v.muted = true; v.controls = false; v.classList.add("live"); v.play().catch(() => {}); }
+  if (!on && v.srcObject) { v.srcObject = null; v.muted = false; v.controls = true; v.classList.remove("live"); shownClip = undefined; status(); }
+  const t = simScreen && simScreen.t;
+  $("capLive").hidden = !(on && t === "captureReady");
+  $("capRec").hidden = t !== "recording";
+  const b = $("capWebcam");
+  b.classList.toggle("recording", t === "recording");
+  if (t === "captureReady") { b.textContent = "● 동의하고 녹화 시작"; hint("영상에 찍힌 사람에게 기록 동의를 받았나요? 말로 설명하면서 손으로 가리켜 주세요."); }
+  else if (t === "recording") {
+    const sec = Math.floor((Date.now() - simScreen.startedAt) / 1000);
+    b.textContent = `■ 끝내고 보내기 (${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")})`; hint("");
+  } else { b.textContent = "● 웹캠으로 촬영 (안경 카메라)"; if ($("capHint").textContent.startsWith("영상에 찍힌")) hint(""); }
+  b.disabled = !sim() || mode === "mock" || (capBusy && !recordingNow());
+  $("capCancel").hidden = !recordingNow();
+  if (recordingNow() !== wasRecording) { wasRecording = recordingNow(); status(); }  // 다른 버튼 잠금과 설명 줄을 바로 바꾼다
+}
+let wasRecording = false;
+$("capWebcam").onclick = () => { if (recordingNow()) sim().tap(); else sim().startCapture(); };  // 촬영 → 동의하고 녹화 → 끝내고 보내기
+$("capCancel").onclick = () => {  // 녹화 중이면 녹화를 버리고, 카메라까지 닫는다 (안경: 뒤로 → 장면 기록하기 메뉴)
+  const w = sim(); w.back();
+  if (simScreen && simScreen.t === "captureReady") w.back();
+};
 $("capUpload").onclick = () => $("capFile").click();
 $("capFile").onchange = async () => {
   const file = $("capFile").files[0]; $("capFile").value = "";

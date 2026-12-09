@@ -101,6 +101,7 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 /* 데모 화면에 끼워 넣으면: 예제 카드는 CAPTURE 칸이 맡고, EXPERT에서는 묻는 카드를 숨긴다 */
 body.embed #exampleCard { display: none; }
 body.view-expert #questionsCard { display: none; }
+body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 데모 화면의 CAPTURE 칸에 (notifyParent) */
 .example .qs { margin-top: 0; }
 .hud .bar .mem { flex: 1; min-width: 0; text-align: center; padding: 0 2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 .example .qs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -465,6 +466,7 @@ function openCamera() {  // 여러 번 불려도 한 번만 연다
       cam = stream;
       const v = $("preview"); v.srcObject = cam; v.play();
       $("cameraMsg").hidden = true;
+      notifyParent();
       return cam;
     })
     .catch((error) => { $("cameraMsg").textContent = "카메라나 마이크를 열 수 없습니다: " + error.message; return null; })
@@ -676,9 +678,14 @@ function fit(box, img) {
   }
 }
 
+// 데모 화면에 끼워 넣었으면 지금 화면과 웹캠을 알린다 (CAPTURE 칸이 웹캠 화면과 녹화 버튼을 보여 준다)
+function notifyParent() {
+  if (parent !== window && parent.onSimScreen) parent.onSimScreen({ t: screen.t, startedAt: screen.startedAt }, cam);
+}
 function render() {
   const s = screen;
   sidePanel();
+  notifyParent();
   switch (s.t) {
     case "off":
       $("hud").classList.add("off"); shown = [];
