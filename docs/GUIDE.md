@@ -44,7 +44,8 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 | 기본 | `pytest` | 파이프라인·서버·웹 API (가짜 ASR·LLM, API 키 없음) | push·PR마다 |
 | 브라우저 화면 | `pip install -e '.[browser]'` 후 `pytest` | 화면마다 JS 오류 없이 열리는지, 안경 시뮬레이터 조작, 모의 CNC (Playwright. playwright가 없으면 건너뜀) | push·PR마다 |
 | 안경 앱 빌드 | `cd glasses && ./gradlew assembleDebug` | 안경 앱이 빌드되는지 (Java 17, Android SDK) | push·PR마다, APK를 결과물로 남김 |
-| 실제 API | `VGM_LIVE=1 pytest tests/test_live.py -v -s` | README 클립(`tests/fixtures/demo_mdi.mp4`)으로 받아 적기 → 단계 → bounding box → 질문 → 시뮬레이터 화면까지. API 비용이 든다 | 직접 돌릴 때만 (`gh workflow run live.yml`) |
+| 예제 MOCK | `pytest tests/test_example.py` | 키 없이 예제 영상으로 기억 만들기(예제 기록) → 예시 질문, 자유 질문·내 영상은 거절 | push·PR마다 |
+| 실제 API | `VGM_LIVE=1 pytest tests/test_live.py -v -s` | README 클립(`examples/demo_mdi/demo_mdi.mp4`)으로 받아 적기 → 단계 → bounding box → 질문 → 시뮬레이터 화면까지. API 비용이 든다 | 직접 돌릴 때만 (`gh workflow run live.yml`) |
 
 브라우저는 설치된 Chrome을 쓰고, 없으면 `playwright install chromium`으로 받습니다. 실제 API 테스트를 GitHub Actions에서 돌리려면 키를 한 번 등록합니다 (`.github/workflows/live.yml` 맨 위).
 
@@ -52,8 +53,8 @@ pytest                                # 설치 확인. API 키 없이 돌아갑�
 
 | 변수 | 필수 | 설명 |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | 예 | LLM API 키 |
-| `VGM_LLM_MODEL` | 예 | 단계 정리, 대상 찾기, 질문 고르기, 데모 답에 쓰는 모델. `gpt-6.2-astra` 권장: `gpt-5.4-mini`는 단계를 잘게 쪼개거나 합쳤습니다 |
+| `OPENAI_API_KEY` | 실제 모델에 | LLM API 키. 없으면 MOCK 모드 (아래) |
+| `VGM_LLM_MODEL` | 실제 모델에 | 단계 정리, 대상 찾기, 질문 고르기, 데모 답에 쓰는 모델. `gpt-6.2-astra` 권장: `gpt-5.4-mini`는 단계를 잘게 쪼개거나 합쳤습니다 |
 | `VGM_BOX_MODEL` | 권장 | 물체 위치(사각형)를 찾는 데만 쓰는 모델. 비우면 `VGM_LLM_MODEL`을 씁니다. `gpt-5.4-mini`는 사각형이 물체에서 벗어났고 `gpt-6.2-astra`는 맞았습니다 |
 | `OPENAI_BASE_URL` | 아니오 | OpenAI가 아닌 호환 서버를 쓸 때만 |
 | `VGM_ASR_MODEL` | 아니오 | Whisper 크기: `tiny` / `base` / `small`(기본) / `medium`(권장) / `large-v3`. `small`은 "덮개"를 "덥게"로, 문장 끝 "안 돼"를 빠뜨린 적이 있습니다 |
@@ -108,9 +109,25 @@ scripts/start.sh stop           # 모두 끄기
 | `/study` | 사람 실험: 참가자 표와 결과 → 학습 장면 → 퀴즈(모의 CNC + 질문 배너, 3분) → 기록 저장 (아래 "실험") |
 | `/cnc` | 모의 CNC 조작반. `?scenario=finish`(데모 대본, 기본) `setup` `free`, `?debug=1` 체크리스트, `?cursor=dot` 촬영용 커서 |
 
+### 예제와 MOCK 모드
+
+README 클립(`examples/demo_mdi/demo_mdi.mp4`, "이거 MDI 돌리고 여기 오버라이드 낮춘 다음에 저거 눌러")으로 기억을 만들고 묻습니다.
+
+| | API 키 없음 (MOCK) | API 키 있음 |
+| --- | --- | --- |
+| 예제로 기억 만들기 | 받아 적기와 모델 응답은 `examples/demo_mdi/mock.json`(한 번 실제로 돌린 기록), 프레임 뽑기·bounding box·저장은 실제로 | 실제 Whisper와 모델 (1~2분, API 비용). "mock으로 보기"도 고를 수 있다 |
+| 질문 | 예시 질문 3개만 (`vgm/example.py`의 `QUESTIONS`) | 자유 질문, 말로 묻기 |
+| 내 영상 | 안 됨 (키가 필요하다고 알림) | 됨 |
+
+- 화면: 안경 시뮬레이터(`/glasses`, 데모 화면의 안경 칸)의 **예제로 해 보기**. 위 막대에 `MOCK · API 키 없음`, 개발자 화면에서 mock으로 만든 기억에 `mock` 표시 (`memories/<clip_id>/mock`).
+- 터미널: `vgm example` (키가 없으면 mock, `--mock`으로 강제)
+- 예제 기억의 clip id는 영상 내용으로 정해져서(`demo_mdi-fbcb59ce`) mock으로 만들든 실제로 만들든 같은 자리에 저장됩니다.
+- 프롬프트나 스키마를 바꾸면 기록이 안 맞을 수 있습니다. `tests/test_example.py`가 잡아내고, 키가 있을 때 `vgm example --record`로 다시 만듭니다.
+
 ### 명령줄
 
 ```bash
+vgm example                                               # 예제로 기억 만들고 예시 질문에 답하기 (키 없으면 mock)
 vgm capture data/videos/expert/cnc_demo00.mov --consent   # 클립 등록 → clip id
 vgm represent <clip_id>                                   # 기억과 안내 카드 만들기
 vgm conditions                                            # 규칙을 바꾼 뒤 안내 카드만 다시 (LLM 없음)
@@ -164,7 +181,8 @@ Visually-Grounded-Memory/
 │   └── rokid.sh              안경 무선 연결 (핫스팟/Wi-Fi), 상태, 끄기
 ├── glasses/                  안경 앱 (Rokid Glasses, 안드로이드·코틀린). cd glasses && ./gradlew installDebug
 │   └── app/src/main/java/…   MainActivity(메뉴·화면) · Hud(그리기) · Server(API) · Recorders(녹화·녹음)
-├── tests/                    pytest. 가짜 ASR·LLM으로 API 키 없이 돈다. test_browser(화면) · test_live(실제 API, VGM_LIVE=1) · fixtures/demo_mdi.mp4
+├── examples/demo_mdi/        예제: README 클립(demo_mdi.mp4)과 MOCK 기록(mock.json). vgm example
+├── tests/                    pytest. 가짜 ASR·LLM으로 API 키 없이 돈다. test_example(MOCK) · test_browser(화면) · test_live(실제 API, VGM_LIVE=1)
 └── data/
     ├── videos/               녹화본 한곳: expert/ study/ demo/          ← 올리지 않음
     ├── clips/<clip_id>/      등록된 영상(연결), 전사, 후보 프레임, 처리 기록 ← 생성물

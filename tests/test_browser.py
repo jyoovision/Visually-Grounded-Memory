@@ -95,3 +95,30 @@ def test_cnc_buttons_respond(server, page):
     page.locator('[data-k="MDI"]').first.dispatch_event("pointerdown", {"pointerId": 1})
     page.locator('[data-k="MDI"]').first.dispatch_event("pointerup", {"pointerId": 1})
     page.wait_for_function(f"document.body.innerText !== {before!r}", timeout=3000)
+
+
+def test_mock_example_in_glasses_simulator(settings, page, monkeypatch):
+    """API 키 없이: 예제로 기억 만들기(mock) → 기억하는 중 → 기억했어요 → 예시 질문 → 단계와 근거 장면."""
+    from vgm import example
+
+    monkeypatch.setattr(example, "PACE", 0)
+    with running(create_app(settings)) as url:   # 모델을 주지 않고 키도 없다 → MOCK
+        page.goto(url + "/glasses")
+        page.wait_for_load_state("networkidle")
+        page.get_by_text("MOCK", exact=True).wait_for()
+        page.click("#exampleButton")
+        page.wait_for_function("screen.t === 'saved'", timeout=30_000)
+        assert "3단계" in hud(page)
+        page.locator("#exampleQuestions button").first.click()   # 예시 질문: 절차
+        page.wait_for_function("screen.t === 'steps'", timeout=10_000)
+        page.keyboard.press("Enter")
+        page.wait_for_function("screen.t === 'step'")
+        page.wait_for_function(
+            "[...document.querySelectorAll('#hud img')].some(i => i.complete && i.naturalWidth > 0)", timeout=10_000
+        )
+        page.fill("#question", "스핀들은 어떻게 켜?")              # 예시가 아닌 질문
+        page.press("#question", "Enter")
+        page.wait_for_function("screen.t === 'message'")
+        assert page.evaluate("screen.meta") == "MOCK"
+        # 예시가 아닌 질문의 400은 의도한 것 (나머지 오류는 page fixture가 그대로 잡는다)
+        page.errors[:] = [e for e in page.errors if "/api/ask" not in e]

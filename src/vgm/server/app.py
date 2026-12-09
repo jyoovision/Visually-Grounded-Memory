@@ -31,6 +31,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, Response
 
 from vgm.config import Settings, get_settings
+from vgm.example import MOCK_FILE, MockLLM, load_record
 from vgm.providers.asr import Transcriber
 from vgm.providers.llm import MultimodalLLM
 from vgm.server.ask import add_ask_routes
@@ -53,7 +54,11 @@ def create_app(
     box_llm: MultimodalLLM | None = None,
 ) -> FastAPI:
     """서버를 만든다. 모델을 주지 않으면 .env의 설정으로 연결한다 (테스트에서는 가짜를 준다)."""
-    ctx = Context(settings or get_settings(), transcriber=transcriber, llm=llm, box_llm=box_llm)
+    settings = settings or get_settings()
+    # API 키가 없으면 MOCK 모드: 질문은 예제 기록으로 답하고, 기억은 예제 영상으로만 만든다 (vgm/example.py)
+    mock = llm is None and not settings.llm_api_key and MOCK_FILE.exists()
+    ctx = Context(settings, transcriber=transcriber, llm=MockLLM(load_record()) if mock else llm,
+                  box_llm=box_llm, mock=mock)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -74,7 +79,9 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         s = ctx.settings
-        return {"ok": True, "llm_model": s.llm_model, "box_model": s.box_model or s.llm_model,
+        if ctx.mock:
+            return {"ok": True, "mode": "mock", "llm_model": "mock", "box_model": "mock", "asr_model": "mock"}
+        return {"ok": True, "mode": "live", "llm_model": s.llm_model, "box_model": s.box_model or s.llm_model,
                 "asr_model": s.asr_model}
 
     add_clip_routes(app, ctx)

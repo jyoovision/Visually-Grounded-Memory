@@ -87,6 +87,14 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .camera .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12.5px; text-align: center; padding: 10px; }
 .camera .rec { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 2px 9px; border-radius: 99px; }
 .camera .rec::before { content: "● "; color: var(--rec); animation: blink 1s infinite; }
+.example .mode { font-size: 12px; color: var(--muted); margin-bottom: 8px; line-height: 1.45; }
+.example .mode b { color: var(--warn, #ffc857); font-weight: 700; letter-spacing: .04em; }
+.example .mode b.live { color: var(--hud); }
+.example #exampleButton { width: 100%; }
+.example .qs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.example .qs:empty { display: none; }
+.example .qs button { font-size: 12px; padding: 6px 10px; border-radius: 99px; text-align: left; }
+.example .qs button:disabled { opacity: .45; cursor: default; }
 .linkish { background: none !important; border: 0 !important; color: var(--muted) !important; padding: 6px 0 0 !important; font-size: 12px !important; text-decoration: underline; }
 .state { color: var(--muted); font-size: 12px; display: grid; gap: 2px; }
 .state b { color: var(--ink); font-weight: 600; }
@@ -102,6 +110,13 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 <main>
   <section class="glass"><div class="hud" id="hud"><div class="in" id="hudIn"></div></div></section>
   <section class="side">
+    <div class="card example" id="exampleCard">
+      <h2>예제로 해 보기</h2>
+      <div class="mode" id="modeLine">서버 확인 중…</div>
+      <button type="button" id="exampleButton">예제로 기억 만들기</button>
+      <button type="button" class="linkish" id="exampleMock" hidden>API 비용 없이 mock으로 보기</button>
+      <div class="qs" id="exampleQuestions"></div>
+    </div>
     <div class="card pad">
       <h2>오른쪽 안경다리 · 터치패드</h2>
       <div class="temple">
@@ -183,6 +198,8 @@ let reply = null;          // 마지막 응답 (HudResponse + question)
 const done = new Set();    // 완료한 단계 id
 const peeked = new Set();  // 점진(C)에서 이미지를 열어 본 단계 ("answer"는 답)
 let online = null;
+let serverMode = null;     // "mock"(API 키 없음, 예제 기록으로) · "live"
+let example = null;        // /api/example: 예시 질문, 예제 기억의 상태
 let asking = 0;            // 질문 번호. 기다리다 취소하면 늦게 온 응답을 버린다
 let uploading = 0;         // 보내기 번호. 취소하면 따라가기를 멈춘다
 let ticker = null;
@@ -215,9 +232,9 @@ function tap() {
     case "captureReady": return startRecording();
     case "recording": return finishRecording();
     case "saved":
-      if (!s.remembered || !s.remembered.items.length) return show({ t: "captureReady" });
+      if (!s.remembered || !s.remembered.items.length) return show(s.label ? { t: "index", selected: 0 } : { t: "captureReady" });
       mode = DEMO; return show({ t: "idle" });
-    case "captureFailed": return show({ t: "captureReady" });
+    case "captureFailed": return show(s.label && s.label.startsWith("EXAMPLE") ? { t: "index", selected: 0 } : { t: "captureReady" });
     case "studyWait": return checkStudy();
     case "tutorial": return tutorialTap(s);
     default: return;  // 기다리는 중(thinking, sending, remembering)에는 탭을 무시
@@ -248,7 +265,7 @@ function back() {
     case "step": return show({ t: "steps", selected: s.index });
     case "steps": case "answer": case "message": return show({ t: "idle" });
     case "recording": cancelRecording(); return show({ t: "captureReady" });
-    case "sending": case "remembering": uploading++; return show({ t: "index", selected: CAPTURE });
+    case "sending": case "remembering": uploading++; return show({ t: "index", selected: (s.label || "").startsWith("EXAMPLE") ? 0 : CAPTURE });
     case "idle": return inStudy ? leaveStudy() : show({ t: "index", selected: 0 });
     case "captureReady": case "saved": case "captureFailed": return show({ t: "index", selected: CAPTURE });
   }
@@ -383,6 +400,8 @@ async function ask(before, waiting, request) {
     const response = await request();
     const body = await response.json();
     if (mine !== asking) return;
+    if (!response.ok && serverMode === "mock" && response.status === 400)  // 예시 질문이 아닌 것
+      return show({ t: "message", meta: "MOCK", lines: ["예시 질문만 답할 수 있어요.", body.detail] });
     if (!response.ok) throw new Error(body.detail || response.statusText);
     showReply(body, before);
   } catch (error) {
@@ -504,22 +523,63 @@ function send(blob, name) {
     let body = {};
     try { body = JSON.parse(xhr.responseText); } catch {}
     if (xhr.status !== 202) return show({ t: "captureFailed", message: body.detail || xhr.statusText });
-    const id = body.clip.id;
-    show({ t: "remembering", reached: 0 });
-    while (mine === uploading) {
-      await new Promise((ok) => setTimeout(ok, 2000));
-      if (mine !== uploading) return;
-      let state;
-      try { state = await (await fetch(`/api/clips/${encodeURIComponent(id)}`, { cache: "no-store" })).json(); }
-      catch { continue; }
-      if (state.state === "done") return show({ t: "saved", remembered: remembered(state) });
-      if (state.state === "failed") return show({ t: "captureFailed", message: state.error || "알 수 없는 오류" });
-      const at = PROGRESS.findIndex(([k]) => k === state.step);
-      if (screen.t === "remembering" && at + 1 > screen.reached) show({ t: "remembering", reached: at + 1 });
-    }
+    follow(body.clip.id, mine);
   };
   xhr.send(form);
 }
+// 기억이 다 만들어질 때까지 따라간다 (안경과 같이 상태를 묻는다)
+async function follow(id, mine, label = "RECORD") {
+  show({ t: "remembering", reached: 0, label });
+  while (mine === uploading) {
+    await new Promise((ok) => setTimeout(ok, label === "RECORD" ? 2000 : 700));
+    if (mine !== uploading) return;
+    let state;
+    try { state = await (await fetch(`/api/clips/${encodeURIComponent(id)}`, { cache: "no-store" })).json(); }
+    catch { continue; }
+    if (state.state === "done") { loadExample(); return show({ t: "saved", remembered: remembered(state), label }); }
+    if (state.state === "failed") return show({ t: "captureFailed", message: state.error || "알 수 없는 오류", label });
+    const at = PROGRESS.findIndex(([k]) => k === state.step);
+    if (screen.t === "remembering" && at + 1 > screen.reached) show({ t: "remembering", reached: at + 1, label });
+  }
+}
+
+// ================= 예제로 해 보기: README 클립으로 기억 만들기 → 예시 질문 =================
+// API 키가 없으면 MOCK: 받아 적기와 모델 응답은 저장해 둔 예제 기록으로, 프레임·박스·저장은 실제로 (vgm/example.py)
+async function loadExample() {
+  try { example = await (await fetch("/api/example", { cache: "no-store" })).json(); } catch { example = null; }
+  exampleCard();
+}
+async function makeExample(mock) {
+  const mine = ++uploading;
+  stopMic(true); cancelRecording(); stopCamera();
+  const label = mock || serverMode === "mock" ? "EXAMPLE · MOCK" : "EXAMPLE";
+  show({ t: "sending", text: "예제 영상을 등록하는 중", label });
+  let body = {};
+  try {
+    const r = await fetch("/api/example", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mock }) });
+    body = await r.json();
+    if (!r.ok) return show({ t: "captureFailed", message: body.detail || r.statusText, label });
+  } catch (error) { return show({ t: "captureFailed", message: "서버에 연결할 수 없습니다.", label }); }
+  follow(body.clip.id, mine, label);
+}
+function exampleCard() {
+  const mock = serverMode === "mock";
+  const busy = example && (example.state === "queued" || example.state === "representing");
+  const built = example && example.state === "done";
+  $("modeLine").replaceChildren(...(serverMode === null ? ["서버 확인 중…"] : mock
+    ? [el("b", {}, "MOCK"), " API 키가 없어 저장해 둔 예시 응답으로 동작해요. 프레임과 bounding box는 실제로 만들어요. ",
+       "자유 질문과 내 영상은 .env에 OPENAI_API_KEY를 넣고 서버를 다시 켜면 돼요."]
+    : [el("b", { class: "live" }, "API 키 있음"), " 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
+  $("exampleButton").textContent = busy ? "기억을 만드는 중…" : `예제로 기억 ${built ? "다시 " : ""}만들기${mock ? " (mock)" : ""}`;
+  $("exampleButton").disabled = !!busy || online !== true;
+  $("exampleMock").hidden = mock || serverMode === null;
+  $("exampleMock").disabled = !!busy;
+  $("exampleQuestions").replaceChildren(...(built && example.questions || []).map((q) =>
+    el("button", { type: "button", title: "데모로 묻기", disabled: screen.t === "thinking" ? "" : null,
+      onclick: () => { if (!isHud(screen)) mode = DEMO; askText(q); } }, q)));
+}
+$("exampleButton").onclick = () => makeExample(false);
+$("exampleMock").onclick = () => makeExample(true);
 // 무엇을 기억했는지 (안경 Guide.kt Remembered.from)
 function remembered(state) {
   const memory = state.memory;
@@ -607,27 +667,30 @@ function render() {
         row("작업 순서를 설명하면서, 조작할 대상을 손으로 가리켜 주세요.", "sub"),
         row("예: “먼저 이 레버를 올려.”", "sub"),
         row("영상에 찍힌 사람에게 기록 동의를 받았나요?"),
-      ], { action: "동의하고 녹화" });
+        serverMode === "mock" ? row("MOCK: 내 영상은 API 키가 있어야 기억해요. 오른쪽 ‘예제로 기억 만들기’를 먼저 해 보세요.", "caution") : null,
+      ].filter(Boolean), { action: "동의하고 녹화" });
     case "recording": {
       const sec = Math.floor((Date.now() - s.startedAt) / 1000);
       return draw("RECORD", `${sec % 2 ? "○" : "●"} REC ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
         [row("녹화 중", "title"), row("가리키면서 말로 설명해 주세요.", "sub")], { action: "끝내고 보내기", back: "취소" });
     }
-    case "sending": return draw("RECORD", "SENDING", [row(s.text, "thinking")], { action: null, back: "취소" });
-    case "remembering": return draw("RECORD", "REMEMBERING", [
-        row("기억하는 중", "title"), row("1~3분 걸립니다", "sub"),
+    case "sending": return draw(s.label || "RECORD", "SENDING", [row(s.text, "thinking")], { action: null, back: "취소" });
+    case "remembering": return draw(s.label || "RECORD", "REMEMBERING", [
+        row("기억하는 중", "title"), row((s.label || "").includes("MOCK") ? "예제 기록으로 만들어요" : "1~3분 걸립니다", "sub"),
         ...PROGRESS.map(([, label], i) => i < s.reached ? row(`✓ ${label}`) : i === s.reached ? row(label, "thinking") : row(label, "sub")),
       ], { action: null });
     case "saved": {
       const r = s.remembered;
-      if (!r || !r.items.length) return draw("RECORD", "NO STEPS", [row("단계를 찾지 못했어요."), row("가리키며 다시 설명해 주세요.", "sub")], { action: "다시 찍기" });
-      return draw("RECORD", "SAVED", [
+      if (!r || !r.items.length) return draw(s.label || "RECORD", "NO STEPS", [row("단계를 찾지 못했어요."), row("가리키며 다시 설명해 주세요.", "sub")], { action: "다시 찍기" });
+      return draw(s.label || "RECORD", "SAVED", [
         row(`“${r.task}” ${r.steps}단계${r.cautions ? `, 주의 ${r.cautions}개` : ""}를 기억했어요.`, "title"),
         ...r.items.slice(0, 5).map((it) => row(it, "sub")),
         r.items.length > 5 ? row(`… 외 ${r.items.length - 5}개`, "sub") : null,
+        (s.label || "").startsWith("EXAMPLE") ? row("오른쪽 예시 질문을 눌러 물어보세요.", "sub") : null,
       ].filter(Boolean), { action: "질문하러 가기" });
     }
-    case "captureFailed": return draw("RECORD", "ERROR", [row("기억하지 못했습니다."), row(s.message, "sub")], { action: "다시 찍기" });
+    case "captureFailed": return draw(s.label || "RECORD", "ERROR", [row("기억하지 못했습니다."), row(s.message, "sub")],
+      { action: (s.label || "").startsWith("EXAMPLE") ? "메뉴로" : "다시 찍기" });
   }
 }
 
@@ -697,18 +760,25 @@ function sidePanel() {
   $("cameraCard").hidden = !capture;
   $("recBadge").hidden = screen.t !== "recording";
   $("fileButton").hidden = screen.t !== "captureReady";
+  exampleCard();
   if (capture && !cam) openCamera();
   if (!capture && cam && !(recorder && recorder.state === "recording")) stopCamera();
   $("state").replaceChildren(
     el("div", {}, "서버 ", el("b", {}, online === true ? "연결됨" : online === false ? "연결 안 됨" : "확인 중")),
-    el("div", {}, "모드 ", el("b", {}, mode.label), inStudy ? ` · ${session ? session.split("/")[0] : "세션 기다리는 중"}` : ""),
+    el("div", {}, "모드 ", el("b", {}, mode.label), inStudy ? ` · ${session ? session.split("/")[0] : "세션 기다리는 중"}` : "",
+      serverMode === "mock" ? " · MOCK (API 키 없음)" : ""),
     source ? el("div", {}, "답한 기억 ", el("b", {}, source.task || "?"), el("span", { class: "clip" }, source.clip)) : null);
 }
 
 async function checkServer() {
-  let now;
-  try { now = (await fetch("/api/health", { cache: "no-store" })).ok; } catch { now = false; }
-  if (now !== online) { online = now; render(); }
+  let now, health = null;
+  try { const r = await fetch("/api/health", { cache: "no-store" }); now = r.ok; health = r.ok ? await r.json() : null; }
+  catch { now = false; }
+  const nextMode = health ? health.mode : serverMode;
+  if (now !== online || nextMode !== serverMode) {
+    online = now; serverMode = nextMode; render();
+    if (online) loadExample();
+  }
 }
 addEventListener("resize", () => { const box = $("hudIn").querySelector(".rows"); if (box) fit(box, $("hudIn").querySelector(".pic img")); });
 

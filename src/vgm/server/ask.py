@@ -17,6 +17,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from vgm.example import MOCK_NO_VOICE, MockMiss
 from vgm.providers.asr import Transcriber, get_question_transcriber
 from vgm.schemas import Presentation
 from vgm.server.context import Context
@@ -52,6 +53,9 @@ def add_ask_routes(app: FastAPI, ctx: Context) -> None:
                     body.question, body.presentation, clip_id=body.clip_id,
                     llm=recorded, settings=settings,
                 )
+        except MockMiss as error:  # MOCK 모드에서 예시 질문이 아닌 것
+            events.publish("ask_failed", body.clip_id, {"asked": asked, "error": str(error)})
+            raise HTTPException(400, str(error)) from error
         except RuntimeError as error:
             events.publish("ask_failed", body.clip_id, {"asked": asked, "error": str(error)})
             raise HTTPException(502, str(error)) from error
@@ -82,6 +86,8 @@ def add_ask_routes(app: FastAPI, ctx: Context) -> None:
         clip_id: str | None = Form(None),
     ) -> dict[str, Any]:
         """녹음한 질문을 글로 받아 적은 뒤 /api/ask와 같이 답한다. 받아 적은 질문은 응답의 question에 있다."""
+        if ctx.mock:
+            raise HTTPException(400, MOCK_NO_VOICE)
         with tempfile.TemporaryDirectory() as folder:
             received = Path(folder) / ("question" + (Path(audio.filename or "").suffix or ".webm"))
             received.write_bytes(audio.file.read())

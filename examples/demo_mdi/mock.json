@@ -1,0 +1,258 @@
+{
+ "about": "예제 영상을 실제 모델로 한 번 돌린 기록. MOCK 모드가 이것을 그대로 돌려준다 (vgm example --record 로 다시 만든다)",
+ "recorded": "2026-12-09",
+ "clip_id": "demo_mdi-fbcb59ce",
+ "llm_model": "gpt-6.2-astra",
+ "box_model": "gpt-6.2-astra",
+ "transcript": {
+  "asr_model": "faster-whisper:medium:ko",
+  "language": "ko",
+  "segments": [
+   {
+    "index": 0,
+    "start": 0.18,
+    "end": 6.22,
+    "text": "이거 mdi 돌리고 여기 오버라이드 낮춘 다음에 저거 눌러",
+    "words": [
+     {
+      "start": 0.18,
+      "end": 0.96,
+      "text": "이거"
+     },
+     {
+      "start": 0.96,
+      "end": 1.42,
+      "text": "mdi"
+     },
+     {
+      "start": 1.42,
+      "end": 2.9,
+      "text": "돌리고"
+     },
+     {
+      "start": 2.9,
+      "end": 3.4,
+      "text": "여기"
+     },
+     {
+      "start": 3.4,
+      "end": 4.08,
+      "text": "오버라이드"
+     },
+     {
+      "start": 4.08,
+      "end": 4.52,
+      "text": "낮춘"
+     },
+     {
+      "start": 4.52,
+      "end": 5.42,
+      "text": "다음에"
+     },
+     {
+      "start": 5.42,
+      "end": 5.98,
+      "text": "저거"
+     },
+     {
+      "start": 5.98,
+      "end": 6.22,
+      "text": "눌러"
+     }
+    ]
+   }
+  ]
+ },
+ "represent": [
+  {
+   "schema": "_ProcedureAnswer",
+   "answer": {
+    "task": "MDI 설정 및 오버라이드 조정",
+    "goal": null,
+    "context": "숙련자가 장비의 조작부를 가리키며 조작 순서를 설명한다.",
+    "items": [
+     {
+      "kind": "step",
+      "segments": [
+       0
+      ],
+      "references": [
+       {
+        "first_word": 0,
+        "last_word": 0
+       }
+      ],
+      "instruction": "MDI로 돌린다",
+      "reason": null,
+      "result": null
+     },
+     {
+      "kind": "step",
+      "segments": [
+       0
+      ],
+      "references": [
+       {
+        "first_word": 3,
+        "last_word": 4
+       }
+      ],
+      "instruction": "낮춘다",
+      "reason": null,
+      "result": null
+     },
+     {
+      "kind": "step",
+      "segments": [
+       0
+      ],
+      "references": [
+       {
+        "first_word": 7,
+        "last_word": 7
+       }
+      ],
+      "instruction": "오버라이드를 낮춘 뒤 누른다",
+      "reason": null,
+      "result": null
+     }
+    ]
+   }
+  },
+  {
+   "schema": "_GroundingAnswer",
+   "answer": {
+    "targets": [
+     {
+      "number": 1,
+      "observation": "검은 지시봉 끝이 ‘MODE SELECT’ 윗줄에서 ‘AUTO’ 오른쪽, ‘DNC’ 왼쪽에 있는 흰색 ‘MDI’ 버튼을 가리킨다.",
+      "object": {
+       "id": "mdi_button",
+       "name": "모드 선택 윗줄 MDI 버튼",
+       "description": "‘MODE SELECT’ 구역 윗줄에서 왼쪽 세 번째에 있는 흰색 사각 버튼이다. 버튼에 ‘MDI’라고 적혀 있다."
+      },
+      "evidence_frame": 3
+     },
+     {
+      "number": 2,
+      "observation": "검은 지시봉 끝이 ‘FEED OVERRIDE’라고 적힌 큰 다이얼의 왼쪽 아래 가장자리를 향한다. 다이얼 둘레에 숫자와 눈금이 보인다.",
+      "object": {
+       "id": "feed_override_dial",
+       "name": "오른쪽 위 FEED OVERRIDE 다이얼",
+       "description": "파란 축 이동 버튼들 오른쪽, ‘SPINDLE OVERRIDE · SPEED’의 작은 다이얼 두 개 위에 있는 큰 원형 다이얼이다. 검은 손잡이에 노란 지시선이 있다."
+      },
+      "evidence_frame": 4
+     },
+     {
+      "number": 3,
+      "observation": "검은 지시봉 끝이 표시등 묶음 아래에 나란히 있는 두 원형 버튼 중 왼쪽 흰색 버튼에 닿아 있다. 바로 오른쪽 버튼은 검은색이다.",
+      "object": {
+       "id": "cycle_start_button",
+       "name": "왼쪽 아래 흰색 CYCLE START 버튼",
+       "description": "조작판 왼쪽 아래에서 검은색 ‘FEED HOLD’ 버튼 바로 왼쪽에 있는 흰색 원형 버튼이다. 버튼 아래에 ‘CYCLE START’ 라벨이 있다."
+      },
+      "evidence_frame": 9
+     }
+    ]
+   }
+  },
+  {
+   "schema": "_LocateAnswer",
+   "answer": {
+    "box": {
+     "left": 734,
+     "top": 493,
+     "right": 795,
+     "bottom": 594
+    }
+   }
+  },
+  {
+   "schema": "_LocateAnswer",
+   "answer": {
+    "box": {
+     "left": 183,
+     "top": 552,
+     "right": 211,
+     "bottom": 606
+    }
+   }
+  },
+  {
+   "schema": "_LocateAnswer",
+   "answer": {
+    "box": {
+     "left": 392,
+     "top": 458,
+     "right": 420,
+     "bottom": 514
+    }
+   }
+  }
+ ],
+ "narration": {
+  "intro": "조작판을 보면서 순서대로 해 볼게요.",
+  "steps": [
+   {
+    "id": "demo_mdi-fbcb59ce-s1",
+    "say": "모드 선택 윗줄 MDI(명령을 직접 입력) 버튼으로 모드를 MDI로 바꾸세요. 왼쪽에서 세 번째 흰색 사각 버튼이에요."
+   },
+   {
+    "id": "demo_mdi-fbcb59ce-s2",
+    "say": "오른쪽 위 FEED OVERRIDE(이송 속도 조절) 다이얼로 오버라이드를 낮추세요."
+   },
+   {
+    "id": "demo_mdi-fbcb59ce-s3",
+    "say": "오버라이드를 낮춘 뒤 왼쪽 아래 흰색 CYCLE START 버튼을 누르세요. 검은색 FEED HOLD 버튼 바로 왼쪽에 있어요."
+   }
+  ]
+ },
+ "questions": [
+  {
+   "question": "MDI로 바꾸고 오버라이드 낮추는 거 어떻게 해?",
+   "calls": {
+    "Route": {
+     "kind": "procedure",
+     "clip_id": "demo_mdi-fbcb59ce",
+     "step_id": null,
+     "target": null
+    }
+   }
+  },
+  {
+   "question": "MDI 버튼은 어디 있어?",
+   "calls": {
+    "Route": {
+     "kind": "question",
+     "clip_id": "demo_mdi-fbcb59ce",
+     "step_id": "demo_mdi-fbcb59ce-s1",
+     "target": 1
+    },
+    "_Answer": {
+     "answer": [
+      "화면 아래 MODE SELECT(작동 방식 선택) 구역을 보세요.",
+      "윗줄 왼쪽에서 세 번째 흰색 네모 버튼이 MDI(명령 직접 입력)예요."
+     ],
+     "image": 1
+    }
+   }
+  },
+  {
+   "question": "마지막에 누르는 저거는 뭐야?",
+   "calls": {
+    "Route": {
+     "kind": "question",
+     "clip_id": "demo_mdi-fbcb59ce",
+     "step_id": "demo_mdi-fbcb59ce-s3",
+     "target": 1
+    },
+    "_Answer": {
+     "answer": [
+      "조작판 왼쪽 아래에 있는 흰색 원형 CYCLE START(작업 시작) 버튼이에요."
+     ],
+     "image": 3
+    }
+   }
+  }
+ ]
+}

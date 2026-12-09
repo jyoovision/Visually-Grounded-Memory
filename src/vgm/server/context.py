@@ -88,6 +88,8 @@ class Context:
     )
     # 지금 진행 중인 실험 세션 (study.py). 안경 질문(clip_id 없이 오는 실험 B·C)은 그 기억 안에서만 답한다.
     active: dict[str, Any] = field(default_factory=dict)
+    # MOCK 모드: API 키가 없어 예제 기록(examples/demo_mdi/mock.json)으로 답한다 (vgm/example.py)
+    mock: bool = False
 
     def set_job(self, clip_id: str, **values: Any) -> None:
         with self.jobs_lock:

@@ -64,6 +64,7 @@ body.demo #represent { display: none; }
   <div class="chips">
     <span class="chip" id="chipServer"><i></i>서버</span>
     <span class="chip" id="chipMemory"><i></i>기억</span>
+    <span class="chip wait" id="chipMock" hidden title="API 키가 없어 예제 기록(mock)으로 만들고 답합니다. .env에 OPENAI_API_KEY를 넣고 서버를 다시 켜면 실제 모델"><i></i>MOCK · API 키 없음</span>
   </div>
   <div class="toggle" title="V 키로 바꾸기"><button id="viewAll">전체</button><button id="viewDemo">시연</button></div>
 </div>
@@ -149,6 +150,7 @@ const chip = (id, state, text) => { const c = $(id); c.className = `chip ${state
 async function status() {
   try {
     const r = await fetch("/api/health", { cache: "no-store" }); chip("chipServer", r.ok ? "ok" : "", r.ok ? "서버" : "서버 오류");
+    $("chipMock").hidden = !r.ok || (await r.json()).mode !== "mock";
     const clips = await (await fetch("/api/clips", { cache: "no-store" })).json();
     const done = clips.filter((c) => c.state === "done").length, busy = clips.some((c) => c.state === "representing" || c.state === "queued");
     chip("chipMemory", busy ? "wait" : done ? "ok" : "", busy ? "기억 만드는 중" : `기억 ${done}개`);

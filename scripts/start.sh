@@ -75,11 +75,15 @@ eval "$(conda shell.bash hook 2>/dev/null)" && conda activate vgm 2>/dev/null \
 ok "conda 환경 vgm"
 for tool in ffmpeg ffprobe; do command -v $tool >/dev/null || die "$tool 이 없습니다 (conda 환경에 함께 설치됩니다)." "conda env update -f environment.yml"; done
 ok "ffmpeg"
-grep -q '^OPENAI_API_KEY=..' .env 2>/dev/null || die ".env에 OPENAI_API_KEY가 없습니다 (기억 만들기와 답하기에 필요)." "cp .env.example .env 후 키를 채우세요"
-ok "API 키 (.env, 값은 보이지 않음)"
+if [ -n "${OPENAI_API_KEY:-}" ] || grep -q '^OPENAI_API_KEY=..' .env 2>/dev/null; then
+  ok "API 키 (값은 보이지 않음)"
+else
+  warn "API 키가 없어 MOCK 모드로 켭니다: 예제 영상과 예시 질문만 됩니다 (저장해 둔 예시 응답)"
+  hint "실제 모델: cp .env.example .env 후 OPENAI_API_KEY를 채우고 다시 켜기"
+fi
 MEM=$(ls -d data/memories/*/ 2>/dev/null | while read -r d; do [ -f "$d/memory.json" ] && echo x; done | wc -l | tr -d ' ')
 if [ "$MEM" -gt 0 ]; then ok "기억 ${MEM}개 (data/memories)"
-else warn "기억이 없습니다. 데모 중 영상을 올리면 Represent 칸에서 만들어집니다"; fi
+else warn "기억이 없습니다. 데모 화면 안경 칸의 '예제로 기억 만들기'로 시작해 보세요"; fi
 if [ "$GLASSES" != none ]; then
   [ "$OS" = Darwin ] || die "안경 연결 스크립트(scripts/rokid.sh)는 macOS 전용입니다." \
     "안경 없이: scripts/start.sh --no-glasses (데모 화면의 안경 시뮬레이터가 대신합니다)" \

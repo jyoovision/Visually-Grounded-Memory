@@ -49,6 +49,7 @@ header a { color: var(--muted); font-size: 12px; }
 .badge.done { background: var(--ok-soft); color: var(--ok); }
 .badge.representing, .badge.queued { background: var(--warn-soft); color: var(--warn); }
 .badge.failed { background: var(--bad-soft); color: var(--bad); }
+.badge.mock { background: var(--accent-soft); color: var(--accent); }  /* 예제 기록으로 만든 기억 (API 키 없음) */
 .stepper { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 4px; }
 .stepper span { font-size: 11.5px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .stepper .done { border-color: var(--ok); color: var(--ok); }
@@ -280,11 +281,13 @@ function renderClips() {
     const busy = state === "queued" || state === "representing";
     return el("div", { class: "clip-row" },
       el("button", { class: "clip-item" + (c.clip.id === selected ? " active" : ""), onclick: () => select(c.clip.id) },
-        el("b", {}, c.clip.id), el("div", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초 `, el("span", { class: "badge " + state }, state))),
+        el("b", {}, c.clip.id), el("div", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초 `, el("span", { class: "badge " + state }, state), mockBadge(c))),
       el("button", { class: "clip-del", title: busy ? "기억을 만드는 중에는 지울 수 없습니다" : "클립과 기억을 함께 지우기 (원본 영상은 data/videos/에 남음)",
         disabled: busy ? "" : null, onclick: () => removeClip(c.clip.id) }, "✕"));
   }));
 }
+
+const mockBadge = (c) => c && c.mock ? el("span", { class: "badge mock", title: "API 키 없이 예제 기록(examples/demo_mdi/mock.json)으로 만든 기억" }, "mock") : null;
 
 function render() {
   const main = $("main");
@@ -297,12 +300,13 @@ function render() {
 const opened = new Set();
 function embedList() {
   const items = Object.values(clips).sort((a, b) => b.clip.created_at.localeCompare(a.clip.created_at));
-  if (!items.length) return el("div", { class: "panel empty" }, "아직 클립이 없습니다. 영상이 들어오면 여기서 기억이 만들어집니다.");
+  if (!items.length) return el("div", { class: "panel empty" }, "아직 클립이 없습니다. 영상이 들어오면 여기서 기억이 만들어집니다.",
+    el("div", { class: "small" }, "처음이면 안경 칸의 ‘예제로 기억 만들기’를 눌러 보세요 (API 키가 없으면 mock)."));
   return el("div", {}, items.map((c) => {
     const id = c.clip.id;
     const state = runs[id]?.state || c.state;
     const box = el("details", { class: "clip-toggle", open: opened.has(id) ? "" : null },
-      el("summary", {}, el("b", {}, id), el("span", { class: "badge " + state }, state),
+      el("summary", {}, el("b", {}, id), el("span", { class: "badge " + state }, state), mockBadge(c),
         el("span", { class: "small muted" }, `${Number(c.clip.duration).toFixed(1)}초`)),
       opened.has(id) ? clipView(id) : null);
     box.addEventListener("toggle", () => {
@@ -328,7 +332,7 @@ function clipView(id) {
 
   return el("div", {},
     el("div", { class: "stage" },
-      el("h3", {}, clipId, el("span", { class: "badge " + run.state }, run.state)),
+      el("h3", {}, clipId, el("span", { class: "badge " + run.state }, run.state), mockBadge(info)),
       el("div", { class: "what" }, `${Number(info.clip.duration).toFixed(1)}초 · 등록 ${info.clip.created_at}`),
       el("div", { class: "stepper" }, STEPS.map(([, label], i) => el("span", { class: i < reached ? "done" : i === reached && working ? "now" : "" }, label))),
       run.error ? el("div", { class: "error" }, "실패: " + run.error) : null),
@@ -485,7 +489,7 @@ function onEvent(event, live) {
   if (!id || event.type === "asked" || gone(id)) return;
   if (event.type === "registered") {
     runs[id] = newRun();
-    clips[id] = { clip: event.data.clip, state: "queued" };
+    clips[id] = { clip: event.data.clip, state: "queued", mock: event.data.mock };
     if (live && (EMBED || $("follow").checked)) selected = id;
     if (live && EMBED) { opened.clear(); opened.add(id); }
   }
@@ -502,8 +506,11 @@ function followStage() {
 }
 
 async function start() {
-  getJSON("/api/health").then((h) => { $("models").textContent = `LLM ${h.llm_model} · 위치 ${h.box_model} · ASR ${h.asr_model}`; }).catch(() => {});
-  for (const item of await getJSON("/api/clips")) clips[item.clip.id] = { clip: item.clip, state: item.state };
+  getJSON("/api/health").then((h) => {
+    $("models").textContent = h.mode === "mock" ? "MOCK · API 키 없음: 예제 기록으로 만들고 답합니다"
+      : `LLM ${h.llm_model} · 위치 ${h.box_model} · ASR ${h.asr_model}`;
+  }).catch(() => {});
+  for (const item of await getJSON("/api/clips")) clips[item.clip.id] = { clip: item.clip, state: item.state, mock: item.mock };
   // 서버가 켜진 뒤의 이벤트로 이번 세션의 처리 과정을 다시 만든다. 그 뒤의 것은 실시간으로 받는다.
   const past = await getJSON("/api/events/history").catch(() => []);
   for (const event of past) onEvent(event, false);

@@ -73,15 +73,36 @@
 
 ## 🚀 Quick start
 
-필요한 것: [conda](https://docs.conda.io/) (Miniconda로 충분), OpenAI 호환 API 키 (vision 입력과 structured outputs 지원)
+필요한 것: [conda](https://docs.conda.io/) (Miniconda로 충분). API 키 없이 시작하고, 실제 모델을 쓸 때 OpenAI 호환 API 키(vision 입력과 structured outputs 지원)를 넣습니다.
+
+**1. 설치**
 
 ```bash
+git clone https://github.com/jyoovision/Visually-Grounded-Memory.git
+cd Visually-Grounded-Memory
 conda env create -f environment.yml
 conda activate vgm
-cp .env.example .env          # OPENAI_API_KEY, VGM_LLM_MODEL
 pytest                        # API 키 없이 실행된다
+```
+
+**2. 키 없이 예제 해 보기 (MOCK)**
+
+```bash
 scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연다
 ```
+
+안경 칸의 **예제로 기억 만들기 (mock)** → Represent 칸에서 받아 적기 → 단계 → 대상 찾기 → bounding box가 채워지는 것을 보고 → **예시 질문**을 눌러 안경 화면의 안내와 근거 장면을 봅니다. 예제는 README 클립([`examples/demo_mdi/`](examples/demo_mdi/))이고, 키가 없으면 받아 적기와 모델 응답은 한 번 실제로 돌려 저장해 둔 기록을 씁니다. 프레임 뽑기, bounding box, 저장, 화면은 실제로 돕니다. 터미널에서는 `vgm example`.
+
+**3. API 키 넣고 실제 모델로**
+
+```bash
+cp .env.example .env          # OPENAI_API_KEY 채우기 (모델은 VGM_LLM_MODEL)
+scripts/start.sh stop && scripts/start.sh --no-glasses
+```
+
+같은 **예제로 기억 만들기**가 실제 Whisper와 모델로 돌고(1~2분), 자유 질문과 말로 묻기가 열립니다.
+
+**4. 내 기억 만들기**: 안경 시뮬레이터의 **장면 기록하기**로 웹캠 녹화나 영상 파일을 올리거나, 실물 안경으로 찍습니다.
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
@@ -97,11 +118,13 @@ push마다 GitHub Actions가 Ubuntu에서 설치·테스트·브라우저 화면
 src/vgm/
   capture/  represent/  transfer/  verify/   파이프라인 단계
   providers/                                 LLM (OpenAI 호환), ASR (faster-whisper)
+  example.py                                 예제와 MOCK 모드 (API 키 없이)
   server/                                    FastAPI
   web/                                       웹 화면
+examples/demo_mdi/                           예제 영상(README 클립)과 MOCK 기록
 glasses/                                     Rokid 안경 앱
 scripts/                                     실행·안경 연결 스크립트
-tests/                                       pytest (mock ASR·LLM, browser, live API)
+tests/                                       pytest (fake ASR·LLM, example MOCK, browser, live API)
 docs/                                        문서, README 그림
 ```
 

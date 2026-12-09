@@ -45,6 +45,16 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("--clip", help="이 클립의 기억 안에서만 검색")
     ask.add_argument("--demo", action="store_true", help="데모: AI가 그라운딩 기억으로 자연스럽게 답함")
 
+    example = commands.add_parser(
+        "example",
+        help="예제(README 클립)로 기억을 만들고 예시 질문에 답한다. API 키가 없으면 mock (예제 기록으로)",
+    )
+    example.add_argument("--mock", action="store_true", help="키가 있어도 mock으로")
+    example.add_argument(
+        "--record", action="store_true",
+        help="실제 모델로 돌려 mock 기록(examples/demo_mdi/mock.json)을 다시 만든다 (키 필요, 프롬프트를 바꾼 뒤)",
+    )
+
     commands.add_parser("results", help="사람 실험(모의 CNC) 결과 요약: 조건별 완료율·시간·오류 (RQ1, RQ2)")
 
     serve = commands.add_parser("serve", help="안경이 접속하는 HTTP 서버 실행")
@@ -92,12 +102,50 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 response = answer_question(args.question, clip_id=args.clip)
             print(response.model_dump_json(indent=2))
+        elif args.command == "example":
+            run_example(args.mock, args.record)
         elif args.command == "results":
             print(format_results(study_results(get_settings())))
     except (FileNotFoundError, PermissionError, RuntimeError, ValueError) as error:
         print(f"오류: {error}", file=sys.stderr)
         return 1
     return 0
+
+
+def run_example(mock: bool, record: bool) -> None:
+    from vgm.example import (
+        QUESTIONS, mark, mock_providers, record_example, register_example, summary,
+    )
+
+    settings = get_settings()
+    if record:
+        if not settings.llm_api_key:
+            raise RuntimeError("기록을 다시 만들려면 API 키가 필요합니다 (.env의 OPENAI_API_KEY).")
+        saved = record_example(settings)
+        print(f"examples/demo_mdi/mock.json 을 새로 만들었습니다 ({saved['llm_model']}, {saved['recorded']}).")
+        return
+    mock = mock or not settings.llm_api_key
+    if mock:
+        print("MOCK: API 키 없이, 저장해 둔 받아 적기와 모델 응답으로 돌립니다 (프레임·박스·저장은 실제로).")
+        transcriber, recorded = mock_providers()
+        llm = box_llm = recorded.fresh()
+    else:
+        print(f"실제 모델로 돌립니다: Whisper {settings.asr_model}, LLM {settings.llm_model} (1~2분, API 비용)")
+        transcriber = llm = box_llm = None
+    clip = register_example(settings)
+    memory, _ = build_memories(clip, transcriber=transcriber, llm=llm, box_llm=box_llm, settings=settings)
+    mark(clip.id, settings, mock)
+    print(f"\n기억 {clip.id}{' (mock)' if mock else ''}")
+    print("\n".join(summary(memory)))
+    for question in QUESTIONS:
+        answer = demo_answer(question, llm=recorded if mock else None, settings=settings)
+        print(f"\n질문: {question}\n  → {answer.kind}: {' / '.join(answer.lines)}")
+        if answer.kind == "procedure":
+            for step in answer.steps:
+                print(f"    {step.order}. {step.say or step.lines[0]}")
+        if answer.image:
+            print(f"    근거 장면: {settings.resolve(answer.image)}")
+    print("\n화면으로 보기: vgm serve → http://127.0.0.1:8000/ (안경 시뮬레이터에서 예시 질문)")
 
 
 if __name__ == "__main__":
