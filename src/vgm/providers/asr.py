@@ -97,10 +97,10 @@ class ApiTranscriber:
     """OpenAI 받아 적기 API (gpt-4o-transcribe 등). 단어 시각 없이 글만 받는다."""
 
     def __init__(self, api_key: str | None, base_url: str | None, model: str, language: str | None) -> None:
-        from openai import OpenAI
+        from vgm.providers.llm import openai_client
 
         self.name = f"api:{model}:{language or 'auto'}"
-        self._client = OpenAI(api_key=api_key, base_url=base_url)
+        self._client = openai_client(api_key, base_url)
         self._model = model
         self._language = language
 

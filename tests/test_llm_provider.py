@@ -123,3 +123,10 @@ def test_retries_once_when_answer_does_not_fit_schema(server):
     with pytest.raises(RuntimeError, match="Answer 형식에 맞지 않습니다"):
         llm.generate("시스템", "사용자", Answer)
     assert len(requests) == 4
+
+
+def test_empty_base_url_env_falls_back_to_openai(monkeypatch):
+    # 등록하지 않은 CI 비밀 값처럼 OPENAI_BASE_URL이 빈 문자열이어도 빈 주소로 접속하지 않는다.
+    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    llm = OpenAICompatibleLLM(api_key="test", base_url=None, model="m")
+    assert str(llm._client.base_url).startswith("https://api.openai.com/v1")

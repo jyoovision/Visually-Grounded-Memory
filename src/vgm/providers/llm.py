@@ -33,11 +33,21 @@ class MultimodalLLM(Protocol):
     ) -> Answer: ...
 
 
+OPENAI_DEFAULT_URL = "https://api.openai.com/v1"
+
+
+def openai_client(api_key: str | None, base_url: str | None) -> OpenAI:
+    """OpenAI 클라이언트. 주소가 없으면 OpenAI 기본 주소를 직접 준다.
+    base_url=None이면 클라이언트가 환경변수 OPENAI_BASE_URL을 읽는데, 그 값이 빈 문자열이면
+    (비워 둔 셸 설정, 등록하지 않은 CI 비밀 값) 빈 주소로 접속하다 "Connection error"가 난다."""
+    return OpenAI(api_key=api_key, base_url=base_url or OPENAI_DEFAULT_URL)
+
+
 class OpenAICompatibleLLM:
     """OpenAI Chat Completions 형식을 따르고 structured outputs를 지원하는 서버에서 동작한다."""
 
     def __init__(self, api_key: str, base_url: str | None, model: str) -> None:
-        self._client = OpenAI(api_key=api_key, base_url=base_url)
+        self._client = openai_client(api_key, base_url)
         self._model = model
 
     def generate(
