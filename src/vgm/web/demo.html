@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VGM 데모</title>
-<!-- 데모 화면 (/): 발표에서 보여 주는 한 장.
-     전체 보기   ┌ GLASSES 안경 화면 ┬ REPRESENT 기억이 만들어지는 과정 ┬ TRANSFER 모의 CNC ┐  (1 : 1 : 1)
-     시연 보기   ┌ GLASSES ┬ TRANSFER 모의 CNC (크게) ┐                                    (1 : 2, V 키)
-     안경 칸: 시뮬레이터(/glasses?embed=1) 또는 실물 안경(미러 창 "Rokid"를 이 칸에 겹쳐 둔다)
-     주소 옵션: ?view=demo · ?glasses=real|sim · ?cnc=finish|check|tool|dry|setup|free (CNC 대본, 기본 finish) -->
+<!-- 데모 화면 (/): 숙련자의 설명이 기억이 되고, 초보자가 그 기억으로 혼자 해 보는 두 장면 (탭, V 키).
+     EXPERT  ┌ GLASSES 숙련자 안경 ┬ CAPTURE 설명 영상 넣기·보기 ┬ REPRESENT 기억이 만들어지는 과정 ┐  (1 : 1 : 1)
+     NOVICE  ┌ GLASSES 초보자 안경 ┬ TRANSFER 모의 CNC (크게) ┐                                       (1 : 2)
+     안경 칸: 시뮬레이터(/glasses?embed=1&view=…, 탭에 따라 메뉴의 장면 기록하기 · 묻기) 또는 실물 안경(미러 창 "Rokid"를 겹쳐 둔다)
+     주소 옵션: ?view=expert|novice · ?glasses=real|sim · ?cnc=finish|check|tool|dry|setup|free (CNC 대본, 기본 finish) -->
 <style>
 :root {
   --bg: #07090b; --panel: #0e1215; --line: #1e262c; --ink: #e8eef2; --muted: #7d8b95;
@@ -29,12 +29,33 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .chip.ok i { background: var(--hud); } .chip.wait i { background: var(--warn); }
 .toggle { display: flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; flex: none; }
 .toggle button { font: 600 11.5px inherit; font-family: inherit; padding: 3px 11px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.toggle.views button { font: 700 11.5px ui-monospace, Menlo, monospace; letter-spacing: .08em; padding: 4px 14px; }
+.toggle.views small { font: 500 10.5px -apple-system, sans-serif; letter-spacing: 0; opacity: .75; margin-left: 6px; }
 .toggle button.on { background: var(--hud); color: #000; }
 .grid { height: calc(100% - 40px); display: grid; gap: 8px; padding: 8px;
-  grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "glasses represent transfer"; }
-body.demo .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-template-areas: "glasses transfer"; }
-body.demo #represent { display: none; }
-#glasses { grid-area: glasses; } #represent { grid-area: represent; } #transfer { grid-area: transfer; }
+  grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "glasses capture represent"; }
+body.novice .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-template-areas: "glasses transfer"; }
+body.expert #transfer, body.novice #capture, body.novice #represent { display: none; }
+#glasses { grid-area: glasses; } #capture { grid-area: capture; } #represent { grid-area: represent; } #transfer { grid-area: transfer; }
+/* CAPTURE: 숙련자의 설명 영상을 넣고(예제 · 웹캠 · 업로드) 확인한다 */
+.cap { position: absolute; inset: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cap video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; display: block; }
+.cap .what { font-size: 12.5px; color: var(--muted); }
+.cap .what b { color: var(--ink); font-weight: 600; }
+.cap .what code { font: 11.5px ui-monospace, Menlo, monospace; }
+.cap .mode { font-size: 12.5px; color: var(--muted); line-height: 1.5; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+.cap .mode.warn { border-color: rgba(255,200,87,.45); background: rgba(255,200,87,.07); color: var(--ink); }
+.cap .mode .head { font-weight: 700; color: var(--warn); margin-bottom: 3px; }
+.cap .mode ol { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.cap .mode code { font: 11.5px ui-monospace, Menlo, monospace; color: var(--ink); background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 4px; }
+.cap .mode.live b { color: var(--hud); }
+.cap .mode .aside { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.cap .btns { display: grid; gap: 6px; }
+.cap button { font: inherit; font-size: 13px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: #161c21; color: var(--ink); cursor: pointer; text-align: left; }
+.cap button.main { background: #12261b; border-color: #2f5a44; }
+.cap button:disabled { opacity: .45; cursor: default; }
+.cap .link { background: none; border: 0; padding: 0; color: var(--muted); font-size: 12px; text-decoration: underline; }
+.cap .hint { font-size: 12px; color: var(--hud); min-height: 1em; }
 .pane { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 .pane > .label { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); min-height: 34px; }
 .pane > .label b { font: 700 11px ui-monospace, Menlo, monospace; letter-spacing: .14em; color: var(--hud); }
@@ -66,7 +87,7 @@ body.demo #represent { display: none; }
     <span class="chip" id="chipMemory"><i></i>기억</span>
     <span class="chip wait" id="chipMock" hidden title="API 키가 없어 예제 기록(mock)으로 만들고 답합니다. .env에 OPENAI_API_KEY를 넣고 서버를 다시 켜면 실제 모델"><i></i>MOCK · API 키 없음</span>
   </div>
-  <div class="toggle" title="V 키로 바꾸기"><button id="viewAll">전체</button><button id="viewDemo">시연</button></div>
+  <div class="toggle views" title="V 키로 바꾸기"><button id="viewExpert">EXPERT<small>Capture → Represent</small></button><button id="viewNovice">NOVICE<small>Transfer</small></button></div>
 </div>
 <div class="grid">
   <section class="pane" id="glasses">
@@ -82,6 +103,23 @@ body.demo #represent { display: none; }
         <pre id="realLog"></pre>
       </div></div>
     </div>
+  </section>
+  <section class="pane" id="capture">
+    <div class="label"><b>CAPTURE</b><span>숙련자의 설명 영상</span></div>
+    <div class="body"><div class="cap">
+      <video id="capVideo" controls playsinline preload="metadata"></video>
+      <div class="what" id="capWhat"></div>
+      <div class="mode" id="capMode">서버 확인 중…</div>
+      <div class="btns">
+        <button type="button" class="main" id="capExample">▶ 예제 클립 넣기</button>
+        <button type="button" id="capWebcam">● 웹캠으로 촬영 (안경 카메라)</button>
+        <button type="button" id="capUpload">⇪ 영상 파일 올리기</button>
+        <input type="file" id="capFile" accept="video/*" hidden>
+      </div>
+      <div><button type="button" class="link" id="capMock" hidden>API 비용 없이 예제를 mock으로</button>
+        <button type="button" class="link" id="capReset" hidden>처음으로 (예제 기억 지우기)</button></div>
+      <div class="hint" id="capHint"></div>
+    </div></div>
   </section>
   <section class="pane" id="represent">
     <div class="label"><b>REPRESENT</b><span>영상이 들어오면 기억이 단계별로 채워지는 과정</span></div>
@@ -106,26 +144,39 @@ $("devFrame").src = `${location.protocol}//${location.hostname === "localhost" ?
 $("cncFrame").src = `/cnc?scenario=${encodeURIComponent(CNC)}&cursor=${Q.get("cursor") || "small"}`;
 $("cncName").textContent = `대본: ${CNC}`;
 
-// ---- 보기: 전체 ↔ 시연 (버튼, V 키, ?view=demo). 마지막 보기는 이 브라우저에 기억 ----
-function setView(view) {
-  document.body.classList.toggle("demo", view === "demo");
-  $("viewAll").classList.toggle("on", view !== "demo");
-  $("viewDemo").classList.toggle("on", view === "demo");
+// ---- 탭: EXPERT(숙련자의 설명 → 기억) ↔ NOVICE(초보자가 혼자서). 버튼, V 키, ?view=. 마지막 탭은 이 브라우저에 기억 ----
+// 안경 시뮬레이터도 따라 바뀐다: EXPERT는 장면 기록하기, NOVICE는 묻기 (glasses.html setView)
+let view = "expert";
+const sim = () => !$("simFrame").hidden && $("simFrame").contentWindow && $("simFrame").contentWindow.setView ? $("simFrame").contentWindow : null;
+function setView(next) {
+  view = next === "novice" ? "novice" : "expert";
+  document.body.classList.toggle("expert", view === "expert");
+  document.body.classList.toggle("novice", view === "novice");
+  $("viewExpert").classList.toggle("on", view === "expert");
+  $("viewNovice").classList.toggle("on", view === "novice");
   store.set("vgm-demo-view", view);
+  glassesLabel();
+  if (sim()) sim().setView(view);
 }
-setView(Q.get("view") || store.get("vgm-demo-view") || "all");
-$("viewAll").onclick = () => setView("all");
-$("viewDemo").onclick = () => setView("demo");
+window.setView = setView;  // 안경 시뮬레이터가 "NOVICE로 가서 묻기"에서 부른다
+const legacy = { demo: "novice", all: "expert" };
+setView(legacy[Q.get("view")] || Q.get("view") || store.get("vgm-demo-view") || "expert");
+$("viewExpert").onclick = () => setView("expert");
+$("viewNovice").onclick = () => setView("novice");
 
 // ---- 안경 칸: 시뮬레이터 ↔ 실물 안경 ----
 function setSource(source) {
   const real = source === "real";
   $("srcSim").classList.toggle("on", !real); $("srcReal").classList.toggle("on", real);
   $("real").hidden = !real; $("simFrame").hidden = real;
-  $("glassesSub").textContent = real ? "실물 안경 · 미러 창" : "안경 앱과 같은 화면·조작";
-  if (!real && !$("simFrame").src) $("simFrame").src = "/glasses?embed=1";
+  glassesLabel();
+  if (!real && !$("simFrame").src) $("simFrame").src = `/glasses?embed=1&view=${view}`;
   store.set("vgm-demo-glasses", source);
   status();
+}
+function glassesLabel() {
+  const real = !$("real").hidden;
+  $("glassesSub").textContent = (view === "novice" ? "초보자 안경 · 안내를 받음" : "숙련자 안경 · 설명을 기록") + (real ? " · 실물 (미러 창)" : "");
 }
 $("srcSim").onclick = () => setSource("sim");
 $("srcReal").onclick = () => setSource("real");
@@ -133,16 +184,16 @@ $("srcReal").onclick = () => setSource("real");
 // 이 창에 포커스가 있을 때 누른 안경 키는 시뮬레이터로 보낸다 (CNC 칸을 누른 뒤에는 CNC가 키를 받는다)
 addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-  if ((e.key === "v" || e.key === "V")) return setView(document.body.classList.contains("demo") ? "all" : "demo");
-  const sim = !$("simFrame").hidden && $("simFrame").contentWindow;
-  if (!sim || !sim.tap) return;
-  const press = { ArrowRight: ["padNext", () => sim.move(1)], ArrowDown: ["padNext", () => sim.move(1)],
-                  ArrowLeft: ["padPrev", () => sim.move(-1)], ArrowUp: ["padPrev", () => sim.move(-1)],
-                  Enter: ["padTap", () => sim.tap()], " ": ["padTap", () => sim.tap()],
-                  Escape: ["padBack", () => sim.back()] }[e.key];
+  if ((e.key === "v" || e.key === "V")) return setView(view === "expert" ? "novice" : "expert");
+  const w = sim();
+  if (!w || !w.tap) return;
+  const press = { ArrowRight: ["padNext", () => w.move(1)], ArrowDown: ["padNext", () => w.move(1)],
+                  ArrowLeft: ["padPrev", () => w.move(-1)], ArrowUp: ["padPrev", () => w.move(-1)],
+                  Enter: ["padTap", () => w.tap()], " ": ["padTap", () => w.tap()],
+                  Escape: ["padBack", () => w.back()] }[e.key];
   if (!press) return;
   e.preventDefault();
-  sim.hit(press[0]); press[1]();
+  w.hit(press[0]); press[1]();
 });
 
 // ---- 위 막대와 실물 안경 상태 ----
@@ -150,8 +201,11 @@ const chip = (id, state, text) => { const c = $(id); c.className = `chip ${state
 async function status() {
   try {
     const r = await fetch("/api/health", { cache: "no-store" }); chip("chipServer", r.ok ? "ok" : "", r.ok ? "서버" : "서버 오류");
-    $("chipMock").hidden = !r.ok || (await r.json()).mode !== "mock";
+    mode = r.ok ? (await r.json()).mode : null;
+    $("chipMock").hidden = mode !== "mock";
     const clips = await (await fetch("/api/clips", { cache: "no-store" })).json();
+    example = await (await fetch("/api/example", { cache: "no-store" })).json();
+    capture(clips);
     const done = clips.filter((c) => c.state === "done").length, busy = clips.some((c) => c.state === "representing" || c.state === "queued");
     chip("chipMemory", busy ? "wait" : done ? "ok" : "", busy ? "기억 만드는 중" : `기억 ${done}개`);
   } catch { chip("chipServer", "", "서버 꺼짐"); }
@@ -180,8 +234,72 @@ document.querySelectorAll("#real [data-run]").forEach((b) => {
   };
 });
 
+// ---- CAPTURE 칸: 숙련자의 설명 영상을 넣고(예제 · 웹캠 · 업로드) 확인한다 ----
+// 넣기는 안경 시뮬레이터를 거친다 (안경 화면에 보내는 중 → 기억하는 중 → 기억했어요가 보이게). 실물 안경이면 서버에 바로
+let mode = null, example = null, shownClip = undefined;
+function capture(clips) {
+  const mock = mode === "mock";
+  const busy = clips.some((c) => c.state === "queued" || c.state === "representing");
+  const latest = clips[0];
+  const src = latest ? `/api/clips/${encodeURIComponent(latest.clip.id)}/video` : "/api/example/video";
+  if (shownClip !== src) { shownClip = src; $("capVideo").src = src; }
+  const isExample = !latest || (example && latest.clip.id === example.clip_id);
+  $("capWhat").replaceChildren(...[
+    latest ? el("b", {}, latest.clip.id) : el("b", {}, "예제 클립 (아직 넣지 않음)"),
+    latest ? ` · ${Number(latest.clip.duration).toFixed(1)}초 · ${latest.state}${latest.mock ? " · mock" : ""}` : "",
+    isExample && example ? el("div", {}, `숙련자: “${example.said}”`) : null,
+  ].filter(Boolean));
+  $("capMode").className = `mode ${mock ? "warn" : mode ? "live" : ""}`;
+  $("capMode").replaceChildren(...(mode === null ? ["서버 확인 중…"] : mock
+    ? [el("div", { class: "head" }, "⚠ API 키를 넣어 주세요"),
+       el("ol", {}, el("li", {}, el("code", {}, ".env"), " 파일에 ", el("code", {}, "OPENAI_API_KEY=…"), " 넣기"),
+         el("li", {}, "서버 다시 켜기: ", el("code", {}, "scripts/start.sh stop"), " → ", el("code", {}, "scripts/start.sh --no-glasses"))),
+       el("div", { class: "aside" }, "키를 넣기 전에는 MOCK 모드예요. 예제 클립으로 기억이 만들어지는 과정을 미리 볼 수 있어요.")]
+    : [el("b", {}, "✓ API 키 있음"), " · 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
+  const built = example && example.state === "done";
+  $("capExample").textContent = busy ? "기억을 만드는 중…" : `${built ? "↺ 예제 클립 다시 넣기" : "▶ 예제 클립 넣기"}${mock ? " (mock)" : ""}`;
+  $("capExample").disabled = busy;
+  $("capWebcam").disabled = busy || mock || !sim();
+  $("capUpload").disabled = busy || mock;
+  $("capWebcam").title = mock ? "API 키가 필요합니다" : !sim() ? "안경 칸이 시뮬레이터일 때" : "";
+  $("capUpload").title = mock ? "API 키가 필요합니다" : "";
+  $("capMock").hidden = mock || mode === null || busy;
+  $("capReset").hidden = !built || busy;
+}
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) k === "class" ? (node.className = v) : node.setAttribute(k, v);
+  node.append(...children.filter((c) => c != null && c !== false));
+  return node;
+}
+const hint = (text) => { $("capHint").textContent = text; };
+async function putExample(mock) {
+  hint("");
+  if (sim()) sim().makeExample(mock);
+  else await fetch("/api/example", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mock }) });
+  setTimeout(status, 300);
+}
+$("capExample").onclick = () => putExample(false);
+$("capMock").onclick = () => putExample(true);
+$("capWebcam").onclick = () => { sim().startCapture(); hint("안경 화면에서 ‘동의하고 녹화’를 탭하세요 (Enter). 다시 탭하면 끝내고 보냅니다."); };
+$("capUpload").onclick = () => $("capFile").click();
+$("capFile").onchange = async () => {
+  const file = $("capFile").files[0]; $("capFile").value = "";
+  if (!file) return;
+  if (!confirm("영상에 찍힌 사람에게 기록 동의를 받았나요?")) return;
+  hint("");
+  if (sim()) sim().send(file, file.name);
+  else { const form = new FormData(); form.append("video", file, file.name); form.append("consent", "true"); await fetch("/api/clips", { method: "POST", body: form }); }
+  setTimeout(status, 300);
+};
+$("capReset").onclick = async () => {
+  if (sim()) await sim().resetExample();
+  else if (example) await fetch(`/api/clips/${encodeURIComponent(example.clip_id)}`, { method: "DELETE" });
+  shownClip = undefined; hint(""); status();
+};
+
 setSource(["real", "sim"].includes(Q.get("glasses")) ? Q.get("glasses") : store.get("vgm-demo-glasses") || "sim");
-setInterval(status, 3000);
+setInterval(status, 2000);
 </script>
 </body>
 </html>

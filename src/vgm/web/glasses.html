@@ -8,7 +8,9 @@
      안경이 없을 때 데모·실험·조작 익히기·장면 기록하기를 그대로 해 본다.
      조작: 오른쪽 터치패드 버튼, 또는 키보드 (Enter 탭 · ←→ 쓸기 · Esc 두 번 탭/뒤로)
      말로 묻기는 마이크, 글로 묻기 칸은 말 대신. 장면 기록하기는 웹캠(또는 파일)으로 찍어 보낸다.
-     주소 옵션: ?open=demo|study|tutorial|capture (그 화면으로 바로) · ?ask=질문 (열자마자 데모로 묻기) · ?embed=1 (머리말 없이) -->
+     주소 옵션: ?open=demo|study|tutorial|capture (그 화면으로 바로) · ?ask=질문 (열자마자 데모로 묻기) · ?embed=1 (머리말 없이)
+     데모 화면(/)에 끼워 넣으면(?embed=1&view=expert|novice) 예제 카드는 데모 화면의 CAPTURE 칸이 맡고,
+     EXPERT에서는 장면 기록하기, NOVICE에서는 묻기(예시 질문, 글로 묻기)만 보인다 (setView) -->
 <style>
 :root {
   --bg: #0b0d10; --panel: #14181d; --ink: #eef1f5; --muted: #8b94a3; --line: #252b33;
@@ -96,9 +98,10 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .example .said { font-size: 12px; color: var(--ink); margin-top: 6px; }
 .example .said span { color: var(--muted); }
 .example .linkish { margin-right: 12px; }
-/* 데모 화면의 좁은 안경 칸: 영상은 작게 옆에, HUD 밑에서 스크롤 없이 질문까지 보이게 */
-body.embed .example .clip { display: grid; grid-template-columns: 44% 1fr; gap: 10px; align-items: center; }
-body.embed .example .said { margin-top: 0; }
+/* 데모 화면에 끼워 넣으면: 예제 카드는 CAPTURE 칸이 맡고, EXPERT에서는 묻는 카드를 숨긴다 */
+body.embed #exampleCard { display: none; }
+body.view-expert #questionsCard, body.view-expert #askCard { display: none; }
+.example .qs { margin-top: 0; }
 .hud .bar .mem { flex: 1; min-width: 0; text-align: center; padding: 0 2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 .example .qs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .example .qs:empty { display: none; }
@@ -124,7 +127,18 @@ body.embed .example .said { margin-top: 0; }
       <button type="button" id="exampleButton">예제로 기억 만들기</button>
       <button type="button" class="linkish" id="exampleReset" hidden>처음으로 (예제 기억 지우기)</button>
       <button type="button" class="linkish" id="exampleMock" hidden>API 비용 없이 mock으로 보기</button>
+    </div>
+    <div class="card example" id="questionsCard" hidden>
+      <h2>예시 질문</h2>
       <div class="qs" id="exampleQuestions"></div>
+    </div>
+    <div class="card" id="askCard">
+      <h2>말 대신 글로 묻기</h2>
+      <form class="ask" id="askForm">
+        <input id="question" autocomplete="off">
+        <button id="askButton">묻기</button>
+      </form>
+      <div class="mic" id="micOn" hidden>마이크로 듣는 중 · 말한 뒤 탭</div>
     </div>
     <div class="card pad">
       <h2>오른쪽 안경다리 · 터치패드</h2>
@@ -135,14 +149,6 @@ body.embed .example .said { margin-top: 0; }
       </div>
       <button type="button" id="padBack" class="back" title="Esc">●● 두 번 탭 · 뒤로</button>
       <div class="keys">키보드 <kbd>Enter</kbd> 탭 · <kbd>←</kbd><kbd>→</kbd> 쓸기 · <kbd>Esc</kbd> 뒤로</div>
-    </div>
-    <div class="card">
-      <h2>말 대신 글로 묻기</h2>
-      <form class="ask" id="askForm">
-        <input id="question" autocomplete="off">
-        <button id="askButton">묻기</button>
-      </form>
-      <div class="mic" id="micOn" hidden>마이크로 듣는 중 · 말한 뒤 탭</div>
     </div>
     <div class="card" id="cameraCard" hidden>
       <h2>안경 카메라 (웹캠)</h2>
@@ -241,6 +247,7 @@ function tap() {
     case "recording": return finishRecording();
     case "saved":
       if (!s.remembered || !s.remembered.items.length) return show(s.label ? { t: "index", selected: 0 } : { t: "captureReady" });
+      if (view === "expert" && parent !== window && parent.setView) return parent.setView("novice");  // 데모 화면: 초보자 탭으로
       mode = DEMO; return show({ t: "idle" });
     case "captureFailed": return show(s.label && s.label.startsWith("EXAMPLE") ? { t: "index", selected: 0 } : { t: "captureReady" });
     case "studyWait": return checkStudy();
@@ -561,7 +568,7 @@ async function loadExample() {
 async function makeExample(mock) {
   const mine = ++uploading;
   stopMic(true); cancelRecording(); stopCamera();
-  const label = mock || serverMode === "mock" ? "EXAMPLE · MOCK" : "EXAMPLE";
+  const label = mock && serverMode !== "mock" ? "EXAMPLE · MOCK" : "EXAMPLE";  // 키 없는 MOCK 모드는 위 막대가 이미 MOCK
   show({ t: "sending", text: "예제 영상을 등록하는 중", label });
   let body = {};
   try {
@@ -572,6 +579,8 @@ async function makeExample(mock) {
   if (example) { example.state = "queued"; exampleCard(); }
   follow(body.clip.id, mine, label);
 }
+// 데모 화면 CAPTURE 칸의 "웹캠으로 촬영": 안경이 카메라다 → 장면 기록하기(동의하고 녹화)로
+function startCapture() { stopMic(true); inStudy = false; show({ t: "captureReady" }); }
 // 처음으로: 예제 클립과 기억을 지워 기억이 없던 때로 (원본 예제 영상은 examples/에 그대로)
 async function resetExample() {
   if (!example) return;
@@ -598,6 +607,7 @@ function exampleCard() {
   $("exampleReset").hidden = !built || !!busy;
   if (example && !$("exampleVideo").src) $("exampleVideo").src = "/api/example/video";
   $("exampleSaid").replaceChildren(...(example ? [el("span", {}, "숙련자: "), `“${example.said}”`] : []));
+  $("questionsCard").hidden = !built;
   $("exampleQuestions").replaceChildren(...(built && example.questions || []).map((q) =>
     el("button", { type: "button", title: "데모로 묻기", disabled: screen.t === "thinking" ? "" : null,
       onclick: () => { if (!isHud(screen)) mode = DEMO; toHud(); askText(q); } }, q)));
@@ -695,7 +705,7 @@ function render() {
         row("작업 순서를 설명하면서, 조작할 대상을 손으로 가리켜 주세요.", "sub"),
         row("예: “먼저 이 레버를 올려.”", "sub"),
         row("영상에 찍힌 사람에게 기록 동의를 받았나요?"),
-        serverMode === "mock" ? row("MOCK: 내 영상은 API 키가 있어야 기억해요. 오른쪽 ‘예제로 기억 만들기’를 먼저 해 보세요.", "caution") : null,
+        serverMode === "mock" ? row(`MOCK: 내 영상은 API 키가 있어야 기억해요. ${view ? "CAPTURE 칸의 ‘예제 클립 넣기’" : "오른쪽 ‘예제로 기억 만들기’"}를 먼저 해 보세요.`, "caution") : null,
       ].filter(Boolean), { action: "동의하고 녹화" });
     case "recording": {
       const sec = Math.floor((Date.now() - s.startedAt) / 1000);
@@ -704,7 +714,7 @@ function render() {
     }
     case "sending": return draw(s.label || "RECORD", "SENDING", [row(s.text, "thinking")], { action: null, back: "취소" });
     case "remembering": return draw(s.label || "RECORD", "REMEMBERING", [
-        row("기억하는 중", "title"), row((s.label || "").includes("MOCK") ? "예제 기록으로 만들어요" : "1~3분 걸립니다", "sub"),
+        row("기억하는 중", "title"), row((s.label || "").includes("MOCK") || (serverMode === "mock" && s.label) ? "예제 기록으로 만들어요" : "1~3분 걸립니다", "sub"),
         ...PROGRESS.map(([, label], i) => i < s.reached ? row(`✓ ${label}`) : i === s.reached ? row(label, "thinking") : row(label, "sub")),
       ], { action: null });
     case "saved": {
@@ -715,7 +725,7 @@ function render() {
         ...r.items.slice(0, 5).map((it) => row(it, "sub")),
         r.items.length > 5 ? row(`… 외 ${r.items.length - 5}개`, "sub") : null,
         (s.label || "").startsWith("EXAMPLE") ? row("오른쪽 예시 질문을 눌러 물어보세요.", "sub") : null,
-      ].filter(Boolean), { action: "질문하러 가기" });
+      ].filter(Boolean), { action: view === "expert" ? "NOVICE로 가서 묻기" : "질문하러 가기" });
     }
     case "captureFailed": return draw(s.label || "RECORD", "ERROR", [row("기억하지 못했습니다."), row(s.message, "sub")],
       { action: (s.label || "").startsWith("EXAMPLE") ? "메뉴로" : "다시 찍기" });
@@ -805,9 +815,26 @@ async function checkServer() {
 }
 addEventListener("resize", () => { const box = $("hudIn").querySelector(".rows"); if (box) fit(box, $("hudIn").querySelector(".pic img")); });
 
+// ================= 데모 화면의 탭 (EXPERT · NOVICE) =================
+// EXPERT: 숙련자 안경 → 메뉴의 장면 기록하기에서 시작. NOVICE: 초보자 안경 → 데모의 묻기에서 시작.
+// 녹화·보내기·기억하는 중, 묻는 중에는 화면을 바꾸지 않는다
+let view = null;
+function setView(next) {
+  view = next;
+  document.body.classList.toggle("view-expert", next === "expert");
+  document.body.classList.toggle("view-novice", next === "novice");
+  const busy = ["recording", "sending", "remembering", "listening", "thinking"].includes(screen.t);
+  if (!busy && inStudy) { inStudy = false; clearInterval(studyTimer); mode = DEMO; }
+  // EXPERT: 메뉴에서 장면 기록하기를 고른 채로 (카메라는 "웹캠으로 촬영"이나 탭으로 들어갈 때 켠다)
+  if (next === "expert" && !busy && !isCapture(screen) && screen.t !== "saved") show({ t: "index", selected: CAPTURE });
+  if (next === "novice" && !busy && !(isHud(screen) && isDemo())) { stopCamera(); mode = DEMO; show({ t: "idle" }); }
+  render();
+}
+
 // ================= 시작 =================
 render();
 checkServer(); setInterval(checkServer, 5000);
+if (["expert", "novice"].includes(Q.get("view"))) setView(Q.get("view"));
 const open = { demo: 0, study: STUDY, tutorial: TUTORIAL, capture: CAPTURE }[Q.get("open")];
 if (open !== undefined) enter(open);
 if (Q.get("ask")) { mode = DEMO; show({ t: "idle" }); askText(Q.get("ask")); }

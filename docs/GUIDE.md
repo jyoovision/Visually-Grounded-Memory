@@ -92,18 +92,21 @@ scripts/start.sh stop           # 모두 끄기
 단계마다 ✓ / ✗ 와 고칠 방법을 알려 주고, 안 되는 곳에서 멈춥니다. 마지막에 **데모 화면**(`/`)을 엽니다 (macOS는 Chrome 앱 창, Linux는 기본 브라우저). 화면이 없는 서버(ssh 접속)에서는 주소만 알려 주니, `ssh -L 8000:localhost:8000 <서버>`로 접속해 내 컴퓨터에서 `http://localhost:8000/`을 엽니다. `http://<서버 주소>:8000`으로 열면 브라우저가 웹캠·마이크를 막습니다. 안경을 연결했으면 안경 칸이 실물 안경(미러 창 자리), `--no-glasses`면 안경 시뮬레이터입니다.
 
 ```
-전체 보기                                     시연 보기 (V 키, ?view=demo)
-┌ GLASSES ┬ REPRESENT  ┬ TRANSFER       ┐     ┌ GLASSES ┬ TRANSFER         ┐
-│ 시뮬레이터│ 기억 만드는   │ 모의 CNC        │     │ 시뮬레이터│ 모의 CNC (크게)  │
-└ /실물    ┴ 과정(토글)   ┴ (/cnc)         ┘     └  1/3    ┴  2/3             ┘
+EXPERT (Capture → Represent)                        NOVICE (Transfer)        V 키, ?view=expert|novice
+┌ GLASSES    ┬ CAPTURE       ┬ REPRESENT     ┐      ┌ GLASSES    ┬ TRANSFER          ┐
+│ 숙련자 안경  │ 설명 영상 보기  │ 기억이 만들어   │      │ 초보자 안경  │ 모의 CNC (크게)    │
+│ 장면 기록하기 │ 예제·웹캠·업로드 │ 지는 과정      │      │ 묻기·예시 질문│ (/cnc)            │
+└    1/3     ┴     1/3       ┴     1/3       ┘      └    1/3     ┴       2/3         ┘
 ```
+
+EXPERT에서 기억이 다 만들어지면 안경의 **NOVICE로 가서 묻기**를 탭해 초보자 탭으로 넘어갑니다. 탭을 바꾸면 안경 시뮬레이터도 따라 바뀝니다 (EXPERT는 메뉴의 장면 기록하기, NOVICE는 데모의 묻기).
 
 ### 화면
 
 | 주소 | 화면 |
 | --- | --- |
 | `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 서버가 도는 컴퓨터에서 연 경우에만, 안경 연결 버튼은 macOS에서만 |
-| `/` | 데모 화면: 위 세 칸. 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
+| `/` | 데모 화면: 위 두 탭. 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
 | `/glasses` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(데모·실험·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기, 웹캠으로 장면 기록 |
 | `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
 | `/study` | 사람 실험: 참가자 표와 결과 → 학습 장면 → 퀴즈(모의 CNC + 질문 배너, 3분) → 기록 저장 (아래 "실험") |
@@ -119,7 +122,7 @@ README 클립(`examples/demo_mdi/demo_mdi.mp4`, "이거 MDI 돌리고 여기 오
 | 질문 | 예시 질문 3개만 (`vgm/example.py`의 `QUESTIONS`) | 자유 질문, 말로 묻기 |
 | 내 영상 | 안 됨 (키가 필요하다고 알림) | 됨 |
 
-- 화면: 안경 시뮬레이터(`/glasses`, 데모 화면의 안경 칸)의 **예제로 해 보기**. 위 막대에 `MOCK · API 키 없음`, 개발자 화면에서 mock으로 만든 기억에 `mock` 표시 (`memories/<clip_id>/mock`).
+- 화면: 데모 화면 EXPERT 탭 CAPTURE 칸의 **예제 클립 넣기**, 단독 안경 시뮬레이터(`/glasses`)에서는 **예제로 해 보기** 카드. 위 막대에 `MOCK · API 키 없음`, 개발자 화면에서 mock으로 만든 기억에 `mock` 표시 (`memories/<clip_id>/mock`).
 - 터미널: `vgm example` (키가 없으면 mock, `--mock`으로 강제)
 - 예제 기억의 clip id는 영상 내용으로 정해져서(`demo_mdi-fbcb59ce`) mock으로 만들든 실제로 만들든 같은 자리에 저장됩니다.
 - 프롬프트나 스키마를 바꾸면 기록이 안 맞을 수 있습니다. `tests/test_example.py`가 잡아내고, 키가 있을 때 `vgm example --record`로 다시 만듭니다.

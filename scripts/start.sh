@@ -83,7 +83,7 @@ else
 fi
 MEM=$(ls -d data/memories/*/ 2>/dev/null | while read -r d; do [ -f "$d/memory.json" ] && echo x; done | wc -l | tr -d ' ')
 if [ "$MEM" -gt 0 ]; then ok "기억 ${MEM}개 (data/memories)"
-else warn "기억이 없습니다. 데모 화면 안경 칸의 '예제로 기억 만들기'로 시작해 보세요"; fi
+else warn "기억이 없습니다. 데모 화면 EXPERT 탭 CAPTURE 칸의 '예제 클립 넣기'로 시작해 보세요"; fi
 if [ "$GLASSES" != none ]; then
   [ "$OS" = Darwin ] || die "안경 연결 스크립트(scripts/rokid.sh)는 macOS 전용입니다." \
     "안경 없이: scripts/start.sh --no-glasses (데모 화면의 안경 시뮬레이터가 대신합니다)" \
