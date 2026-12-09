@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>안경 시뮬레이터</title>
 <!-- 안경 시뮬레이터: 안경 앱(glasses/app/.../MainActivity.kt, Hud.kt)과 같은 메뉴·화면·조작을 웹에서.
-     안경이 없을 때 데모·실험·조작 익히기·장면 기록하기를 그대로 해 본다.
+     안경이 없을 때 질문하기·실험하기·조작 익히기·장면 기록하기를 그대로 해 본다.
      조작: 오른쪽 터치패드 버튼, 또는 키보드 (Enter 탭 · ←→ 쓸기 · Esc 두 번 탭/뒤로)
      말로 묻기는 마이크, 글로 묻기 칸은 말 대신. 장면 기록하기는 웹캠(또는 파일)으로 찍어 보낸다.
-     주소 옵션: ?open=demo|study|tutorial|capture (그 화면으로 바로) · ?ask=질문 (열자마자 데모로 묻기) · ?embed=1 (머리말 없이) -->
+     주소 옵션: ?open=demo|study|tutorial|capture (그 화면으로 바로) · ?ask=질문 (열자마자 데모로 묻기) · ?embed=1 (머리말 없이)
+     데모 화면(/)에 끼워 넣으면(?embed=1&view=expert|novice) 예제 카드는 데모 화면의 CAPTURE 칸이 맡고,
+     예시 질문은 NOVICE에서만 보인다. 탭에 따라 안경 화면도 바뀐다 (setView) -->
 <style>
 :root {
   --bg: #0b0d10; --panel: #14181d; --ink: #eef1f5; --muted: #8b94a3; --line: #252b33;
@@ -87,10 +89,28 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 .camera .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12.5px; text-align: center; padding: 10px; }
 .camera .rec { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 2px 9px; border-radius: 99px; }
 .camera .rec::before { content: "● "; color: var(--rec); animation: blink 1s infinite; }
+.example .mode { font-size: 12px; color: var(--muted); margin-bottom: 8px; line-height: 1.45; }
+.example .mode b { color: var(--warn, #ffc857); font-weight: 700; letter-spacing: .04em; }
+.example .mode b.live { color: var(--hud); }
+.example #exampleButton { width: 100%; }
+.example .done { font-size: 13px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); color: var(--hud); }
+.example .done span { color: var(--muted); }
+.example .clip { margin-bottom: 10px; }
+.example .clip video { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 16 / 9; }
+.example .said { font-size: 12px; color: var(--ink); margin-top: 6px; }
+.example .said span { color: var(--muted); }
+.example .linkish { margin-right: 12px; }
+/* 데모 화면에 끼워 넣으면: 예제 카드는 CAPTURE 칸이 맡고, EXPERT에서는 묻는 카드를 숨긴다 */
+body.embed #exampleCard { display: none; }
+body.view-expert #questionsCard { display: none; }
+body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 데모 화면의 CAPTURE 칸에 (notifyParent) */
+.example .qs { margin-top: 0; }
+.hud .bar .mem { flex: 1; min-width: 0; text-align: center; padding: 0 2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
+.example .qs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.example .qs:empty { display: none; }
+.example .qs button { font-size: 12px; padding: 6px 10px; border-radius: 99px; text-align: left; }
+.example .qs button:disabled { opacity: .45; cursor: default; }
 .linkish { background: none !important; border: 0 !important; color: var(--muted) !important; padding: 6px 0 0 !important; font-size: 12px !important; text-decoration: underline; }
-.state { color: var(--muted); font-size: 12px; display: grid; gap: 2px; }
-.state b { color: var(--ink); font-weight: 600; }
-.state .clip { display: block; font: 11px ui-monospace, Menlo, monospace; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -102,6 +122,17 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
 <main>
   <section class="glass"><div class="hud" id="hud"><div class="in" id="hudIn"></div></div></section>
   <section class="side">
+    <div class="card example" id="exampleCard">
+      <h2>예제로 해 보기</h2>
+      <div class="mode" id="modeLine">서버 확인 중…</div>
+      <div class="clip"><video id="exampleVideo" controls playsinline preload="metadata"></video>
+        <div class="said" id="exampleSaid"></div></div>
+      <button type="button" id="exampleButton">예제로 기억 만들기</button>
+      <div class="done" id="exampleDone" hidden></div>
+      <button type="button" class="linkish" id="exampleMock" hidden>API 비용 없이 mock으로 보기</button>
+      <button type="button" class="linkish" id="exampleReal" hidden>실제 모델로 다시 만들기 · API 비용</button>
+      <button type="button" class="linkish" id="exampleReset" hidden>처음으로 (예제 기억 지우기)</button>
+    </div>
     <div class="card pad">
       <h2>오른쪽 안경다리 · 터치패드</h2>
       <div class="temple">
@@ -112,7 +143,11 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
       <button type="button" id="padBack" class="back" title="Esc">●● 두 번 탭 · 뒤로</button>
       <div class="keys">키보드 <kbd>Enter</kbd> 탭 · <kbd>←</kbd><kbd>→</kbd> 쓸기 · <kbd>Esc</kbd> 뒤로</div>
     </div>
-    <div class="card">
+    <div class="card example" id="questionsCard" hidden>
+      <h2>예시 질문</h2>
+      <div class="qs" id="exampleQuestions"></div>
+    </div>
+    <div class="card" id="askCard">
       <h2>말 대신 글로 묻기</h2>
       <form class="ask" id="askForm">
         <input id="question" autocomplete="off">
@@ -128,7 +163,6 @@ body.embed .hud { width: min(100%, calc(100vh - 20px)); }
       <button type="button" class="linkish" id="fileButton">녹화 대신 파일에서 고르기</button>
       <input type="file" id="fileInput" accept="video/*" hidden>
     </div>
-    <div class="card state" id="state"></div>
   </section>
 </main>
 <script>
@@ -153,8 +187,8 @@ function el(tag, attrs, ...children) {
 
 // ================= 안경 앱과 같은 값 (MainActivity.kt companion, Settings.kt) =================
 const MENU = [
-  ["데모", "AI가 기억을 보고 자연스럽게 안내"],
-  ["실험", "조건(B·C)은 실험 화면이 정해 줍니다"],
+  ["질문하기", "AI가 기억을 보고 자연스럽게 안내"],
+  ["실험하기", "조건(B·C)은 실험 화면이 정해 줍니다"],
   ["조작 익히기", "탭·쓸기·말로 묻기·뒤로를 연습"],
   ["장면 기록하기", "숙련자 시연을 녹화해 기억으로"],
 ];
@@ -168,7 +202,7 @@ const TUTORIAL_STEPS = [
 ];
 const LIST_ROWS = 4;
 const PROGRESS = [["transcribed", "음성 인식"], ["steps", "단계 정리"], ["grounded", "대상 찾기"], ["located", "위치 찾기"]];
-const DEMO = { label: "DEMO", presentation: "demo", progressive: false };
+const DEMO = { label: "TRANSFER", presentation: "demo", progressive: false };
 const TOGETHER = { label: "STUDY B", presentation: "guide", progressive: false };  // 이미지 동시
 const ON_DEMAND = { label: "STUDY C", presentation: "guide", progressive: true };  // 이미지 필요할 때
 
@@ -183,6 +217,8 @@ let reply = null;          // 마지막 응답 (HudResponse + question)
 const done = new Set();    // 완료한 단계 id
 const peeked = new Set();  // 점진(C)에서 이미지를 열어 본 단계 ("answer"는 답)
 let online = null;
+let serverMode = null;     // "mock"(API 키 없음, 예제 기록으로) · "live"
+let example = null;        // /api/example: 예시 질문, 예제 기억의 상태
 let asking = 0;            // 질문 번호. 기다리다 취소하면 늦게 온 응답을 버린다
 let uploading = 0;         // 보내기 번호. 취소하면 따라가기를 멈춘다
 let ticker = null;
@@ -215,9 +251,10 @@ function tap() {
     case "captureReady": return startRecording();
     case "recording": return finishRecording();
     case "saved":
-      if (!s.remembered || !s.remembered.items.length) return show({ t: "captureReady" });
+      if (!s.remembered || !s.remembered.items.length) return show(s.label ? { t: "index", selected: 0 } : { t: "captureReady" });
+      if (view === "expert" && parent !== window && parent.setView) return parent.setView("novice");  // 데모 화면: 초보자 탭으로
       mode = DEMO; return show({ t: "idle" });
-    case "captureFailed": return show({ t: "captureReady" });
+    case "captureFailed": return show(s.label && s.label.startsWith("EXAMPLE") ? { t: "index", selected: 0 } : { t: "captureReady" });
     case "studyWait": return checkStudy();
     case "tutorial": return tutorialTap(s);
     default: return;  // 기다리는 중(thinking, sending, remembering)에는 탭을 무시
@@ -248,7 +285,7 @@ function back() {
     case "step": return show({ t: "steps", selected: s.index });
     case "steps": case "answer": case "message": return show({ t: "idle" });
     case "recording": cancelRecording(); return show({ t: "captureReady" });
-    case "sending": case "remembering": uploading++; return show({ t: "index", selected: CAPTURE });
+    case "sending": case "remembering": uploading++; return show({ t: "index", selected: (s.label || "").startsWith("EXAMPLE") ? 0 : CAPTURE });
     case "idle": return inStudy ? leaveStudy() : show({ t: "index", selected: 0 });
     case "captureReady": case "saved": case "captureFailed": return show({ t: "index", selected: CAPTURE });
   }
@@ -383,6 +420,8 @@ async function ask(before, waiting, request) {
     const response = await request();
     const body = await response.json();
     if (mine !== asking) return;
+    if (!response.ok && serverMode === "mock" && response.status === 400)  // 예시 질문이 아닌 것
+      return show({ t: "message", meta: "MOCK", lines: ["예시 질문만 답할 수 있어요.", body.detail] });
     if (!response.ok) throw new Error(body.detail || response.statusText);
     showReply(body, before);
   } catch (error) {
@@ -431,6 +470,7 @@ function openCamera() {  // 여러 번 불려도 한 번만 연다
       cam = stream;
       const v = $("preview"); v.srcObject = cam; v.play();
       $("cameraMsg").hidden = true;
+      notifyParent();
       return cam;
     })
     .catch((error) => { $("cameraMsg").textContent = "카메라나 마이크를 열 수 없습니다: " + error.message; return null; })
@@ -504,22 +544,95 @@ function send(blob, name) {
     let body = {};
     try { body = JSON.parse(xhr.responseText); } catch {}
     if (xhr.status !== 202) return show({ t: "captureFailed", message: body.detail || xhr.statusText });
-    const id = body.clip.id;
-    show({ t: "remembering", reached: 0 });
-    while (mine === uploading) {
-      await new Promise((ok) => setTimeout(ok, 2000));
-      if (mine !== uploading) return;
-      let state;
-      try { state = await (await fetch(`/api/clips/${encodeURIComponent(id)}`, { cache: "no-store" })).json(); }
-      catch { continue; }
-      if (state.state === "done") return show({ t: "saved", remembered: remembered(state) });
-      if (state.state === "failed") return show({ t: "captureFailed", message: state.error || "알 수 없는 오류" });
-      const at = PROGRESS.findIndex(([k]) => k === state.step);
-      if (screen.t === "remembering" && at + 1 > screen.reached) show({ t: "remembering", reached: at + 1 });
-    }
+    follow(body.clip.id, mine);
   };
   xhr.send(form);
 }
+// 기억이 다 만들어질 때까지 따라간다 (안경과 같이 상태를 묻는다)
+async function follow(id, mine, label = "RECORD") {
+  show({ t: "remembering", reached: 0, label });
+  while (mine === uploading) {
+    await new Promise((ok) => setTimeout(ok, label === "RECORD" ? 2000 : 700));
+    if (mine !== uploading) return;
+    let state;
+    try { state = await (await fetch(`/api/clips/${encodeURIComponent(id)}`, { cache: "no-store" })).json(); }
+    catch { continue; }
+    if (example && example.clip_id === id && example.state !== state.state) { example.state = state.state; exampleCard(); }
+    if (state.state === "done") { loadExample(); return show({ t: "saved", remembered: remembered(state), label }); }
+    if (state.state === "failed") return show({ t: "captureFailed", message: state.error || "알 수 없는 오류", label });
+    const at = PROGRESS.findIndex(([k]) => k === state.step);
+    if (screen.t === "remembering" && at + 1 > screen.reached) show({ t: "remembering", reached: at + 1, label });
+  }
+}
+
+// ================= 예제로 해 보기: README 클립으로 기억 만들기 → 예시 질문 =================
+// API 키가 없으면 MOCK: 받아 적기와 모델 응답은 저장해 둔 예제 기록으로, 프레임·박스·저장은 실제로 (vgm/example.py)
+async function loadExample() {
+  try { example = await (await fetch("/api/example", { cache: "no-store" })).json(); } catch { example = null; }
+  exampleCard();
+  askHint();
+}
+async function makeExample(mock) {
+  const mine = ++uploading;
+  stopMic(true); cancelRecording(); stopCamera();
+  const label = mock && serverMode !== "mock" ? "EXAMPLE · MOCK" : "EXAMPLE";  // 키 없는 MOCK 모드는 위 막대가 이미 MOCK
+  show({ t: "sending", text: "예제 영상을 등록하는 중", label });
+  let body = {};
+  try {
+    const r = await fetch("/api/example", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mock }) });
+    body = await r.json();
+    if (!r.ok) return show({ t: "captureFailed", message: body.detail || r.statusText, label });
+  } catch (error) { return show({ t: "captureFailed", message: "서버에 연결할 수 없습니다.", label }); }
+  if (example) { example.state = "queued"; exampleCard(); }
+  follow(body.clip.id, mine, label);
+}
+// 데모 화면 CAPTURE 칸의 "웹캠으로 촬영": 안경이 카메라다 → 장면 기록하기(동의하고 녹화)로
+function startCapture() { stopMic(true); inStudy = false; show({ t: "captureReady" }); }
+// 처음으로: 예제 클립과 기억을 지워 기억이 없던 때로 (원본 예제 영상은 examples/에 그대로)
+async function resetExample() {
+  if (!example) return;
+  const id = example.clip_id;
+  try { await fetch(`/api/clips/${encodeURIComponent(id)}`, { method: "DELETE" }); } catch {}
+  if (source && source.clip === id) source = null;
+  if (reply && reply.clip_id === id) { reply = null; if (isHud(screen) || screen.t === "saved") show({ t: "index", selected: 0 }); }
+  loadExample();
+}
+$("exampleReset").onclick = resetExample;
+function exampleCard() {
+  const mock = serverMode === "mock";
+  const busy = example && (example.state === "queued" || example.state === "representing");
+  const built = example && example.state === "done";
+  $("modeLine").title = mock ? "받아 적기와 모델 응답은 examples/demo_mdi/mock.json 의 기록, 프레임과 bounding box는 실제로 만듭니다. "
+    + "자유 질문과 내 영상은 .env에 OPENAI_API_KEY를 넣고 서버를 다시 켜면 됩니다." : "";
+  $("modeLine").replaceChildren(...(serverMode === null ? ["서버 확인 중…"] : mock
+    ? [el("b", {}, "MOCK"), " API 키 없이, 저장해 둔 예시 응답으로 동작해요. 자유 질문과 내 영상은 .env에 OPENAI_API_KEY를 넣으면 돼요."]
+    : [el("b", { class: "live" }, "API 키 있음"), " 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
+  $("exampleButton").textContent = busy ? "기억을 만드는 중…" : `${built ? "↺ 예제로 기억 다시 만들기" : "▶ 예제로 기억 만들기"}${mock ? " (mock)" : ""}`;
+  $("exampleButton").disabled = !!busy || online !== true;
+  // 키가 있고 예제 기억이 이미 있으면 큰 버튼을 치운다: 다시 만들기는 작은 링크로만 (실제 모델은 API 비용이라 한 번 더 묻는다)
+  const settled = built && !mock && !busy;
+  $("exampleButton").hidden = settled;
+  $("exampleDone").hidden = !settled;
+  $("exampleDone").replaceChildren("✓ 예제 기억 있음 ", el("span", {}, example && example.mock ? "· mock으로 만듦" : "· 실제 모델로 만듦"));
+  $("exampleReal").hidden = !settled;
+  $("exampleMock").textContent = built ? "mock으로 다시 보기 (API 비용 없음)" : "API 비용 없이 mock으로 보기";
+  $("exampleMock").hidden = mock || serverMode === null;
+  $("exampleMock").disabled = !!busy;
+  $("exampleReset").hidden = !built || !!busy;
+  if (example && !$("exampleVideo").src) $("exampleVideo").src = "/api/example/video";
+  $("exampleSaid").replaceChildren(...(example ? [el("span", {}, "숙련자: "), `“${example.said}”`] : []));
+  $("questionsCard").hidden = !built;
+  $("exampleQuestions").replaceChildren(...(built && example.questions || []).map((q) =>
+    el("button", { type: "button", title: "데모로 묻기", disabled: screen.t === "thinking" ? "" : null,
+      onclick: () => { if (!isHud(screen)) mode = DEMO; toHud(); askText(q); } }, q)));
+}
+// 데모 화면의 좁은 칸에서는 아래 카드를 누르면 안경 화면이 위로 밀려나 있다 → 안경 화면으로 올라간다
+const toHud = () => { if (document.body.classList.contains("embed")) scrollTo({ top: 0, behavior: "smooth" }); };
+$("exampleButton").onclick = () => { toHud(); makeExample(false); };
+$("exampleMock").onclick = () => { toHud(); makeExample(true); };
+$("exampleReal").onclick = () => {
+  if (confirm("실제 Whisper와 모델로 예제 기억을 다시 만들어요 (1~2분, API 비용). 다시 만들까요?")) { toHud(); makeExample(false); }
+};
 // 무엇을 기억했는지 (안경 Guide.kt Remembered.from)
 function remembered(state) {
   const memory = state.memory;
@@ -553,7 +666,9 @@ function draw(left, right, rows, foot, image) {
   const box = el("div", { class: "rows" }, lines);
   const img = image ? el("img", { src: image, alt: "근거 장면", onload: () => fit(box, img) }) : null;
   $("hudIn").replaceChildren(...[
-    el("div", { class: "bar" }, el("span", {}, left), el("span", {}, right)),
+    el("div", { class: "bar" }, el("span", {}, serverMode === "mock" ? `${left} · MOCK` : left),
+      ["steps", "step", "answer"].includes(screen.t) && source ? el("span", { class: "mem", title: source.clip }, `기억: ${source.task || source.clip}`) : null,
+      el("span", {}, right)),
     box,
     img ? el("div", { class: "pic" }, img) : null,
     el("div", { class: "spacer" }),
@@ -578,9 +693,14 @@ function fit(box, img) {
   }
 }
 
+// 데모 화면에 끼워 넣었으면 지금 화면과 웹캠을 알린다 (CAPTURE 칸이 웹캠 화면과 녹화 버튼을 보여 준다)
+function notifyParent() {
+  if (parent !== window && parent.onSimScreen) parent.onSimScreen({ t: screen.t, startedAt: screen.startedAt }, cam);
+}
 function render() {
   const s = screen;
   sidePanel();
+  notifyParent();
   switch (s.t) {
     case "off":
       $("hud").classList.add("off"); shown = [];
@@ -607,27 +727,30 @@ function render() {
         row("작업 순서를 설명하면서, 조작할 대상을 손으로 가리켜 주세요.", "sub"),
         row("예: “먼저 이 레버를 올려.”", "sub"),
         row("영상에 찍힌 사람에게 기록 동의를 받았나요?"),
-      ], { action: "동의하고 녹화" });
+        serverMode === "mock" ? row(`MOCK: 내 영상은 API 키가 있어야 기억해요. ${view ? "CAPTURE 칸의 ‘예제 클립 넣기’" : "오른쪽 ‘예제로 기억 만들기’"}를 먼저 해 보세요.`, "caution") : null,
+      ].filter(Boolean), { action: "동의하고 녹화" });
     case "recording": {
       const sec = Math.floor((Date.now() - s.startedAt) / 1000);
       return draw("RECORD", `${sec % 2 ? "○" : "●"} REC ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
         [row("녹화 중", "title"), row("가리키면서 말로 설명해 주세요.", "sub")], { action: "끝내고 보내기", back: "취소" });
     }
-    case "sending": return draw("RECORD", "SENDING", [row(s.text, "thinking")], { action: null, back: "취소" });
-    case "remembering": return draw("RECORD", "REMEMBERING", [
-        row("기억하는 중", "title"), row("1~3분 걸립니다", "sub"),
+    case "sending": return draw(s.label || "RECORD", "SENDING", [row(s.text, "thinking")], { action: null, back: "취소" });
+    case "remembering": return draw(s.label || "RECORD", "REMEMBERING", [
+        row("기억하는 중", "title"), row((s.label || "").includes("MOCK") || (serverMode === "mock" && s.label) ? "예제 기록으로 만들어요" : "1~3분 걸립니다", "sub"),
         ...PROGRESS.map(([, label], i) => i < s.reached ? row(`✓ ${label}`) : i === s.reached ? row(label, "thinking") : row(label, "sub")),
       ], { action: null });
     case "saved": {
       const r = s.remembered;
-      if (!r || !r.items.length) return draw("RECORD", "NO STEPS", [row("단계를 찾지 못했어요."), row("가리키며 다시 설명해 주세요.", "sub")], { action: "다시 찍기" });
-      return draw("RECORD", "SAVED", [
+      if (!r || !r.items.length) return draw(s.label || "RECORD", "NO STEPS", [row("단계를 찾지 못했어요."), row("가리키며 다시 설명해 주세요.", "sub")], { action: "다시 찍기" });
+      return draw(s.label || "RECORD", "SAVED", [
         row(`“${r.task}” ${r.steps}단계${r.cautions ? `, 주의 ${r.cautions}개` : ""}를 기억했어요.`, "title"),
         ...r.items.slice(0, 5).map((it) => row(it, "sub")),
         r.items.length > 5 ? row(`… 외 ${r.items.length - 5}개`, "sub") : null,
-      ].filter(Boolean), { action: "질문하러 가기" });
+        (s.label || "").startsWith("EXAMPLE") ? row("오른쪽 예시 질문을 눌러 물어보세요.", "sub") : null,
+      ].filter(Boolean), { action: view === "expert" ? "NOVICE로 가서 묻기" : "질문하러 가기" });
     }
-    case "captureFailed": return draw("RECORD", "ERROR", [row("기억하지 못했습니다."), row(s.message, "sub")], { action: "다시 찍기" });
+    case "captureFailed": return draw(s.label || "RECORD", "ERROR", [row("기억하지 못했습니다."), row(s.message, "sub")],
+      { action: (s.label || "").startsWith("EXAMPLE") ? "메뉴로" : "다시 찍기" });
   }
 }
 
@@ -686,35 +809,60 @@ function drawAnswer() {
   draw(mode.label, "ANSWER", rows, { action, pager, swipe: pager ? "이동" : null }, hidden ? null : r.image_url);
 }
 
+// 글로 묻기 칸의 예: 질문하기에서는 예시 질문 하나 (MOCK은 이 질문만 답한다)
+function askHint(canAsk = isHud(screen) && screen.t !== "thinking") {
+  const sample = example && example.questions && example.questions[1];
+  $("question").placeholder = !canAsk ? "질문하기나 실험하기 화면에서 물을 수 있어요"
+    : isDemo() ? `예: ${sample || "가공 어떻게 시작해?"}` : "예: 시작 전 점검은 어떻게 해?";
+}
 // 오른쪽 칸: 글로 묻기는 묻는 화면에서만, 카메라는 장면 기록하기에서만
 function sidePanel() {
   const canAsk = isHud(screen) && screen.t !== "thinking";
+  $("askCard").hidden = serverMode === "mock";   // MOCK은 예시 질문만 답한다 → 직접 적어 묻는 칸은 키가 있을 때만
   $("question").disabled = !canAsk; $("askButton").disabled = !canAsk;
-  $("question").placeholder = canAsk ? (isDemo() ? "예: 가공 어떻게 시작해?" : "예: 시작 전 점검은 어떻게 해?")
-    : "데모나 실험 화면에서 물을 수 있어요";
+  askHint(canAsk);
   $("micOn").hidden = screen.t !== "listening";
   const capture = isCapture(screen);
   $("cameraCard").hidden = !capture;
   $("recBadge").hidden = screen.t !== "recording";
   $("fileButton").hidden = screen.t !== "captureReady";
+  exampleCard();
   if (capture && !cam) openCamera();
   if (!capture && cam && !(recorder && recorder.state === "recording")) stopCamera();
-  $("state").replaceChildren(
-    el("div", {}, "서버 ", el("b", {}, online === true ? "연결됨" : online === false ? "연결 안 됨" : "확인 중")),
-    el("div", {}, "모드 ", el("b", {}, mode.label), inStudy ? ` · ${session ? session.split("/")[0] : "세션 기다리는 중"}` : ""),
-    source ? el("div", {}, "답한 기억 ", el("b", {}, source.task || "?"), el("span", { class: "clip" }, source.clip)) : null);
 }
 
 async function checkServer() {
-  let now;
-  try { now = (await fetch("/api/health", { cache: "no-store" })).ok; } catch { now = false; }
-  if (now !== online) { online = now; render(); }
+  let now, health = null;
+  try { const r = await fetch("/api/health", { cache: "no-store" }); now = r.ok; health = r.ok ? await r.json() : null; }
+  catch { now = false; }
+  const nextMode = health ? health.mode : serverMode;
+  if (now !== online || nextMode !== serverMode) {
+    online = now; serverMode = nextMode; render();
+    if (online) loadExample();
+  }
 }
 addEventListener("resize", () => { const box = $("hudIn").querySelector(".rows"); if (box) fit(box, $("hudIn").querySelector(".pic img")); });
+
+// ================= 데모 화면의 탭 (EXPERT · NOVICE) =================
+// EXPERT: 숙련자 안경 → 메뉴의 장면 기록하기에서 시작. NOVICE: 초보자 안경 → 데모의 묻기에서 시작.
+// 녹화·보내기·기억하는 중, 묻는 중에는 화면을 바꾸지 않는다
+let view = null;
+function setView(next) {
+  view = next;
+  document.body.classList.toggle("view-expert", next === "expert");
+  document.body.classList.toggle("view-novice", next === "novice");
+  const busy = ["recording", "sending", "remembering", "listening", "thinking"].includes(screen.t);
+  if (!busy && inStudy) { inStudy = false; clearInterval(studyTimer); mode = DEMO; }
+  // EXPERT: 메뉴에서 장면 기록하기를 고른 채로 (카메라는 "웹캠으로 촬영"이나 탭으로 들어갈 때 켠다)
+  if (next === "expert" && !busy && !isCapture(screen) && screen.t !== "saved") show({ t: "index", selected: CAPTURE });
+  if (next === "novice" && !busy && !(isHud(screen) && isDemo())) { stopCamera(); mode = DEMO; show({ t: "idle" }); }
+  render();
+}
 
 // ================= 시작 =================
 render();
 checkServer(); setInterval(checkServer, 5000);
+if (["expert", "novice"].includes(Q.get("view"))) setView(Q.get("view"));
 const open = { demo: 0, study: STUDY, tutorial: TUTORIAL, capture: CAPTURE }[Q.get("open")];
 if (open !== undefined) enter(open);
 if (Q.get("ask")) { mode = DEMO; show({ t: "idle" }); askText(Q.get("ask")); }

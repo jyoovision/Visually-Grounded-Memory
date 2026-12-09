@@ -31,7 +31,7 @@ def _fake_whisper(monkeypatch, fail_on_gpu: str):
             if self.device != "cpu":
                 def failing():
                     raise RuntimeError(fail_on_gpu)
-                    yield  # noqa: unreachable - 실제처럼 결과를 꺼낼 때 실패하는 생성기
+                    yield  # 닿지 않음: 실제처럼 결과를 꺼낼 때 실패하는 생성기
                 return failing(), types.SimpleNamespace(language="ko")
             return iter([_Segment()]), types.SimpleNamespace(language="ko")
 

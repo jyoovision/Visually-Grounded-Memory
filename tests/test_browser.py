@@ -95,3 +95,51 @@ def test_cnc_buttons_respond(server, page):
     page.locator('[data-k="MDI"]').first.dispatch_event("pointerdown", {"pointerId": 1})
     page.locator('[data-k="MDI"]').first.dispatch_event("pointerup", {"pointerId": 1})
     page.wait_for_function(f"document.body.innerText !== {before!r}", timeout=3000)
+
+
+def test_mock_example_in_glasses_simulator(settings, page, monkeypatch):
+    """API 키 없이: 예제로 기억 만들기(mock) → 기억하는 중 → 기억했어요 → 예시 질문 → 단계와 근거 장면."""
+    from vgm import example
+
+    monkeypatch.setattr(example, "PACE", 0)
+    with running(create_app(settings)) as url:   # 모델을 주지 않고 키도 없다 → MOCK
+        page.goto(url + "/glasses")
+        page.wait_for_load_state("networkidle")
+        page.get_by_text("MOCK", exact=True).wait_for()
+        page.click("#exampleButton")
+        page.wait_for_function("screen.t === 'saved'", timeout=30_000)
+        assert "3단계" in hud(page)
+        page.locator("#exampleQuestions button").first.click()   # 예시 질문: 절차
+        page.wait_for_function("screen.t === 'steps'", timeout=10_000)
+        page.keyboard.press("Enter")
+        page.wait_for_function("screen.t === 'step'")
+        page.wait_for_function(
+            "[...document.querySelectorAll('#hud img')].some(i => i.complete && i.naturalWidth > 0)", timeout=10_000
+        )
+        assert not page.is_visible("#askCard")                    # 직접 적어 묻기는 키가 있을 때만
+        page.goto("about:blank")  # 서버를 끄기 전에 화면을 닫는다
+
+
+def test_demo_page_expert_then_novice(settings, page, monkeypatch):
+    """데모 화면: EXPERT 탭 CAPTURE 칸에서 예제 클립 넣기(mock) → 안경 '기억했어요' → NOVICE로 → 예시 질문."""
+    from vgm import example
+
+    monkeypatch.setattr(example, "PACE", 0)
+    with running(create_app(settings)) as url:
+        page.goto(url + "/?view=expert&glasses=sim")
+        page.wait_for_load_state("networkidle")
+        assert page.is_visible("#capture") and page.is_visible("#represent") and not page.is_visible("#transfer")
+        sim = page.frame_locator("#simFrame")
+        page.locator("#capExample").wait_for()
+        # typeof로 묻는다 (함수를 그대로 돌려주면 Playwright가 그 함수를 불러 버린다)
+        page.wait_for_function("typeof document.getElementById('simFrame').contentWindow.makeExample === 'function'")
+        page.click("#capExample")
+        frame = page.frame(url=lambda u: "/glasses" in u)
+        frame.wait_for_function("screen.t === 'saved'", timeout=30_000)
+        page.keyboard.press("Enter")                                  # 안경: NOVICE로 가서 묻기
+        page.wait_for_function("view === 'novice'")
+        assert page.is_visible("#transfer") and not page.is_visible("#capture")
+        frame.wait_for_function("screen.t === 'idle'")
+        sim.locator("#exampleQuestions button").nth(1).click()        # MDI 버튼은 어디 있어?
+        frame.wait_for_function("screen.t === 'answer'", timeout=10_000)
+        page.goto("about:blank")  # 서버를 끄기 전에 화면을 닫는다 (남은 상태 확인 요청이 오류로 잡히지 않게)

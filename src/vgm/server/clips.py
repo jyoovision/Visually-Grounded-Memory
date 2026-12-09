@@ -6,6 +6,10 @@
 - GET    /api/clips/{id}/trace  마지막으로 기억을 만들 때의 기록 (개발자 화면)
 - DELETE /api/clips/{id}        클립과 그 기억을 함께 지운다 (원본 영상은 data/videos/에 남는다)
 - GET    /files/{path}          데이터 폴더의 근거 이미지(jpg)만
+- GET    /api/clips/{id}/video  클립 영상 (화면에서 무슨 클립인지 보여 준다)
+- GET    /api/example           예제(README 클립): 모드(mock/live), 숙련자가 한 말, 예시 질문, 예제 기억의 상태
+- GET    /api/example/video     예제 영상
+- POST   /api/example           예제 영상으로 기억 만들기. {"mock": true}거나 API 키가 없으면 mock (vgm/example.py)
 
 한 클립을 처리한 기록은 data/clips/<clip_id>/trace.json에 남겨, 서버를 다시 켜도 개발자 화면에서 볼 수 있다.
 """
@@ -19,10 +23,13 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from vgm.capture import load_clip, register_clip
+from vgm.example import (
+    EXAMPLE_SAID, MOCK_ONLY_EXAMPLE, QUESTIONS, VIDEO, example_clip_id, is_mock, mark, mock_providers, register_example,
+)
 from vgm.memory_store import load_memory, load_scene
 from vgm.represent import build_memories
 from vgm.schemas import Clip, Transcript
@@ -37,7 +44,8 @@ KEEP_FORMATS = {".mp4", ".mov", ".m4v"}
 def add_clip_routes(app: FastAPI, ctx: Context) -> None:
     settings, events = ctx.settings, ctx.events
 
-    def represent(clip: Clip, since: int) -> None:
+    def represent(clip: Clip, since: int, mock: bool | None = None) -> None:
+        """기억을 만든다. mock이 None이면 서버의 모델로, True면 예제 기록으로, False면 실제 모델로 (예제)."""
         ctx.set_job(clip.id, state="representing", step=None, error=None)
         events.publish("started", clip.id, {})
 
@@ -45,15 +53,21 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
             ctx.set_job(clip.id, step=step)
             events.publish("step", clip.id, {"step": step, **data})
 
+        transcriber, llm, box_llm = ctx.transcriber, ctx.llm, ctx.box_llm
+        if mock:
+            transcriber, recorded = mock_providers()
+            llm = box_llm = recorded.fresh()  # 기록을 처음부터 (대상 위치 찾기도 같은 기록에서)
         try:
             memory, observations = build_memories(
                 clip,
-                transcriber=ctx.transcriber,
-                llm=ctx.recording(ctx.llm, settings.llm_model, clip.id),
-                box_llm=ctx.recording(ctx.box_llm, settings.box_model or settings.llm_model, clip.id),
+                transcriber=transcriber,
+                llm=ctx.recording(llm, settings.llm_model, clip.id),
+                box_llm=ctx.recording(box_llm, settings.box_model or settings.llm_model, clip.id),
                 settings=settings,
                 progress=progress,
             )
+            if mock is not None:
+                mark(clip.id, settings, mock)
         except Exception as error:  # 서버는 계속 돌고, 실패를 화면과 클라이언트에 알린다
             ctx.set_job(clip.id, state="failed", error=str(error))
             events.publish("failed", clip.id, {"error": str(error)})
@@ -84,6 +98,8 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
 
         응답의 event_id 뒤로 오는 이벤트를 /api/events에서 받으면 진행 상황을 놓치지 않는다.
         """
+        if ctx.mock:
+            raise HTTPException(400, MOCK_ONLY_EXAMPLE)
         if not consent:
             raise HTTPException(
                 403, "촬영된 사람의 동의가 확인되지 않은 영상은 등록하지 않습니다."
@@ -115,13 +131,39 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
             except (ValueError, RuntimeError) as error:
                 raise HTTPException(400, str(error)) from error
 
+        return queue(clip)
+
+    def queue(clip: Clip, mock: bool | None = None) -> dict[str, Any]:
         if ctx.busy(clip.id):
             raise HTTPException(409, f"이미 기억을 만들고 있는 클립입니다: {clip.id}")
         ctx.set_job(clip.id, state="queued", step=None, error=None)
         before = events.last
-        events.publish("registered", clip.id, {"clip": clip.model_dump()})
-        ctx.worker.submit(represent, clip, before)
+        events.publish("registered", clip.id, {"clip": clip.model_dump(), "mock": bool(mock)})
+        ctx.worker.submit(represent, clip, before, mock)
         return {"clip": clip.model_dump(), "state": "queued", "event_id": before}
+
+    @app.get("/api/example")
+    def example() -> dict[str, Any]:
+        clip_id = example_clip_id()
+        registered = (settings.clips_dir / clip_id / "clip.json").exists()
+        return {
+            "mode": "mock" if ctx.mock else "live",
+            "said": EXAMPLE_SAID,
+            "questions": QUESTIONS,
+            "clip_id": clip_id,
+            **(ctx.clip_state(clip_id) if registered else {"state": None}),
+            "mock": is_mock(clip_id, settings),
+        }
+
+    @app.get("/api/example/video")
+    def example_video() -> FileResponse:
+        return FileResponse(VIDEO, media_type="video/mp4")
+
+    @app.post("/api/example", status_code=202)
+    def make_example(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        """예제 영상으로 기억을 만든다. 키가 없거나 {"mock": true}면 예제 기록(mock)으로."""
+        mock = bool(body.get("mock")) or ctx.mock
+        return {**queue(register_example(settings), mock), "mock": mock}
 
     @app.delete("/api/clips/{clip_id}")
     def delete_clip(clip_id: str) -> dict[str, Any]:
@@ -150,7 +192,7 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
         clips = []
         for path in sorted(settings.clips_dir.glob("*/clip.json")):
             clip = Clip.model_validate_json(path.read_text(encoding="utf-8"))
-            clips.append({"clip": clip.model_dump(), **ctx.clip_state(clip.id)})
+            clips.append({"clip": clip.model_dump(), **ctx.clip_state(clip.id), "mock": is_mock(clip.id, settings)})
         clips.sort(key=lambda item: item["clip"]["created_at"], reverse=True)
         return clips
 
@@ -171,11 +213,23 @@ def add_clip_routes(app: FastAPI, ctx: Context) -> None:
         return {
             "clip": clip.model_dump(),
             **ctx.clip_state(clip_id),
+            "mock": is_mock(clip_id, settings),
             "transcript": transcript,
             "memory": memory.model_dump() if memory else None,
             "scene": scene.model_dump() if scene else None,
             "conditions": ctx.conditions(clip_id),
         }
+
+    @app.get("/api/clips/{clip_id}/video")
+    def clip_video(clip_id: str) -> FileResponse:
+        try:
+            clip = load_clip(clip_id, settings)
+        except FileNotFoundError as error:
+            raise HTTPException(404, str(error)) from error
+        path = settings.resolve(clip.video_path)
+        if not path.is_file():
+            raise HTTPException(404, f"영상 파일이 없습니다: {clip.video_path}")
+        return FileResponse(path, media_type={".mov": "video/quicktime", ".webm": "video/webm"}.get(path.suffix.lower(), "video/mp4"))
 
     @app.get("/api/clips/{clip_id}/trace")
     def get_trace(clip_id: str) -> list[dict[str, Any]]:

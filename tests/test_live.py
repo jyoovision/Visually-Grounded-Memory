@@ -1,4 +1,4 @@
-"""실제 API로 전체 흐름을 확인한다: README 클립(tests/fixtures/demo_mdi.mp4) 올리기 → 받아 적기 → 단계 정리 →
+"""실제 API로 전체 흐름을 확인한다: README 클립(examples/demo_mdi/demo_mdi.mp4) 올리기 → 받아 적기 → 단계 정리 →
 대상 찾기(bounding box) → memory → 질문 → 안경 시뮬레이터 화면에 단계와 근거 장면.
 
 API 비용이 들어서 평소에는 건너뛴다. 켜려면 (.env의 OPENAI_API_KEY, VGM_LLM_MODEL을 쓴다):
@@ -14,17 +14,17 @@ from __future__ import annotations
 import dataclasses
 import os
 import time
-from pathlib import Path
 
 import httpx
 import pytest
 
 from conftest import running
 from vgm.config import get_settings
+from vgm.example import QUESTIONS, VIDEO
 from vgm.server import create_app
 
-CLIP = Path(__file__).parent / "fixtures" / "demo_mdi.mp4"
-QUESTION = "MDI로 바꾸고 오버라이드 낮추는 거 어떻게 해?"
+CLIP = VIDEO  # examples/demo_mdi/demo_mdi.mp4 (README 클립)
+QUESTION = QUESTIONS[0]
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("VGM_LIVE") != "1" or not get_settings().llm_api_key,
@@ -80,7 +80,7 @@ def test_glasses_simulator_shows_steps_with_evidence(live, page):
     url, _ = live
     page.goto(url + "/glasses")
     page.wait_for_load_state("networkidle")
-    page.keyboard.press("Enter")                                   # 메뉴: 데모
+    page.keyboard.press("Enter")                                   # 메뉴: 질문하기
     page.wait_for_function("screen.t === 'idle'")
     page.fill("#question", QUESTION)
     page.press("#question", "Enter")                               # 글로 묻기

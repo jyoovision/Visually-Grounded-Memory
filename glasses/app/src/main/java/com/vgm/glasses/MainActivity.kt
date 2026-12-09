@@ -89,7 +89,7 @@ class MainActivity : AppCompatActivity() {
     private var screen: Screen = Screen.Index()
     private var mode: Settings.Mode = Settings.DEMO  // 데모, 실험 B(이미지 동시), 실험 C(이미지 필요할 때)
     private val demo get() = mode == Settings.DEMO
-    private var inStudy = false                         // 메뉴에서 "실험"으로 들어와 있다
+    private var inStudy = false                         // 메뉴에서 "실험하기"로 들어와 있다
     private var session: String? = null                 // 서버가 알려 준 실험 세션 ("P1 · 세션 1"). 바뀌면 처음부터
     private var studyWatch: Job? = null
     private var reply: Reply? = null                    // 마지막 응답 (웹의 hud)
@@ -737,12 +737,12 @@ class MainActivity : AppCompatActivity() {
     companion object {
         /** 첫 화면 메뉴: 이름과 한 줄 설명. 순서는 enter()와 같다. */
         val MENU = listOf(
-            "데모" to "AI가 기억을 보고 자연스럽게 안내",
-            "실험" to "조건(B·C)은 실험 화면이 정해 줍니다",
+            "질문하기" to "AI가 기억을 보고 자연스럽게 안내",
+            "실험하기" to "조건(B·C)은 실험 화면이 정해 줍니다",
             "조작 익히기" to "탭·쓸기·말로 묻기·뒤로를 연습",
             "장면 기록하기" to "숙련자 시연을 녹화해 기억으로",
         )
-        const val STUDY = 1    // 메뉴에서 "실험"의 자리
+        const val STUDY = 1    // 메뉴에서 "실험하기"의 자리
         const val TUTORIAL = 2 // 메뉴에서 "조작 익히기"의 자리
         const val CAPTURE = 3  // 메뉴에서 "장면 기록하기"의 자리
 

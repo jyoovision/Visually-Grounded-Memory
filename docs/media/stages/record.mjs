@@ -65,7 +65,7 @@ if (WHAT === "verify") {
 
 // ---- transfer ----
 mkdirSync(OUT, { recursive: true });
-await send("Page.navigate", { url: `${SERVER}/?view=demo&glasses=sim&cnc=finish` });
+await send("Page.navigate", { url: `${SERVER}/?view=novice&glasses=sim&cnc=finish` });
 await sleep(3500);
 // 초보자의 손가락: 데모 화면 위에 얹고, 모의 CNC 칸 안의 버튼 위치로 옮긴다
 await evalJs(`(() => {
@@ -107,11 +107,21 @@ const sim = (e) => evalJs("document.getElementById('simFrame').contentWindow.eva
 // 시작 전에 바이스를 물려 둔다 (풀린 채로 CYCLE START를 누르면 알람이 뜬다)
 await evalJs(`(() => { const b = document.getElementById("cncFrame").contentDocument.querySelector('[data-k="WCL"]'); b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })); b.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })); return 1; })()`);
 await sleep(800);
+// 묻는 것이 보이게: 녹화에서만 글로 묻기 칸을 터치패드 위로 올린다
+await sim(`const a = document.getElementById('askCard'); a.parentNode.insertBefore(a, document.querySelector('.card.pad')); 1`);
+await sleep(300);
 await send("Page.startScreencast", { format: "png", maxWidth: W, maxHeight: H });
 await sleep(1000);
-await key("Enter"); await sleep(1200);                                         // 메뉴: 데모
-await sim(`document.getElementById('question').value = 'MDI로 바꾸고 오버라이드 낮추는 거 어떻게 해?'; 1`); await sleep(1200);
+await sleep(1200);                                                             // NOVICE 탭: 안경은 질문하기 첫 화면
+// 묻는 것이 보이게 한 글자씩 친다
+const QUESTION = "MDI로 바꾸고 오버라이드 낮추는 거 어떻게 해?";
+for (let i = 1; i <= QUESTION.length; i++) {
+  await sim(`document.getElementById('question').value = ${JSON.stringify(QUESTION)}.slice(0, ${i}); 1`); await sleep(60);
+}
+await sleep(900);
 await sim(`document.getElementById('askForm').requestSubmit(); 1`);
+// 보내면 칸이 비워진다. GIF에서는 무엇을 물었는지 남게 다시 채운다
+await sim(`document.getElementById('question').value = ${JSON.stringify(QUESTION)}; 1`);
 for (let i = 0; i < 80 && (await sim("screen.t")) === "thinking"; i++) await sleep(250);
 await sleep(2200);                                                             // 단계 목록
 const steps = [['[data-k="MDI"]', '[data-k="MDI"]'], ["#kFeed svg", '#kFeed [data-i="11"]'], ['[data-k="CS"]', '[data-k="CS"]']];

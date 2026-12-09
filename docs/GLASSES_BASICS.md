@@ -140,7 +140,7 @@ override fun onCreate(...) {
 
 ```
 ┌──────────────────────────┐
-│ barLeft        barRight  │  위 막대: 어디인지 (DEMO, STUDY C …) · 상태 (READY, 2/3 …)
+│ barLeft        barRight  │  위 막대: 어디인지 (TRANSFER, STUDY C …) · 상태 (READY, 2/3 …)
 │ lines                    │  줄들: 글, 목록, 안내 문장 (줄마다 모양이 다르다)
 │ image                    │  근거 장면: 가로 꽉 채운 이미지 (있을 때만)
 │ action  pager  swipe back│  조작 안내: ● 말하기 · ○ ● ○ · ⇆ 이전·다음 · ●● 뒤로
@@ -236,7 +236,7 @@ lifecycleScope.launch {            // 뒤에서 시작 (Python의 asyncio.create
 | 5 | 답의 종류에 따라 화면 선택 | `showReply()`: `procedure` → 단계 목록, `next` → 다음 단계, `answer` → 답, 그 밖 → 못 찾음 | |
 
 ### 데모와 실험 B·C는 어디서 갈리나
-안내 방식(`Settings.Mode`)이 **서버에 보낼 "보여 주기 방식"**을 정합니다. 데모는 메뉴에서 고르고, 실험 B·C는 메뉴 "실험"에 들어가면 서버의 열린 세션(`/api/study/active`)을 따라 정해집니다 (`MainActivity.checkStudy`).
+안내 방식(`Settings.Mode`)이 **서버에 보낼 "보여 주기 방식"**을 정합니다. 데모는 메뉴 "질문하기"에서, 실험 B·C는 메뉴 "실험하기"에 들어가면 서버의 열린 세션(`/api/study/active`)을 따라 정해집니다 (`MainActivity.checkStudy`).
 데모는 `demo`(AI가 쓴 안내와 답), 실험 B·C는 `guide`(안내 카드 그대로)입니다. 내용은 서버가 만들어 줍니다.
 실험 C만 앱이 따로 처리합니다: 이미지를 처음엔 숨기고, 탭하면 보여 주고, 로그에 `이미지 보기: N단계`를 남깁니다.
 

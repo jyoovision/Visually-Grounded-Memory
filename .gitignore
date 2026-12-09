@@ -14,8 +14,8 @@ data/study/report.md
 *.MOV
 *.mov
 *.mp4
-# 실제 API 테스트용 README 클립 (tests/test_live.py)
-!tests/fixtures/demo_mdi.mp4
+# 예제 영상 (README 클립. examples/demo_mdi, tests/test_live.py)
+!examples/demo_mdi/demo_mdi.mp4
 
 # Python
 __pycache__/
