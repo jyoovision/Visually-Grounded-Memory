@@ -66,7 +66,7 @@
 
 - **안경 앱** (Android, Kotlin): 질문하기 · 실험하기 · 조작 익히기 · 장면 기록하기
 - **안경 시뮬레이터** (`/glasses`): 안경 앱과 같은 메뉴·화면·조작을 웹에서. 장면 기록은 웹캠
-- **데모 화면** (`/`): 안경 HUD · memory 생성 과정 · 모의 CNC를 한 화면에
+- **데모 화면** (`/`): EXPERT 탭(안경 · Capture · Represent: 설명이 memory가 되는 과정)과 NOVICE 탭(안경 · 모의 CNC: 혼자 해 보기)
 - **모의 CNC 조작반** (`/cnc`): 실험과 데모에 쓰는 가상 장비
 - **User study** (`/study`): 조건 A · B · C 배정(counterbalancing), 완료율 · 소요 시간 · 오류 수 기록
 - **개발자 화면** (`/dev`): 파이프라인 단계별 모델 입력·출력과 memory JSON diff

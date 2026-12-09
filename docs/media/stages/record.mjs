@@ -65,7 +65,7 @@ if (WHAT === "verify") {
 
 // ---- transfer ----
 mkdirSync(OUT, { recursive: true });
-await send("Page.navigate", { url: `${SERVER}/?view=demo&glasses=sim&cnc=finish` });
+await send("Page.navigate", { url: `${SERVER}/?view=novice&glasses=sim&cnc=finish` });
 await sleep(3500);
 // 초보자의 손가락: 데모 화면 위에 얹고, 모의 CNC 칸 안의 버튼 위치로 옮긴다
 await evalJs(`(() => {

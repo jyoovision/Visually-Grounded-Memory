@@ -14,7 +14,7 @@
 
 - macOS 또는 Linux. Windows는 WSL2(Ubuntu)에서 Linux 안내를 따르는 것을 권합니다 (확인하지 않았습니다)
 - [conda](https://docs.conda.io/) (Miniconda로 충분합니다)
-- OpenAI 호환 API 키. 이미지 입력과 structured outputs(JSON 스키마 응답)를 지원하는 모델이어야 합니다.
+- (실제 모델을 쓸 때) OpenAI 호환 API 키. 이미지 입력과 structured outputs(JSON 스키마 응답)를 지원하는 모델이어야 합니다. 키가 없으면 MOCK 모드로 예제만 돌아갑니다 (아래 "예제와 MOCK 모드")
 
 ffmpeg와 Python 3.11은 conda 환경에 함께 설치되므로 따로 깔지 않아도 됩니다.
 
@@ -31,7 +31,7 @@ cd Visually-Grounded-Memory
 conda env create -f environment.yml   # Python 3.11 + ffmpeg + 이 패키지(-e .[dev])
 conda activate vgm
 
-cp .env.example .env                  # 값 채우기 (아래 표)
+cp .env.example .env                  # 값 채우기 (아래 표). 키 없이 MOCK으로만 볼 거면 건너뛰어도 됩니다
 pytest                                # 설치 확인. API 키 없이 돌아갑니다
 ```
 
@@ -99,7 +99,7 @@ EXPERT (Capture → Represent)                        NOVICE (Transfer)        V
 └    1/3     ┴     1/3       ┴     1/3       ┘      └    1/3     ┴       2/3         ┘
 ```
 
-EXPERT에서 기억이 다 만들어지면 안경의 **NOVICE로 가서 묻기**를 탭해 초보자 탭으로 넘어갑니다. 탭을 바꾸면 안경 시뮬레이터도 따라 바뀝니다 (EXPERT는 메뉴의 장면 기록하기, NOVICE는 데모의 묻기).
+EXPERT에서 기억이 다 만들어지면 안경의 **NOVICE로 가서 묻기**를 탭해 초보자 탭으로 넘어갑니다. 탭을 바꾸면 안경 시뮬레이터도 따라 바뀝니다 (EXPERT는 메뉴의 장면 기록하기, NOVICE는 질문하기).
 
 ### 화면
 
@@ -107,7 +107,7 @@ EXPERT에서 기억이 다 만들어지면 안경의 **NOVICE로 가서 묻기**
 | --- | --- |
 | `/hub` | 허브: 안경 연결 버튼(핫스팟·Wi-Fi·미러)과 상태, 모든 화면 링크. 명령은 서버가 도는 컴퓨터에서 연 경우에만, 안경 연결 버튼은 macOS에서만 |
 | `/` | 데모 화면: 위 두 탭. 안경 칸 위 버튼으로 시뮬레이터 ↔ 실물 안경 (`?glasses=real\|sim`, `?cnc=finish\|check\|tool\|dry`로 CNC 대본). 이 창에서 누른 Enter ←→ Esc는 안경 칸으로 간다 |
-| `/glasses` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(질문하기·실험하기·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기, 웹캠으로 장면 기록 |
+| `/glasses` | 안경 시뮬레이터: 안경 앱과 같은 메뉴(질문하기·실험하기·조작 익히기·장면 기록하기)·화면·조작. 터치패드 버튼과 키보드, 글로 묻기(키가 있을 때), 웹캠으로 장면 기록 |
 | `/dev` | 개발자 화면: 기억이 단계별로 채워지는 과정, 모델 응답, JSON 변화. 클립마다 ✕로 **클립과 기억을 함께 지움** (원본 영상은 `data/videos/`에 남음) |
 | `/study` | 사람 실험: 참가자 표와 결과 → 학습 장면 → 퀴즈(모의 CNC + 질문 배너, 3분) → 기록 저장 (아래 "실험") |
 | `/cnc` | 모의 CNC 조작반. `?scenario=finish`(데모 대본, 기본) `setup` `free`, `?debug=1` 체크리스트, `?cursor=dot` 촬영용 커서 |
@@ -118,8 +118,8 @@ README 클립(`examples/demo_mdi/demo_mdi.mp4`, "이거 MDI 돌리고 여기 오
 
 | | API 키 없음 (MOCK) | API 키 있음 |
 | --- | --- | --- |
-| 예제로 기억 만들기 | 받아 적기와 모델 응답은 `examples/demo_mdi/mock.json`(한 번 실제로 돌린 기록), 프레임 뽑기·bounding box·저장은 실제로 | 실제 Whisper와 모델 (1~2분, API 비용). "mock으로 보기"도 고를 수 있다 |
-| 질문 | 예시 질문 3개만 (`vgm/example.py`의 `QUESTIONS`) | 자유 질문, 말로 묻기 |
+| 예제로 기억 만들기 | 받아 적기와 모델 응답은 `examples/demo_mdi/mock.json`(한 번 실제로 돌린 기록), 프레임 뽑기·bounding box·저장은 실제로 | 실제 Whisper와 모델 (1~2분, API 비용). "mock으로 보기"도 고를 수 있다. 이미 있으면 다시 만들기는 작은 링크로, 실제 모델은 한 번 더 확인 |
+| 질문 | 예시 질문 3개만 (`vgm/example.py`의 `QUESTIONS`), 글로 묻기 칸은 숨김 | 자유 질문, 말로 묻기 |
 | 내 영상 | 안 됨 (키가 필요하다고 알림) | 됨 |
 
 - 화면: 데모 화면 EXPERT 탭 CAPTURE 칸의 **예제 클립 넣기**, 단독 안경 시뮬레이터(`/glasses`)에서는 **예제로 해 보기** 카드. 위 막대에 `MOCK · API 키 없음`, 개발자 화면에서 mock으로 만든 기억에 `mock` 표시 (`memories/<clip_id>/mock`).
@@ -150,7 +150,7 @@ vgm serve --host ::                                       # 서버만 (보통은
 | B 이미지 동시 | 안내 글과 근거 이미지를 함께 |
 | C 이미지 필요할 때 | 글 먼저, 이미지는 "이미지 보기"로 |
 
-안경 앱 메뉴는 **실험** 하나입니다. 실험자가 `/study`에서 퀴즈를 열면 서버(`/api/study/active`)가 그 문제의 기억(`study_<문제>-…`)과 조건을 정하고, 안경은 B·C로 자동으로 바뀝니다. 열린 세션이 없으면 안경에 "실험 준비 중", 조건 A면 "안경 없이 진행"이 뜹니다. 참가자 표로 돌아가면 세션이 닫힙니다.
+안경 앱 메뉴에서 **실험하기**를 고릅니다. 실험자가 `/study`에서 퀴즈를 열면 서버(`/api/study/active`)가 그 문제의 기억(`study_<문제>-…`)과 조건을 정하고, 안경은 B·C로 자동으로 바뀝니다. 열린 세션이 없으면 안경에 "실험 준비 중", 조건 A면 "안경 없이 진행"이 뜹니다. 참가자 표로 돌아가면 세션이 닫힙니다.
 
 - **RQ1 (전이):** 영상만(A) vs 안경 안내(B·C)
 - **RQ2 (제시 시점):** B vs C

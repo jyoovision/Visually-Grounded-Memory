@@ -13,7 +13,7 @@
          조작 = 조작반 버튼, 조그, 핸들, 손잡이(오버라이드 등), 비상정지. 화면 키(MDI·소프트키)는 세지 않는다.
          핸들·손잡이처럼 이어서 돌리는 것은 1.2초 안의 같은 조작을 한 번으로 센다.
    끝(두 단계 완료, 다 했어요, 모르겠어요, 3분)나면 기록을 /api/study/cnc-records 로 보낸다 (data/study/records/<참가자>/).
-   퀴즈를 여는 동안 서버에 세션을 알려(/api/study/active), 안경의 "실험"이 조건 B·C와 그 문제의 기억을 따라온다. -->
+   퀴즈를 여는 동안 서버에 세션을 알려(/api/study/active), 안경의 "실험하기"가 조건 B·C와 그 문제의 기억을 따라온다. -->
 <style>
 :root { --bg: #0b0f11; --panel: #1b2226; --line: #2c383d; --ink: #eef; --muted: #9ab; --hud: #7ff0b0;
   --a: #8a97a3; --b: #44ff96; --c: #4fb8ff; color-scheme: dark; }
@@ -184,7 +184,7 @@ function quizPage(task, cond) {
   let cnc = null;  // 모의 CNC 창의 window.cnc: state, log, scenario(단계), begin(), mark()
   box.innerHTML = `<div class="card"><h1>${P} · 퀴즈 ${N}/3</h1>
     <div>조건: <b>${C.label}</b></div>
-    <p class="dim">${C.glasses ? `안경 앱 첫 화면에서 <b>실험</b>을 고르세요. 조건 ${cond}는 서버가 자동으로 맞춥니다.` : "안경을 벗고 진행합니다."}
+    <p class="dim">${C.glasses ? `안경 앱 첫 화면에서 <b>실험하기</b>를 고르세요. 조건 ${cond}는 서버가 자동으로 맞춥니다.` : "안경을 벗고 진행합니다."}
     <br>시작을 누르면 화면 위에 문제가 나오고 3분이 갑니다. (문제는 시작 전에는 보여 주지 않습니다)${videos ? "" : ` <span style="color:#ffb86b">(이 브라우저에서 영상 3개를 본 기록이 없습니다)</span>`}</p>
     <p class="dim" id="mem">${C.glasses ? "안경 기억 맞추는 중…" : ""}</p>
     <button id="go" disabled>시작</button></div>`;

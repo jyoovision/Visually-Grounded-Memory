@@ -268,7 +268,7 @@ sequenceDiagram
 - **음성 질문:** 녹음을 16kHz WAV로 바꿔 OpenAI 받아 적기 API(`gpt-4o-transcribe`, 약 1초)로 받아 적은 뒤, 글 질문과 똑같이 답합니다. API가 실패하면 로컬 Whisper로 받아 적습니다. 장면 기록은 단어 시각이 필요해서 늘 로컬 Whisper입니다.
 - **이벤트:** 단계마다 결과와 그 시점의 기억(`memory`)을 알리고, LLM 호출은 프롬프트와 응답을 `model` 이벤트로 남깁니다. 모델을 부르지 않은 단계는 `skipped`에 이유가 옵니다. 클립 하나의 기록은 `data/clips/<id>/trace.json`에 남습니다.
 - **화면:**
-  - `/`: 데모 화면 (`web/demo.html`). EXPERT 탭: Glasses(시뮬레이터 `/glasses?embed=1` 또는 실물 안경 미러 창 자리) · Capture(설명 영상: 예제·웹캠·업로드) · Represent(`/dev?embed=1`). NOVICE 탭: Glasses · Transfer(`/cnc`), 시연 보기는 두 칸. `scripts/start.sh`가 엽니다
+  - `/`: 데모 화면 (`web/demo.html`). EXPERT 탭: Glasses(시뮬레이터 `/glasses?embed=1` 또는 실물 안경 미러 창 자리) · Capture(설명 영상: 예제·웹캠·업로드) · Represent(`/dev?embed=1`). NOVICE 탭: Glasses · Transfer(`/cnc`), 1 : 2. `scripts/start.sh`가 엽니다
   - `/dev`: ① 단계 정리, ② 후보 프레임 중 선택, ③ 사각형을 단계별로 보여 줍니다. 모델 응답과, 빈 기억에서 `memory.json`이 되기까지 기억 JSON의 변화도 함께 보여 줍니다. `?embed=1`은 무대용으로 진행 중인 단계만 따라갑니다
   - `/study`: 사람 실험 (참가자 표·결과 → 학습 장면 → 퀴즈)
   - `/cnc`: 모의 CNC 조작반 (데모 대본, 실험 문제는 `/study`가 `?wait=1`로 띄움)
