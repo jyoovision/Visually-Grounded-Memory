@@ -22,6 +22,8 @@
 html, body { margin: 0; background: var(--bg); color: var(--ink);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif; }
 header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.back { flex: none; margin-left: 0; font-size: 12px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px 3px 8px; white-space: nowrap; }
+.back:hover { color: var(--ink); border-color: var(--hud, #44ff96); }
 header h1 { font-size: 16px; margin: 0; } header h1 b { color: var(--hud); }
 header span { color: var(--muted); font-size: 12.5px; }
 header a { margin-left: auto; color: var(--muted); font-size: 12px; text-decoration: none; }
@@ -115,9 +117,9 @@ body.embed #cameraCard { display: none !important; }  /* 웹캠 화면은 본체
 </head>
 <body>
 <header>
+  <a class="back" href="/" title="Hub (허브)">← Hub</a>
   <h1>Visually Grounded Memory · <b>안경 시뮬레이터</b></h1>
   <span>안경 앱과 같은 메뉴·화면·조작</span>
-  <a href="/">허브 →</a>
 </header>
 <main>
   <section class="glass"><div class="hud" id="hud"><div class="in" id="hudIn"></div></div></section>

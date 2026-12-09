@@ -212,9 +212,15 @@ canvas.gr { display: block; background: #fff; border: 1px solid #8fb1b5; }
 .lever .base { width: 26px; height: 34px; border-radius: 4px; background: #555; border: 2px solid #111; position: relative; }
 .lever .base i { position: absolute; left: 8px; width: 6px; height: 22px; border-radius: 3px; background: linear-gradient(90deg, #888, #eee, #888); transition: top .15s; }
 .sel-row { display: flex; gap: 10px; align-items: flex-end; justify-content: space-around; }
+/* Hub: 이 화면을 혼자 열었을 때만 (NOVICE 칸·실험 퀴즈에 끼워 넣으면 숨김) */
+#hubBack { display: none; position: fixed; top: 10px; left: 12px; z-index: 50; font: 12px -apple-system, "Apple SD Gothic Neo", sans-serif;
+  color: #556; background: rgba(255,255,255,.85); border: 1px solid #ccd; border-radius: 99px; padding: 3px 10px 3px 8px; text-decoration: none; }
+#hubBack:hover { color: #111; border-color: #2a8; }
 </style>
 </head>
 <body>
+<a id="hubBack" href="/" title="Hub (허브)">← Hub</a>
+<script>if (window.top === window) document.getElementById("hubBack").style.display = "block";</script>
 <div id="fit">
   <div class="machine">
     <div class="brand">

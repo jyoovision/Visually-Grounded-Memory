@@ -79,12 +79,36 @@ def _stop_old_server(port: int) -> bool:
     return True
 
 
+# 허브를 띄운 Chrome 창을 찾는 즉시 화면에서 쓸 수 있는 영역(메뉴 막대·Dock 제외)에 꽉 맞춘다 (전체 화면이 아니라 최대화).
+# --start-maximized는 Chrome이 이미 켜져 있으면 무시되므로, 창이 생기자마자(0.05초 간격, 최대 5초) 직접 맞춘다
+FILL_CHROME_WINDOW = """
+function run(argv) {
+  ObjC.import("AppKit");
+  const s = $.NSScreen.mainScreen, f = s.frame, v = s.visibleFrame;
+  const box = {x: v.origin.x, y: f.size.height - (v.origin.y + v.size.height), width: v.size.width, height: v.size.height};
+  const chrome = Application("Google Chrome");
+  for (let i = 0; i < 100; i++) {
+    for (const w of chrome.windows()) {
+      try { if (w.activeTab.url().startsWith(argv[0])) { w.bounds = box; return "ok"; } } catch (e) {}
+    }
+    delay(0.05);
+  }
+  return "not found";
+}
+"""
+
+
+def _fill_chrome_window(url: str) -> None:
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", FILL_CHROME_WINDOW, url], capture_output=True)
+
+
 def _open(url: str) -> str:
     """브라우저로 연다. 어떻게 열었는지 (또는 못 열었는지) 한 줄로 돌려준다."""
     if IS_MAC:
         chrome = Path("/Applications/Google Chrome.app")
         if chrome.exists():  # 주소창 없는 앱 창 (웹캠·마이크도 Chrome에서 확인했다)
-            subprocess.Popen(["open", "-na", str(chrome), "--args", "--new-window", f"--app={url}"])
+            subprocess.Popen(["open", "-na", str(chrome), "--args", "--new-window", f"--app={url}", "--start-maximized"])
+            threading.Thread(target=_fill_chrome_window, args=(url,), daemon=True).start()
             return "Chrome 창으로 열었어요"
         subprocess.Popen(["open", url])
         return "브라우저로 열었어요"

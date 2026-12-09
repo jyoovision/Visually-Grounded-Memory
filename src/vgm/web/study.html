@@ -23,6 +23,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 #cnc { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 #study { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow: auto; padding: 24px; background: rgba(10,14,16,.86); }
 body.table #study { background: var(--bg); place-items: start center; }
+/* Hub: 실험자 화면(참가자 표)에서만. 학습 장면·퀴즈 중에는 참가자가 나가지 않게 숨긴다 */
+.home { display: none; position: fixed; top: 14px; left: 16px; z-index: 30; font-size: 13px; color: var(--muted); text-decoration: none;
+  border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px 4px 10px; background: var(--bg); }
+.home:hover { color: var(--ink); border-color: var(--hud); }
+body.table .home { display: block; }
 .card { background: var(--panel); border: 1px solid #3a4a50; border-radius: 14px; padding: 28px 34px; min-width: 440px; max-width: min(1040px, 94vw); }
 .card + .card { margin-top: 16px; }
 h1 { margin: 0 0 10px; font-size: 22px; } h2 { margin: 0 0 8px; font-size: 16px; }
@@ -57,6 +62,7 @@ table { border-collapse: collapse; margin: 8px 0 4px; width: 100%; } td { paddin
 </head>
 <body>
 <iframe id="cnc" title="모의 CNC" hidden></iframe>
+<a class="home" href="/" title="Hub (허브)">← Hub</a>
 <div id="study"></div>
 <div id="timer" hidden></div>
 <script>
