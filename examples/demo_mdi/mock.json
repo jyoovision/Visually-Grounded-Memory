@@ -165,7 +165,8 @@
      "right": 795,
      "bottom": 594
     }
-   }
+   },
+   "asked": "파란 축 이동 버튼들 오른쪽, ‘SPINDLE OVERRIDE · SPEED’의 작은 다이얼 두 개 위에 있는 큰 원형 다이얼이다. 검은 손잡이에 노란 지시선이 있다."
   },
   {
    "schema": "_LocateAnswer",
@@ -176,7 +177,8 @@
      "right": 211,
      "bottom": 606
     }
-   }
+   },
+   "asked": "조작판 왼쪽 아래에서 검은색 ‘FEED HOLD’ 버튼 바로 왼쪽에 있는 흰색 원형 버튼이다. 버튼 아래에 ‘CYCLE START’ 라벨이 있다."
   },
   {
    "schema": "_LocateAnswer",
@@ -187,7 +189,8 @@
      "right": 420,
      "bottom": 514
     }
-   }
+   },
+   "asked": "‘MODE SELECT’ 구역 윗줄에서 왼쪽 세 번째에 있는 흰색 사각 버튼이다. 버튼에 ‘MDI’라고 적혀 있다."
   }
  ],
  "narration": {

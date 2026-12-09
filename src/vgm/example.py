@@ -74,6 +74,14 @@ class MockTranscriber:
         return self._transcript.model_copy(update={"asr_model": self.name})
 
 
+def _asked(user: str) -> str | None:
+    """프롬프트에서 찾으라는 물체 줄 (위치 찾기 프롬프트의 '물체: …')."""
+    for line in user.splitlines():
+        if line.startswith("물체: "):
+            return line.removeprefix("물체: ")
+    return None
+
+
 class MockLLM:
     """기록해 둔 모델 응답을 돌려준다.
 
@@ -106,7 +114,15 @@ class MockLLM:
                 return schema.model_validate(calls[name])
         if "질문:" in user:
             raise MockMiss(MOCK_ONLY_QUESTIONS)
-        answers = [c["answer"] for c in self._represent if c["schema"] == name]
+        calls = [c for c in self._represent if c["schema"] == name]
+        # 물체마다 따로 부르는 호출(위치 찾기)은 동시에 돌아 순서가 정해지지 않는다 → 물은 물체로 찾는다
+        asked = _asked(user)
+        if asked and any("asked" in c for c in calls):
+            for call in calls:
+                if call.get("asked") == asked:
+                    return schema.model_validate(call["answer"])
+            raise MockMiss(MOCK_ONLY_EXAMPLE)
+        answers = [c["answer"] for c in calls]
         index = self._used.get(name, 0)
         if index >= len(answers):
             raise MockMiss(MOCK_ONLY_EXAMPLE)
@@ -155,7 +171,10 @@ def record_example(settings: Settings) -> dict[str, Any]:
 
         def generate(self, system, user, schema, images=()):
             answer = self.inner.generate(system, user, schema, images)
-            self.calls.append({"schema": schema.__name__, "answer": answer.model_dump()})
+            call = {"schema": schema.__name__, "answer": answer.model_dump()}
+            if asked := _asked(user):  # 동시에 도는 호출은 순서가 아니라 물은 물체로 짝짓는다
+                call["asked"] = asked
+            self.calls.append(call)
             return answer
 
     with tempfile.TemporaryDirectory() as folder:

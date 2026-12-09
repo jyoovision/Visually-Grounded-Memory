@@ -54,6 +54,15 @@ def test_without_key_the_server_runs_in_mock_mode(settings):
         assert client.get("/api/example").json()["state"] == "done"
 
 
+def test_mock_boxes_go_to_their_own_steps(settings):
+    """위치 찾기는 물체마다 동시에 돌아 끝나는 순서가 매번 다르다. 기록의 박스는 물은 물체로 짝지어야 한다."""
+    expected = [0.392, 0.734, 0.183]   # MDI 버튼, FEED OVERRIDE 다이얼, CYCLE START 버튼
+    with TestClient(create_app(settings)) as client:
+        for _ in range(3):
+            memory = build(client)["memory"]
+            assert [s["references"][0]["box"]["left"] for s in memory["steps"]] == expected
+
+
 def test_mock_answers_only_the_example_questions(settings):
     with TestClient(create_app(settings)) as client:
         build(client)
