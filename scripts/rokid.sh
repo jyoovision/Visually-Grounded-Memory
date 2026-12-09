@@ -17,7 +17,7 @@ set -u
 ADB="${ADB:-$(command -v adb || echo /opt/homebrew/share/android-commandlinetools/platform-tools/adb)}"
 PORT_LOCAL=5556
 DEV="127.0.0.1:$PORT_LOCAL"
-SERVER_PORT=8000
+SERVER_PORT="${VGM_PORT:-8000}"
 STATE="$HOME/.cache/vgm-rokid"
 mkdir -p "$STATE"
 # 안경을 찾고 중계하는 파이썬은 macOS 시스템 파이썬을 쓴다. "로컬 네트워크" 허용이 그것에만 있어서,
@@ -33,7 +33,7 @@ die()  { fail "$1"; shift; for h in "$@"; do hint "$h"; done; echo; exit 1; }
 
 [ "$(uname -s)" = Darwin ] || die "scripts/rokid.sh 는 macOS 전용입니다." \
   "다른 OS에서는 손으로 연결하세요: docs/GLASSES_APP.md 의 \"macOS가 아닐 때: 손으로 연결\"" \
-  "안경 없이 쓰려면: scripts/start.sh --no-glasses"
+  "안경 없이 쓰려면: vgm start"
 [ -x "$ADB" ] || die "adb를 찾지 못했습니다." "brew install --cask android-platform-tools"
 
 # ── 중계 프로그램 (파이썬) ────────────────────────────────────────────────
@@ -234,7 +234,7 @@ ok "무선 adb 연결됨 ($DEV)"
 # ── 4. 서버 ──────────────────────────────────────────────────────────────
 step 4 "VGM 서버"
 curl -s -m 2 "http://127.0.0.1:$SERVER_PORT/api/health" | grep -q '"ok":true' || die "맥에서 VGM 서버가 꺼져 있습니다." \
-  "다른 터미널에서: conda activate vgm && vgm serve --host :: --port $SERVER_PORT"
+  "먼저 켜기: conda activate vgm && vgm start"
 lsof -nP -iTCP:$SERVER_PORT -sTCP:LISTEN | grep -q -e '\*:' -e '\[::\]' || warn "서버가 127.0.0.1에서만 듣고 있으면 안경이 못 닿습니다 → --host :: 로 켜세요"
 case "$GIP" in
   *:*) URL="http://[$V6]:$SERVER_PORT" ;;   # 안경이 IPv6로 보이면 맥도 IPv6 주소로

@@ -14,4 +14,4 @@ vgm example            # 예제로 기억 만들고 예시 질문에 답하기 (
 vgm example --record   # 프롬프트·스키마를 바꾼 뒤 mock.json 다시 만들기 (키 필요)
 ```
 
-화면에서는 `scripts/start.sh --no-glasses` → 데모 화면 EXPERT 탭 CAPTURE 칸의 **예제 클립 넣기**. 자세한 것은 [docs/GUIDE.md](../docs/GUIDE.md#예제와-mock-모드).
+화면에서는 `vgm start` → 허브의 **시작하기** → EXPERT 화면 CAPTURE 칸의 **예제 클립 넣기**. 자세한 것은 [docs/GUIDE.md](../docs/GUIDE.md#예제와-mock-모드).

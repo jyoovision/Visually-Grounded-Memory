@@ -1,8 +1,8 @@
-"""허브 페이지(/hub): 안경 연결·미러 같은 scripts/ 스크립트를 버튼으로 돌리고 상태를 본다.
+"""허브(/)의 안경 줄: 실물 안경 연결 상태를 보고, 그때 필요한 버튼 하나(연결 · 미러 띄우기)를 누른다.
 
 서버는 핫스팟·연구실 망에도 열려 있으므로, 명령 실행은 서버가 도는 컴퓨터에서 연 요청(127.0.0.1, ::1)만 받는다.
 명령은 서버와 따로 살도록 새 세션으로 띄우고, 출력은 ~/.cache/vgm-rokid/hub-<id>.log 에 남긴다.
-안경 연결 버튼(scripts/rokid.sh)은 macOS 전용이다. 다른 OS에서는 상태 보기와 미러 띄우기만 된다.
+안경 연결(scripts/rokid.sh)은 macOS 전용이다. 다른 OS에서는 상태 보기와 미러 띄우기만 된다.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient"}
 
 IS_MAC = sys.platform == "darwin"
-MAC_ONLY = {"connect_hot", "connect", "status", "glasses_stop"}  # scripts/rokid.sh 를 부르는 버튼
+MAC_ONLY = {"connect_hot", "connect"}  # scripts/rokid.sh 를 부르는 버튼
 
 # 미러 띄우기: 켜져 있으면 창을 앞으로, 꺼져 있으면 (안경이 붙어 있을 때) scrcpy를 띄운다 (rokid.sh 6단계와 같은 옵션)
 MIRROR_SHOW = f"""
@@ -37,7 +37,7 @@ mac() {{ [ "$(uname -s)" = Darwin ]; }}
 front() {{ mac && osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "scrcpy") to true' >/dev/null 2>&1; }}
 shown() {{ mac || return 1; osascript -e 'tell application "System Events" to get name of every window of (every process whose name is "scrcpy")' 2>/dev/null | grep -q Rokid; }}
 if pgrep -f "scrcpy -s $DEV" >/dev/null; then front; echo "✓ 미러 창(Rokid)을 앞으로 꺼냈습니다"; exit 0; fi
-[ "$("$ADB" -s $DEV get-state 2>/dev/null)" = device ] || {{ echo "✗ 안경이 연결돼 있지 않습니다 → 먼저 '핫스팟으로 안경 연결'을 누르세요"; exit 1; }}
+[ "$("$ADB" -s $DEV get-state 2>/dev/null)" = device ] || {{ echo "✗ 안경이 연결돼 있지 않습니다 → 먼저 연결을 누르세요"; exit 1; }}
 command -v scrcpy >/dev/null || {{ echo "✗ scrcpy가 없습니다 (macOS: brew install scrcpy · Linux: sudo apt install scrcpy)"; exit 1; }}
 ADB="$ADB" nohup scrcpy -s $DEV --force-adb-forward --window-title Rokid > "{STATE}/scrcpy.log" 2>&1 &
 for i in 1 2 3 4 5 6 7 8; do sleep 1; shown && break; mac || {{ [ $i -ge 3 ] && break; }}; done  # macOS가 아니면 3초만 기다린다
@@ -47,11 +47,9 @@ else echo "✗ 미러가 켜지지 않았습니다 · 기록: {STATE}/scrcpy.log
 
 # 버튼 이름 → (명령, 설명). 명령은 저장소 맨 위에서 돈다
 ACTIONS: dict[str, tuple[list[str], str]] = {
-    "connect_hot": (["scripts/rokid.sh", "--hot"], "핫스팟으로 안경 연결 (앱 서버 주소·미러까지)"),
-    "connect": (["scripts/rokid.sh"], "지금 Wi-Fi 그대로 안경 연결 (앱 서버 주소·미러까지)"),
-    "status": (["scripts/rokid.sh", "status"], "안경 연결 상태 자세히"),
-    "glasses_stop": (["scripts/rokid.sh", "stop"], "미러·중계 끄기"),
-    "mirror_show": (["bash", "-c", MIRROR_SHOW], "미러 띄우기 (안경 화면 + 키 조작)"),
+    "connect_hot": (["scripts/rokid.sh", "--hot"], "핫스팟으로 안경 연결"),
+    "connect": (["scripts/rokid.sh"], "지금 Wi-Fi로 안경 연결"),
+    "mirror_show": (["bash", "-c", MIRROR_SHOW], "미러 띄우기"),
 }
 
 
@@ -98,7 +96,7 @@ def add_hub_routes(app: FastAPI, settings: Settings, active: dict[str, Any]) -> 
 
     @app.get("/api/hub/status")
     def hub_status() -> dict[str, Any]:
-        """한눈에 보는 상태: 안경 adb, 미러, 중계, 열린 실험 세션, 기억 수, macOS인지 (안경 연결 버튼)."""
+        """한눈에 보는 상태: 안경 adb, 미러, 중계, 열린 실험 세션, 기억 수, macOS인지, 전에 연결한 적이 있는지."""
         memories = sum(1 for _ in settings.memories_dir.glob("*/memory.json"))
         return {
             "glasses": _glasses_online(),
@@ -107,6 +105,7 @@ def add_hub_routes(app: FastAPI, settings: Settings, active: dict[str, Any]) -> 
             "study": dict(active),
             "memories": memories,
             "mac": IS_MAC,
+            "known": (STATE / "last_ip").exists(),  # 전에 연결한 적이 있으면 버튼이 "다시 연결"
         }
 
     @app.get("/api/hub/jobs")
@@ -130,7 +129,7 @@ def add_hub_routes(app: FastAPI, settings: Settings, active: dict[str, Any]) -> 
         log = STATE / f"hub-{job_id}.log"
         command, _ = ACTIONS[action]
         with log.open("w") as out:
-            env = {**os.environ, **({"ADB": _adb()} if _adb() else {})}
+            env = {**os.environ, **({"ADB": _adb()} if _adb() else {}), "VGM_PORT": str(request.url.port or 8000)}
             proc = subprocess.Popen(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, start_new_session=True, env=env)
         jobs[job_id] = {"action": action, "started": time.time(), "log": log, "proc": proc}

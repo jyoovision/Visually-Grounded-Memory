@@ -1,7 +1,7 @@
 // README "동작 방식" 그림 중 화면에서 찍는 것 (make.sh가 부른다). 서버(:8000)가 켜져 있어야 한다.
 //   node record.mjs banner   <출력.png>        README 맨 위 배너 (docs/media/banner/banner.html, 배경 투명)
 //   node record.mjs verify   <출력.png>        실험 화면(/study) 첫 장면 (참가자 표, 결과 칸은 숨김)
-//   node record.mjs transfer <프레임 폴더>     데모 화면(/)에서 안경 시뮬레이터에 MDI를 묻고, 안내대로 모의 CNC를 누르는 장면
+//   node record.mjs transfer <프레임 폴더>     NOVICE 화면(/novice)에서 안경 시뮬레이터에 MDI를 묻고, 안내대로 모의 CNC를 누르는 장면
 // 화면은 1600×900으로 그리고 make.sh가 960×540으로 줄인다.
 import { chromePath } from "../chrome.mjs";
 import { spawn } from "node:child_process";
@@ -65,9 +65,9 @@ if (WHAT === "verify") {
 
 // ---- transfer ----
 mkdirSync(OUT, { recursive: true });
-await send("Page.navigate", { url: `${SERVER}/?view=novice&glasses=sim&cnc=finish` });
+await send("Page.navigate", { url: `${SERVER}/novice?glasses=sim&cnc=finish` });
 await sleep(3500);
-// 초보자의 손가락: 데모 화면 위에 얹고, 모의 CNC 칸 안의 버튼 위치로 옮긴다
+// 초보자의 손가락: 화면 위에 얹고, 모의 CNC 칸 안의 버튼 위치로 옮긴다
 await evalJs(`(() => {
   const s = document.createElement("style");
   s.textContent = "#finger{position:fixed;left:0;top:0;z-index:99;font-size:56px;line-height:1;opacity:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5));transition:transform 1.1s cubic-bezier(.65,0,.35,1),opacity .4s;pointer-events:none}" +

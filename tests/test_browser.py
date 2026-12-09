@@ -16,12 +16,13 @@ from fakes import BOXES, EXTRACTED, GROUNDED, FakeBoxLLM, FakeLLM, FakeTranscrib
 from vgm.server import create_app
 
 PAGES = {  # 주소 → 열리면 보여야 하는 요소
-    "/": "#simFrame",
+    "/": "a.start",
+    "/expert": "#simFrame",
+    "/novice": "#cncFrame",
     "/glasses": "#hud",
     "/study": "#study",
     "/cnc": '[data-k="CS"]',
     "/dev": "body",
-    "/hub": "body",
 }
 
 
@@ -120,13 +121,15 @@ def test_mock_example_in_glasses_simulator(settings, page, monkeypatch):
         page.goto("about:blank")  # 서버를 끄기 전에 화면을 닫는다
 
 
-def test_demo_page_expert_then_novice(settings, page, monkeypatch):
-    """데모 화면: EXPERT 탭 CAPTURE 칸에서 예제 클립 넣기(mock) → 안경 '기억했어요' → NOVICE로 → 예시 질문."""
+def test_hub_then_expert_then_novice(settings, page, monkeypatch):
+    """허브의 시작하기 → EXPERT 탭 CAPTURE 칸에서 예제 클립 넣기(mock) → 안경 '기억했어요' → NOVICE로 → 예시 질문."""
     from vgm import example
 
     monkeypatch.setattr(example, "PACE", 0)
     with running(create_app(settings)) as url:
-        page.goto(url + "/?view=expert&glasses=sim")
+        page.goto(url + "/")
+        page.click("a.start")                                         # 허브: 시작하기
+        page.wait_for_url(url + "/expert")
         page.wait_for_load_state("networkidle")
         assert page.is_visible("#capture") and page.is_visible("#represent") and not page.is_visible("#transfer")
         sim = page.frame_locator("#simFrame")
@@ -138,10 +141,13 @@ def test_demo_page_expert_then_novice(settings, page, monkeypatch):
         frame.wait_for_function("screen.t === 'saved'", timeout=30_000)
         page.keyboard.press("Enter")                                  # 안경: NOVICE로 가서 묻기
         page.wait_for_function("view === 'novice'")
+        assert page.url == url + "/novice"                            # 탭을 따라 주소도
         assert page.is_visible("#transfer") and not page.is_visible("#capture")
         frame.wait_for_function("screen.t === 'idle'")
         sim.locator("#exampleQuestions button").nth(1).click()        # MDI 버튼은 어디 있어?
         frame.wait_for_function("screen.t === 'answer'", timeout=10_000)
-        page.goto(url + "/")                                          # 다시 열면 늘 EXPERT
+        page.go_back()                                                # 뒤로 가기: 직전 탭
         page.wait_for_function("view === 'expert'")
+        page.click("h1 a")                                            # 이름을 누르면 허브
+        page.wait_for_url(url + "/")
         page.goto("about:blank")  # 서버를 끄기 전에 화면을 닫는다 (남은 상태 확인 요청이 오류로 잡히지 않게)

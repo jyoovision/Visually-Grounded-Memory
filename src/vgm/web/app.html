@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VGM 데모</title>
-<!-- 데모 화면 (/): 숙련자의 설명이 기억이 되고, 초보자가 그 기억으로 혼자 해 보는 두 장면 (탭, V 키).
+<title>Visually Grounded Memory</title>
+<!-- 본체 (/expert, /novice): 숙련자의 설명이 기억이 되고, 초보자가 그 기억으로 혼자 해 보는 두 장면 (탭, V 키).
+     허브(/)의 시작하기로 들어오고, 왼쪽 위 이름을 누르면 허브로 돌아간다.
      EXPERT  ┌ GLASSES 숙련자 안경 ┬ CAPTURE 설명 영상 넣기·보기 ┬ REPRESENT 기억이 만들어지는 과정 ┐  (1 : 1 : 1)
      NOVICE  ┌ GLASSES 초보자 안경 ┬ TRANSFER 모의 CNC (크게) ┐                                       (1 : 2)
      안경 칸: 시뮬레이터(/glasses?embed=1&view=…, 탭에 따라 메뉴의 장면 기록하기 · 묻기) 또는 실물 안경(미러 창 "Rokid"를 겹쳐 둔다)
-     주소 옵션: ?view=expert|novice · ?glasses=real|sim · ?cnc=finish|check|tool|dry|setup|free (CNC 대본, 기본 finish) -->
+     주소: /expert · /novice (탭을 바꾸면 주소도 바뀐다). 옵션: ?glasses=real|sim · ?cnc=finish|check|tool|dry|setup|free (CNC 대본, 기본 finish) -->
 <style>
 :root {
   --bg: #07090b; --panel: #0e1215; --line: #1e262c; --ink: #e8eef2; --muted: #7d8b95;
@@ -21,6 +22,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 .top { height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .top h1 { font-size: 14px; margin: 0; letter-spacing: .02em; white-space: nowrap; }
+.top h1 a { color: inherit; text-decoration: none; } .top h1 a:hover { color: var(--hud); }
 .top h1 b { color: var(--hud); }
 .top .tag { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chips { display: flex; gap: 8px; margin-left: auto; }
@@ -89,7 +91,7 @@ body.expert #transfer, body.novice #capture, body.novice #represent { display: n
 </head>
 <body>
 <div class="top">
-  <h1>Visually Grounded Memory</h1>
+  <h1><a href="/" title="허브로">Visually Grounded Memory</a></h1>
   <span class="tag">숙련자의 말과 손짓 → 장면에 근거한 기억 → 초보자의 안경 안내</span>
   <div class="chips">
     <span class="chip" id="chipServer"><i></i>서버</span>
@@ -157,12 +159,15 @@ $("devFrame").src = `${location.protocol}//${location.hostname === "localhost" ?
 $("cncFrame").src = `/cnc?scenario=${encodeURIComponent(CNC)}&cursor=${Q.get("cursor") || "small"}`;
 $("cncName").textContent = `대본: ${CNC}`;
 
-// ---- 탭: EXPERT(숙련자의 설명 → 기억) ↔ NOVICE(초보자가 혼자서). 버튼, V 키, ?view=. 열 때는 늘 EXPERT ----
+// ---- 탭: EXPERT(숙련자의 설명 → 기억) ↔ NOVICE(초보자가 혼자서). 버튼, V 키. 주소는 /expert · /novice ----
 // 안경 시뮬레이터도 따라 바뀐다: EXPERT는 장면 기록하기, NOVICE는 묻기 (glasses.html setView)
 let view = "expert";
 const sim = () => !$("simFrame").hidden && $("simFrame").contentWindow && $("simFrame").contentWindow.setView ? $("simFrame").contentWindow : null;
-function setView(next) {
+const viewOfPath = () => (location.pathname.replace(/\/+$/, "") === "/novice" ? "novice" : "expert");
+function setView(next, fromHistory = false) {
   view = next === "novice" ? "novice" : "expert";
+  // 주소도 탭을 따른다 (뒤로 가기는 직전 탭으로, 즐겨찾기는 보던 탭으로)
+  if (!fromHistory && viewOfPath() !== view) history.pushState(null, "", `/${view}${location.search}`);
   document.body.classList.toggle("expert", view === "expert");
   document.body.classList.toggle("novice", view === "novice");
   $("viewExpert").classList.toggle("on", view === "expert");
@@ -171,8 +176,8 @@ function setView(next) {
   if (sim()) sim().setView(view);
 }
 window.setView = setView;  // 안경 시뮬레이터가 "NOVICE로 가서 묻기"에서 부른다
-const legacy = { demo: "novice", all: "expert" };
-setView(legacy[Q.get("view")] || Q.get("view") || "expert");
+setView(viewOfPath(), true);
+addEventListener("popstate", () => setView(viewOfPath(), true));
 $("viewExpert").onclick = () => setView("expert");
 $("viewNovice").onclick = () => setView("novice");
 
@@ -266,7 +271,7 @@ function capture(clips) {
   $("capMode").replaceChildren(...(mode === null ? ["서버 확인 중…"] : mock
     ? [el("div", { class: "head" }, "⚠ API 키를 넣어 주세요"),
        el("ol", {}, el("li", {}, el("code", {}, ".env"), " 파일에 ", el("code", {}, "OPENAI_API_KEY=…"), " 넣기"),
-         el("li", {}, "서버 다시 켜기: 서버를 켠 터미널에서 ", el("code", {}, "Ctrl+C"), " → ", el("code", {}, "scripts/start.sh --no-glasses"))),
+         el("li", {}, "서버 다시 켜기: 서버를 켠 터미널에서 ", el("code", {}, "Ctrl+C"), " → ", el("code", {}, "vgm start"))),
        el("div", { class: "aside" }, "키를 넣기 전에는 MOCK 모드예요. 예제 클립으로 기억이 만들어지는 과정을 미리 볼 수 있어요.")]
     : [el("b", {}, "✓ API 키 있음"), " · 실제 Whisper와 모델로 기억을 만들어요 (1~2분, API 비용)."]));
   const built = example && example.state === "done";

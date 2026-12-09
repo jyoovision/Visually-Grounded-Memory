@@ -2,13 +2,13 @@
 # README "동작 방식"의 그림 (docs/media/stages/, 모두 960×540).
 #   1-capture.jpg    MDI 시연 영상에서 "이거"라고 말하며 MDI 버튼을 가리킨 순간 (0.78초)
 #   2-represent.gif  docs/media/hero/make.sh 가 대표 GIF와 함께 만든다
-#   3-transfer.gif   데모 화면(/)에서 안경 시뮬레이터에 묻고, 안내대로 모의 CNC를 누르는 장면
+#   3-transfer.gif   NOVICE 화면(/novice)에서 안경 시뮬레이터에 묻고, 안내대로 모의 CNC를 누르는 장면
 #   4-experiment.png     실험 화면(/study) 첫 장면
 #
 #   docs/media/stages/make.sh            모두. 서버(:8000)가 켜져 있어야 한다
 #   docs/media/stages/make.sh transfer   3-transfer.gif만
 #
-# Transfer는 MDI 기억(예제 demo_mdi-*)으로 답한다. 없으면 데모 화면의 "예제 클립 넣기"(mock이면 비용 없음)로 먼저 만든다.
+# Transfer는 MDI 기억(예제 demo_mdi-*)으로 답한다. 없으면 EXPERT 화면의 "예제 클립 넣기"(mock이면 비용 없음)로 먼저 만든다.
 # 그 기억에 보관 표시(archived)가 있으면 녹화하는 동안만 뗀다. 질문 답은 실제 모델이라 서버에 API 키가 있어야 한다.
 # 필요: node 22+, Google Chrome, ffmpeg
 set -euo pipefail

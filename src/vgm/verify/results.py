@@ -1,4 +1,4 @@
-"""Verify: 사람 실험(모의 CNC) 결과 요약. 데모 화면의 Verify 칸과 `vgm results`가 쓴다.
+"""Verify: 사람 실험(모의 CNC) 결과 요약. 실험 화면(/study)과 `vgm results`가 쓴다.
 
 RQ1 (전이): 영상만(A) vs 안경 안내(B·C) — 완료율, 걸린 시간, 오류
 RQ2 (제시 시점): 이미지 동시(B) vs 필요할 때(C) — 같은 지표

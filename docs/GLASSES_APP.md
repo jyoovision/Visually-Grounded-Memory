@@ -107,7 +107,7 @@ vgm serve --host ::              # 안경 같은 다른 기기도 접속할 수 
 ```
 
 **② 안경 연결**
-- macOS: `scripts/rokid.sh` (또는 `scripts/start.sh`가 서버부터 한 번에). 안경 찾기 → 무선 adb → 앱에 서버 주소 → 화면 미러까지 합니다.
+- macOS: `vgm start --glasses` (서버부터 한 번에), 켜 둔 채로는 `vgm glasses` 또는 허브의 연결 버튼 (모두 `scripts/rokid.sh`). 안경 찾기 → 무선 adb → 앱에 서버 주소 → 화면 미러까지 합니다.
 - 그 밖의 OS: [6장의 "macOS가 아닐 때: 손으로 연결"](#macos가-아닐-때-손으로-연결)
 
 **③ 빌드하고 설치하고 실행하기** (`glasses/` 폴더에서)
@@ -207,7 +207,7 @@ adb exec-out screencap -p > screen.png
 
 ### macOS가 아닐 때: 손으로 연결
 
-`scripts/rokid.sh`와 허브의 안경 연결 버튼은 macOS 전용입니다 (맥 네트워크 명령, 아이폰 핫스팟, macOS 로컬 네트워크 권한에 맞춰져 있습니다). Linux 등에서는 아래처럼 손으로 연결합니다. 서버는 `vgm serve --host ::`로 켜 둡니다.
+`scripts/rokid.sh`(`vgm start --glasses`, `vgm glasses`, 허브의 안경 연결 버튼)는 macOS 전용입니다 (맥 네트워크 명령, 아이폰 핫스팟, macOS 로컬 네트워크 권한에 맞춰져 있습니다). Linux 등에서는 아래처럼 손으로 연결합니다. 서버는 `vgm serve --host ::`로 켜 둡니다.
 
 **USB (권장, Wi-Fi 필요 없음)**: 케이블로 안경의 8000번을 서버 컴퓨터의 8000번에 잇습니다.
 ```bash

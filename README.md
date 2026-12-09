@@ -54,7 +54,7 @@
 
 혼자 작업하다 막히면 초보자가 안경에 질문합니다. LLM이 질문을 해당 memory와 step으로 라우팅하고, step별 안내와 grounding 이미지(bounding box)를 안경 HUD에 표시합니다.
 
-![데모 화면: 안경 시뮬레이터의 안내를 보며 모의 CNC를 조작한다](docs/media/stages/3-transfer.gif)
+![NOVICE 화면: 안경 시뮬레이터의 안내를 보며 모의 CNC를 조작한다](docs/media/stages/3-transfer.gif)
 
 ### 4. Verify
 
@@ -66,7 +66,7 @@
 
 - **안경 앱** (Android, Kotlin): 질문하기 · 실험하기 · 조작 익히기 · 장면 기록하기
 - **안경 시뮬레이터** (`/glasses`): 안경 앱과 같은 메뉴·화면·조작을 웹에서. 장면 기록은 웹캠
-- **데모 화면** (`/`): EXPERT 탭(안경 · Capture · Represent: 설명이 memory가 되는 과정)과 NOVICE 탭(안경 · 모의 CNC: 혼자 해 보기)
+- **허브** (`/`)와 **본체**: EXPERT(`/expert`, 안경 · Capture · Represent: 설명이 memory가 되는 과정)와 NOVICE(`/novice`, 안경 · 모의 CNC: 혼자 해 보기)
 - **모의 CNC 조작반** (`/cnc`): 실험과 데모에 쓰는 가상 장비
 - **User study** (`/study`): 조건 A · B · C 배정(counterbalancing), 완료율 · 소요 시간 · 오류 수 기록
 - **개발자 화면** (`/dev`): 파이프라인 단계별 모델 입력·출력과 memory JSON diff
@@ -88,17 +88,16 @@ pytest                        # API 키 없이 실행된다
 **2. 키 없이 예제 해 보기 (MOCK)**
 
 ```bash
-scripts/start.sh --no-glasses # 서버를 켜고 http://127.0.0.1:8000/ 을 연다 (끄기: 이 터미널에서 Ctrl+C)
+vgm start                     # 서버를 켜고 허브(http://127.0.0.1:8000)를 연다. 끄기: Ctrl+C
 ```
 
-데모 화면 **EXPERT** 탭의 CAPTURE 칸에서 **예제 클립 넣기 (mock)** → Represent 칸에서 받아 적기 → 단계 → 대상 찾기 → bounding box가 채워지는 것을 보고 → **NOVICE** 탭에서 **예시 질문**을 눌러 안경 화면의 안내와 근거 장면을 봅니다. 예제는 README 클립([`examples/demo_mdi/`](examples/demo_mdi/))이고, 키가 없으면 받아 적기와 모델 응답은 한 번 실제로 돌려 저장해 둔 기록을 씁니다. 프레임 뽑기, bounding box, 저장, 화면은 실제로 돕니다. 터미널에서는 `vgm example`.
+허브의 **시작하기** → **EXPERT** 화면 CAPTURE 칸에서 **예제 클립 넣기 (mock)** → Represent 칸에서 받아 적기 → 단계 → 대상 찾기 → bounding box가 채워지는 것을 보고 → **NOVICE** 탭에서 **예시 질문**을 눌러 안경 화면의 안내와 근거 장면을 봅니다. 예제는 README 클립([`examples/demo_mdi/`](examples/demo_mdi/))이고, 키가 없으면 받아 적기와 모델 응답은 한 번 실제로 돌려 저장해 둔 기록을 씁니다. 프레임 뽑기, bounding box, 저장, 화면은 실제로 돕니다. 터미널에서는 `vgm example`.
 
 **3. API 키 넣고 실제 모델로**
 
 ```bash
 cp .env.example .env          # OPENAI_API_KEY 채우기 (모델은 VGM_LLM_MODEL)
-# 켜 둔 서버를 Ctrl+C로 끄고 다시 켠다 (.env는 켤 때 읽는다)
-scripts/start.sh --no-glasses
+vgm start                     # .env는 켤 때 읽는다 (켜 둔 서버가 있으면 끄고 새로 켠다)
 ```
 
 같은 **예제 클립 넣기**가 실제 Whisper와 모델로 돌고(1~2분), 자유 질문과 말로 묻기가 열립니다.
@@ -107,8 +106,8 @@ scripts/start.sh --no-glasses
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| 서버 · 웹 화면 · 파이프라인 (`--no-glasses`) | ✅ | ✅ | WSL2 권장 (확인 안 됨) |
-| 실물 안경 한 번에 연결 (`scripts/start.sh`, `scripts/rokid.sh`, 허브 연결 버튼) | ✅ | 손으로 연결 ([방법](docs/GLASSES_APP.md#macos가-아닐-때-손으로-연결)) | – |
+| 서버 · 웹 화면 · 파이프라인 (`vgm start`) | ✅ | ✅ | WSL2 권장 (확인 안 됨) |
+| 실물 안경 한 번에 연결 (`vgm start --glasses`, 허브의 연결 버튼) | ✅ | 손으로 연결 ([방법](docs/GLASSES_APP.md#macos가-아닐-때-손으로-연결)) | – |
 | 받아 적기 GPU | – (CPU) | NVIDIA GPU + CUDA 12, 없으면 자동으로 CPU | – |
 
 push마다 GitHub Actions가 Ubuntu에서 설치·테스트·브라우저 화면·안경 앱 빌드를 확인하고, 실제 API 전체 흐름은 직접 돌려 확인합니다 ([테스트](docs/GUIDE.md#테스트)). 설정, 명령줄, 실험 진행은 [docs/GUIDE.md](docs/GUIDE.md)에 있습니다.
@@ -119,12 +118,13 @@ push마다 GitHub Actions가 Ubuntu에서 설치·테스트·브라우저 화면
 src/vgm/
   capture/  represent/  transfer/  verify/   파이프라인 단계
   providers/                                 LLM (OpenAI 호환), ASR (faster-whisper)
+  start.py                                   vgm start: 켜기 (허브 열기, Ctrl+C로 끄기)
   example.py                                 예제와 MOCK 모드 (API 키 없이)
   server/                                    FastAPI
   web/                                       웹 화면
 examples/demo_mdi/                           예제 영상(README 클립)과 MOCK 기록
 glasses/                                     Rokid 안경 앱
-scripts/                                     실행·안경 연결 스크립트
+scripts/                                     실물 안경 연결 (rokid.sh)
 tests/                                       pytest (fake ASR·LLM, example MOCK, browser, live API)
 docs/                                        문서, README 그림
 ```
