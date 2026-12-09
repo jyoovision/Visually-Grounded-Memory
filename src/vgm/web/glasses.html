@@ -455,6 +455,7 @@ $("askForm").addEventListener("submit", (e) => {
   const question = $("question").value.trim();
   if (!question || $("question").disabled) return;
   $("question").value = ""; $("question").blur();
+  toHud();  // 데모 화면의 좁은 칸에서는 아래 칸에 쓰는 동안 안경 화면이 위로 밀려나 있다
   askText(question);
 });
 
@@ -746,7 +747,7 @@ function render() {
         row(`“${r.task}” ${r.steps}단계${r.cautions ? `, 주의 ${r.cautions}개` : ""}를 기억했어요.`, "title"),
         ...r.items.slice(0, 5).map((it) => row(it, "sub")),
         r.items.length > 5 ? row(`… 외 ${r.items.length - 5}개`, "sub") : null,
-        (s.label || "").startsWith("EXAMPLE") ? row("오른쪽 예시 질문을 눌러 물어보세요.", "sub") : null,
+        (s.label || "").startsWith("EXAMPLE") ? row(view ? "NOVICE 탭에서 예시 질문을 눌러 물어보세요." : "오른쪽 예시 질문을 눌러 물어보세요.", "sub") : null,
       ].filter(Boolean), { action: view === "expert" ? "NOVICE로 가서 묻기" : "질문하러 가기" });
     }
     case "captureFailed": return draw(s.label || "RECORD", "ERROR", [row("기억하지 못했습니다."), row(s.message, "sub")],
